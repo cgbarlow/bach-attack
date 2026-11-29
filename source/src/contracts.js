@@ -131,6 +131,8 @@ export const ENEMIES = {
   gull: { name: 'Chip-Thief Seagull', hp: 30, speed: 6.4, radius: 0.42, height: 0.95, mass: 0.7, drain: 1, bounty: 12 },
   possum: { name: 'Pine-Cone Possum', hp: 75, speed: 3.6, radius: 0.5, height: 1.0, mass: 1.2, drain: 2, bounty: 28,
     range: 15, keep: 6, every: 2.3, coneDmg: 8, disable: 4 },
+  raider: { name: 'Dairy Ram Raider', hp: 115, speed: 9.4, radius: 0.9, height: 1.45, mass: 2.2, drain: 3, bounty: 55,
+    aggroRange: 26, blastDmg: 22, blastR: 4.5, blastKnock: 14 },
   mower: { name: 'Feral Ride-On Mower', hp: 340, speed: 2.7, radius: 1.0, height: 1.35, mass: 4.5, drain: 5, bounty: 65 },
 };
 
@@ -138,20 +140,20 @@ export const ENEMIES = {
 // groups: [type, count, every(s), door L|R|A(lternate), startDelay(s)]
 export const WAVES = [
   { name: 'Smoko Snatchers', groups: [['gull', 8, 1.3, 'A', 0]] },
-  { name: 'Hot Chip Heist', groups: [['gull', 12, 0.9, 'A', 0], ['possum', 2, 6, 'A', 4]] },
-  { name: 'Who Left The Mower On?', groups: [['gull', 10, 1.0, 'A', 0], ['mower', 1, 1, 'L', 6], ['possum', 2, 5, 'R', 9]] },
-  { name: 'Gull Gang', groups: [['gull', 18, 0.55, 'A', 0], ['mower', 2, 7, 'A', 5]] },
-  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['mower', 2, 6, 'R', 8]] },
-  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['mower', 3, 4, 'A', 4], ['possum', 3, 3, 'L', 10]] },
-  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['mower', 4, 4.5, 'A', 6]] },
-  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['possum', 7, 2.4, 'A', 3], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
+  { name: 'Hot Chip Heist', groups: [['gull', 12, 0.9, 'A', 0], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
+  { name: 'Who Left The Mower On?', groups: [['gull', 10, 1.0, 'A', 0], ['raider', 2, 7, 'A', 4], ['mower', 1, 1, 'L', 6], ['possum', 2, 5, 'R', 9]] },
+  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
+  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
+  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
+  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
+  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['possum', 7, 2.4, 'A', 3], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
 ];
 export const ECONOMY = { start: 1400, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 3, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6 };
 export const WAVES_PER_LEVEL = 10;
 // difficulty step for a wave: ramps through each 10-wave level, and each new level starts 7 steps harder
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;
 // RAIN OF CHIPS super: kill points needed to charge it (chip kills don't count), and how long it pours
-export const CHIPS = { need: 40, points: { gull: 1, possum: 2, mower: 5 }, windup: 1.2, duration: 4.5 };
+export const CHIPS = { need: 40, points: { gull: 1, possum: 2, raider: 3, mower: 5 }, windup: 1.2, duration: 4.5 };
 
 // difficulty d = (level-1)*3 + wave: the handcrafted WAVES first, then generated waves that keep escalating
 export function waveFor(d, rnd) {
@@ -160,10 +162,10 @@ export function waveFor(d, rnd) {
   let left = budget, t = 0;
   while (left > 0) {
     const r = rnd();
-    const type = r < 0.5 ? 'gull' : r < 0.78 ? 'possum' : 'mower';
-    const cost = { gull: 1, possum: 3, mower: 8 }[type];
-    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'possum' ? 4 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
-    groups.push([type, count, type === 'gull' ? 0.45 : type === 'possum' ? 2.2 : 3.6, 'A', t]);
+    const type = r < 0.44 ? 'gull' : r < 0.68 ? 'possum' : r < 0.86 ? 'raider' : 'mower';
+    const cost = { gull: 1, possum: 3, raider: 5, mower: 8 }[type];
+    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
+    groups.push([type, count, type === 'gull' ? 0.45 : type === 'possum' ? 2.2 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
     left -= count * cost; t += 2 + rnd() * 4;
   }
   return { name: names[d % names.length] + (d >= 16 ? ' (Hard Out)' : ''), groups };

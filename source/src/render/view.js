@@ -9,9 +9,10 @@ const D2R = Math.PI / 180;
 const KILL_FX = {
   gull: { color: ['#ffffff', '#e8eaec', '#a9b1b8'], n: 26, speed: 5, size: 0.22, gravity: 2.5, drag: 2.5 },
   possum: { color: ['#6b5a4a', '#a8988a', '#3d3128'], n: 26, speed: 5, size: 0.24, gravity: 6 },
+  raider: { color: ['#f2c249', '#8a4a1a', '#4dff7a', '#cfd4da', '#ffd21f'], n: 45, speed: 8.5, size: 0.28, gravity: 9 },
   mower: { color: ['#d8302a', '#333333', '#ffb43a', '#777777'], n: 50, speed: 8, size: 0.32, gravity: 9 },
 };
-const DIE_SFX = { gull: 'gullDie', possum: 'possumDie', mower: 'mowerDie' };
+const DIE_SFX = { gull: 'gullDie', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie' };
 
 export function createView({ scene, camera, fx, audio, hud }) {
   const player = makePlayer();
@@ -203,6 +204,7 @@ export function createView({ scene, camera, fx, audio, hud }) {
   const PEST_LINES = {
     gull: ['MINE!', 'Indeed. MINE.', 'Cheers for the tinny, old sport', 'Hot chips? Splendid. MINE.', 'One does love a bach fridge', 'Squawk off, bro', 'Monocle says: MINE.'],
     possum: ['Heh heh heh', 'Yoink!', 'Into the swag!', 'Nice stuff ya got there', 'Don\'t mind me...', 'Mine now, bro', 'Is that a pie? IN THE SACK'],
+    raider: ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'],
     mower: ['I AM THE GRIM CUTTER', 'YOUR LAWN IS MINE', 'MOW... THEM... ALL', 'LAWN AND ORDER!', 'BOW BEFORE THE BLADES', 'NO BLADE OF GRASS IS SAFE'],
   };
   const TAUNT = ['GOT YA BRO!', 'Hehehe, sucked in!', 'Bullseye!', 'Pine cone to the face!'];
@@ -271,6 +273,18 @@ export function createView({ scene, camera, fx, audio, hud }) {
         Pp.arm.rotation.x = e.mode === 'shoot' ? -2.4 + (1 - Math.min(1, e.shootT)) * 2 : 0;
         Pp.cone.visible = e.mode !== 'shoot' || e.shootT < ENEMIES.possum.every - 0.4;
         if (Pp.hook) Pp.hook.rotation.y = t * 9 + e.id; // twirling the grappling hook
+      } else if (e.type === 'raider') {
+        for (const w of Pp.wheels) w.rotation.x = -v.roll * 4.5;
+        Pp.body.position.y = Math.sin(t * 50) * 0.025;
+        if (Pp.sign) Pp.sign.rotation.z = -0.12 + Math.sin(t * 16 + e.id) * 0.08;
+        // fuse glows brighter red the closer the raider gets to Bazza, sputtering sparks & smoke
+        const pd = Math.hypot(S.player.x - e.x, S.player.z - e.z);
+        const prox = Math.max(0, Math.min(1, 1 - pd / 24));
+        if (Pp.fuseMat) Pp.fuseMat.emissiveIntensity = 1.5 + prox * 6 + Math.sin(t * 40) * 0.8;
+        const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
+        const fxX = e.x - 0.56 * cy + 1.52 * sy, fxZ = e.z + 0.56 * sy + 1.52 * cy;
+        if (Math.random() < dt * (14 + prox * 24)) fx.emit(fxX, e.y + 0.58, fxZ, 1, { color: ['#ff3a00', '#ffd21f', '#ffffff'], speed: 2.8, up: 1.5, life: 0.35, size: 0.14, gravity: 6 });
+        if (Math.random() < dt * 10) fx.emit(fxX, e.y + 0.58, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
       } else {
         for (const w of Pp.wheels) w.rotation.x = -v.roll * 3;
         Pp.blade.rotation.y = t * 40;
@@ -518,6 +532,24 @@ export function createView({ scene, camera, fx, audio, hud }) {
           if (m && (e.kind !== 'reroute' || Math.random() < 0.5)) pestSay(m, lines[Math.floor(Math.random() * lines.length)]);
           audio.play(e.kind === 'jump' ? 'jump' : 'dash', null, 0.15);
           if (e.kind !== 'reroute' && Math.random() < 0.25) bazzaSay(['Oi, cheater!', 'They\'re learning!', 'Clever little...', 'That\'s not fair!']);
+          break;
+        }
+        case 'raiderShout': {
+          audio.play('raiderRev', null, 0.1);
+          const m = S.enemies.find((q) => q.id === e.id);
+          const shouts = ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'];
+          if (m) pestSay(m, shouts[Math.floor(Math.random() * shouts.length)]);
+          hud.floater('PIE RUN!!', 'yeet', e.x, (e.y || 0) + 2.0, e.z);
+          break;
+        }
+        case 'raiderBoom': {
+          audio.play('raiderBoom', null, 0.08);
+          cam.shake = Math.max(cam.shake, 0.35);
+          cam.kick += 4;
+          // molten mince-and-cheese pie filling, Pineapple Lumps, green V energy foam, and hubcaps!
+          fx.emit(e.x, e.y + 0.8, e.z, 55, { color: ['#f2c249', '#8a4a1a', '#ffd21f', '#3b2214', '#4dff7a', '#cfd4da'], speed: 9.5, up: 5, life: 1.15, size: 0.28, gravity: 11 });
+          hud.floater(e.trapped ? 'PIE-SPLOSION! +35' : 'PIE-SPLOSION!', 'crit', e.x, e.y + 1.8, e.z);
+          bazzaSay(['MY PIES!!', 'WHOA, BRAKES ARE COOKED!', 'FULL SEND AT 3 AM!'][Math.floor(Math.random() * 3)], true);
           break;
         }
         case 'chipsReady':

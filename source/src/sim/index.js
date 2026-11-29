@@ -479,7 +479,10 @@ export function createSim({ seed = 4207, classic = false } = {}) {
           if (tr.pt <= 0) {
             tr.phase = 'idle'; tr.cd = T.cd; tr.fired++;
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.stunT = T.stun; damage(e, T.dmg, 'gate', { ky: -2 }); }
+            for (const e of now) {
+              if (e.type === 'raider' && !e.dead && e.stealing <= 0) { tag(e, 'gate'); detonateRaider(e); continue; }
+              e.stunT = T.stun; damage(e, T.dmg, 'gate', { ky: -2 });
+            }
           }
         }
       }
@@ -491,7 +494,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
   // ================================================================== pest brains
   // IQ rises every wave and every level: level 1 pests are thick as; higher-IQ pests read your build,
   // dodge single traps, and require multi-trap combos (e.g. slow/skid into a wall/ceiling trap) to catch.
-  const IQ_TYPE = { gull: { route: 0.9, jump: 1.15, dash: 1.15 }, possum: { route: 1.25, jump: 1.05, dash: 0.95 }, mower: { route: 0.7, jump: 0, dash: 0.45 } };
+  const IQ_TYPE = { gull: { route: 0.9, jump: 1.15, dash: 1.15 }, possum: { route: 1.25, jump: 1.05, dash: 0.95 }, raider: { route: 0.75, jump: 0, dash: 0.35 }, mower: { route: 0.7, jump: 0, dash: 0.45 } };
   const THREAT = { wet: 1.1, marmite: 1.4, sizzle: 2.2, jandal: 2.8, zapper: 2.2, gate: 2.8, catapult: 2.8, stomper: 2.3 };
   const FLOOR = new Set(['wet', 'marmite', 'sizzle', 'catapult']);
   function iq() { return Math.min(0.96, Math.max(0, (S.level - 1) * 0.18 + S.wave * 0.025 - 0.02)); }
@@ -601,6 +604,37 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     }
   }
 
+  function detonateRaider(e) {
+    if (e.dead || e.stealing > 0) return;
+    const D = ENEMIES.raider, P = S.player;
+    e.dead = true;
+    S.stats.kills++;
+    const trapped = e.chain.some(isTrapTag);
+    if (trapped) dropPickup(e.x, e.y + 0.8, e.z, 35);
+    if (!S.rain.active) {
+      const before = S.chipMeter;
+      S.chipMeter = Math.min(CHIPS.need, S.chipMeter + (CHIPS.points.raider || 3));
+      if (before < CHIPS.need && S.chipMeter >= CHIPS.need) ev('chipsReady', {});
+    }
+    const pd = Math.hypot(P.x - e.x, P.z - e.z);
+    if (!P.dead && pd < D.blastR) {
+      const hd = pd || 1;
+      P.vx += ((P.x - e.x) / hd) * D.blastKnock;
+      P.vz += ((P.z - e.z) / hd) * D.blastKnock;
+      P.vy = Math.max(P.vy, 5.5); P.onGround = false;
+      hurtPlayer(D.blastDmg, e.x, e.z);
+    }
+    for (const o of S.enemies) {
+      if (o.dead || o.id === e.id || o.stealing > 0) continue;
+      const od = Math.hypot(o.x - e.x, o.z - e.z);
+      if (od < D.blastR) {
+        const hd = od || 1;
+        o.vx += ((o.x - e.x) / hd) * 7; o.vz += ((o.z - e.z) / hd) * 7;
+      }
+    }
+    ev('raiderBoom', { id: e.id, x: e.x, y: e.y, z: e.z, trapped });
+  }
+
   function stepEnemies(h) {
     const P = S.player;
     for (const e of S.enemies) {
@@ -646,7 +680,14 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
       }
       const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
-      const tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la, tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
+      let tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la, tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
+      // ---- Dairy Ram Raider: locks onto Bazza within aggroRange, shouts Kiwi slang, and charges with terrible steering
+      if (e.type === 'raider' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.aggroRange && Math.abs(P.y - e.y) < 5) {
+        if (!e.lockedOn) { e.lockedOn = true; ev('raiderShout', { id: e.id, x: e.x, y: e.y, z: e.z }); }
+        tx = P.x; tz = P.z;
+      } else if (e.type === 'raider') {
+        e.lockedOn = false;
+      }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
       e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h;
       if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
@@ -694,7 +735,8 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         wx = ux * speed; wz = uz * speed;
       }
       let trac = e.onGround ? (e.onWet ? 0.45 : 9) : 0.3;
-      if (D.mass > 3 && e.onGround) trac = e.onWet ? 0.9 : 6;
+      if (e.type === 'raider' && e.onGround) trac = e.onWet ? 0.28 : 3.2; // terrible steering, slides wildly on wet decking
+      else if (D.mass > 3 && e.onGround) trac = e.onWet ? 0.9 : 6;
       const k = Math.min(1, trac * h);
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
@@ -728,6 +770,11 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         tag(e, 'pit');
         kill(e, 'pit');
         ev('yeet', { x: e.x, y: e.y, z: e.z, etype: e.type });
+        continue;
+      }
+      // ---- Dairy Ram Raider detonation on contact with Bazza
+      if (e.type === 'raider' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.55 && Math.abs(P.y - e.y) < 2.2) {
+        detonateRaider(e);
         continue;
       }
       // ---- reached the fridge: steal beers & laugh out loud!

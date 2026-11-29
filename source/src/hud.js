@@ -1,7 +1,7 @@
 // Minimal DOM HUD. Reads sim state (never writes it); main.js forwards UI actions through callbacks.
 import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS } from './contracts.js';
 
-const ICON = { gull: '🐦', possum: '🐾', mower: '🚜' };
+const ICON = { gull: '🐦', possum: '🐾', raider: '🚗', mower: '🚜' };
 
 export function createHUD(root) {
   const $ = (b) => root.querySelector(`[data-bind="${b}"]`);

@@ -146,6 +146,19 @@ export function createAudio() {
         tone('triangle', f * 1.5, f * 1.1, 0.075, 0.1, t + dt);
       });
     },
+    raiderRev() { // tiny 1.3L hatchback engine revving to redline + cheeky siren chirp
+      const t = now();
+      tone('square', 920, 1340, 0.09, 0.12, t);
+      tone('square', 1340, 980, 0.09, 0.1, t + 0.1);
+      tone('sawtooth', 95, 290, 0.45, 0.22, t + 0.05);
+      tone('triangle', 190, 560, 0.45, 0.14, t + 0.05);
+    },
+    raiderBoom() { // massive comedic pie-and-hubcap explosion
+      const t = now();
+      noise(0.55, 0.85, 'lowpass', 2400, 220, 1, t);
+      tone('sine', 160, 38, 0.45, 0.55, t);
+      tone('square', 880, 220, 0.16, 0.12, t + 0.04); // hubcap clang
+    },
     pop() { tone('sine', 900, 200, 0.06, 0.3); noise(0.04, 0.3, 'highpass', 2000, 2000, 1); },
     lose() { const t = now(); [392, 349, 311, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.15, t + i * 0.3)); },
     win() { const t = now(); [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, 0.18, 0.09, t + i * 0.12)); },

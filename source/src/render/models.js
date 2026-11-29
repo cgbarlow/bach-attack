@@ -373,6 +373,85 @@ export function makeMower() {
   return root;
 }
 
+// ------------------------------------------------------------------ DAIRY RAM RAIDER
+// Battered silver hatchback at 3 AM: merino ram's head & curled horns bolted to the bonnet, crooked neon "OPEN" sign
+// strapped with bungee cords, smashed grille crammed with pies / Pineapple Lumps / green V cans, manic-eye headlights,
+// and a sputtering firework exhaust fuse that glows brighter red as it closes in on Bazza.
+export function makeRaider() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const silver = M('#aeb6bf', { metalness: 0.65, roughness: 0.42 });
+  const primer = M('#7c858e', { metalness: 0.3, roughness: 0.75 });
+  const rust = M('#6e4128', { roughness: 0.9 });
+  const black = M('#16181a', { roughness: 0.88 });
+  const glass = M('#223240', { metalness: 0.4, roughness: 0.15, clearcoat: 1 });
+  const wool = M('#e6dec8', { roughness: 0.95 });
+  const hornMat = M('#c8b68c', { roughness: 0.65 });
+
+  // lower chassis, mismatched dented side panels, sloped bonnet, hatchback cabin
+  part(body, G('drBase', () => new BoxGeometry(1.42, 0.46, 2.35)), silver, 0, 0.45, 0);
+  part(body, G('drDoorL', () => new BoxGeometry(0.08, 0.42, 1.05)), primer, -0.71, 0.48, 0.05, { rz: 0.06 }); // mismatched dented door
+  part(body, G('drRust', () => new BoxGeometry(0.08, 0.22, 0.55)), rust, 0.7, 0.4, -0.35, { ry: 0.05 });
+  part(body, G('drHood', () => new BoxGeometry(1.36, 0.2, 0.88)), silver, 0, 0.7, -0.72, { rx: 0.14 });
+  part(body, G('drCabin', () => new BoxGeometry(1.26, 0.54, 1.28)), silver, 0, 0.95, 0.25);
+  part(body, G('drWind', () => new PlaneGeometry(1.16, 0.48)), glass, 0, 0.95, -0.4, { rx: -0.38, ry: Math.PI, cast: false });
+  part(body, G('drRear', () => new BoxGeometry(1.24, 0.48, 0.14)), primer, 0, 0.92, 0.92, { rx: 0.26 });
+
+  // crooked NZ-RAMR number plate
+  part(body, G('drPlate', () => new PlaneGeometry(0.52, 0.15)), new MeshStandardMaterial({ map: TEX.sign(['NZ-RAMR'], '#ffffff', '#111'), roughness: 0.5 }), 0, 0.34, -1.19, { ry: Math.PI, rz: -0.09, cast: false });
+
+  // bulging manic-eye headlights
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    const hl = pivot(body, s * 0.5, 0.58, -1.16);
+    part(hl, G('drHlRim', () => new CylinderGeometry(0.16, 0.17, 0.06, 14)), M('#d8cf90', { roughness: 0.3 }), 0, 0, 0, { rx: Math.PI / 2, cast: false });
+    googly(hl, 0, 0, -0.03, 0.13, eyes);
+  }
+
+  // smashed front grille crammed with stolen pies, green energy cans, and Pineapple Lumps
+  part(body, G('drGrille', () => new BoxGeometry(0.84, 0.24, 0.12)), black, 0, 0.46, -1.16);
+  for (const x of [-0.28, 0.28]) part(body, G('drVCan', () => new CylinderGeometry(0.06, 0.06, 0.2, 10)), M('#22dd44', { metalness: 0.5, roughness: 0.25 }), x, 0.5, -1.21, { rz: x * 0.8 });
+  for (const [x, y] of [[-0.08, 0.48], [0.1, 0.46], [0, 0.54]]) part(body, G('drPie', () => new BoxGeometry(0.16, 0.08, 0.14)), M('#d89a3a', { roughness: 0.7 }), x, y, -1.22, { ry: x * 1.4, rz: y * 0.3 });
+  for (const x of [-0.18, 0.18]) part(body, G('drLump', () => new BoxGeometry(0.08, 0.06, 0.08)), M('#ffd21f', { roughness: 0.5 }), x, 0.42, -1.24, { ry: 0.5 });
+
+  // fierce merino ram's head & curled horns bolted onto the bonnet
+  const head = pivot(body, 0, 0.92, -0.82);
+  part(head, G('drRamSkull', () => new SphereGeometry(0.28, 16, 12)), wool, 0, 0.02, 0, { sz: 1.15 });
+  part(head, G('drRamSnout', () => new BoxGeometry(0.24, 0.22, 0.3)), wool, 0, -0.06, -0.24, { rx: 0.2 });
+  part(head, G('drRamMouth', () => new BoxGeometry(0.2, 0.08, 0.14)), M('#3a1010'), 0, -0.15, -0.26, { cast: false });
+  for (const s of [-1, 1]) {
+    part(head, G('drRamEye', () => new SphereGeometry(0.055, 10, 8)), M('#ffdf55', { emissive: '#ff8a00', emissiveIntensity: 0.5 }), s * 0.15, 0.06, -0.2, { cast: false });
+    part(head, G('drHornA', () => new TorusGeometry(0.22, 0.075, 8, 16, Math.PI * 1.45)), hornMat, s * 0.28, 0.06, 0.04, { ry: s * 0.5, rx: 0.4, rz: s * -0.4 });
+    part(head, G('drHornB', () => new ConeGeometry(0.06, 0.22, 7)), hornMat, s * 0.42, -0.08, -0.14, { rx: -1.1, rz: s * 0.6 });
+  }
+
+  // crooked neon OPEN sign strapped to the roof with bungee cords
+  const sign = pivot(body, 0, 1.36, 0.15);
+  sign.rotation.set(0.06, 0.08, -0.12);
+  part(sign, G('drSignBox', () => new BoxGeometry(0.95, 0.42, 0.1)), M('#121826', { roughness: 0.4 }), 0, 0, 0);
+  const openMat = new MeshStandardMaterial({ map: TEX.sign(['OPEN'], '#121826', '#ff6a2b'), emissive: '#ff5a1a', emissiveIntensity: 1.4, roughness: 0.3 });
+  part(sign, G('drSignF', () => new PlaneGeometry(0.86, 0.34)), openMat, 0, 0, -0.055, { ry: Math.PI, cast: false });
+  part(sign, G('drSignB', () => new PlaneGeometry(0.86, 0.34)), openMat, 0, 0, 0.055, { cast: false });
+  for (const [x, col] of [[-0.28, '#e85a2a'], [0.28, '#2a7fd4']]) part(sign, G('drBungee', () => new CylinderGeometry(0.018, 0.018, 0.65, 6)), M(col, { roughness: 0.7 }), x, -0.05, 0, { rz: x * 0.9, cast: false });
+
+  // sputtering firework / exhaust fuse out the back
+  const fuse = pivot(body, -0.56, 0.36, 1.18);
+  part(fuse, G('drPipe', () => new CylinderGeometry(0.06, 0.07, 0.48, 10)), M('#555a60', { metalness: 0.85, roughness: 0.4 }), 0, 0.08, 0.16, { rx: -1.0 });
+  const fuseMat = new MeshStandardMaterial({ color: '#ff4a1a', emissive: '#ff3a00', emissiveIntensity: 2.0, roughness: 0.3 });
+  const fuseTip = part(fuse, G('drFuseTip', () => new SphereGeometry(0.08, 10, 8)), fuseMat, 0, 0.22, 0.36, { cast: false });
+
+  // 4 spinning wheels with hubcaps
+  const wheels = [];
+  for (const [x, z] of [[-0.68, -0.72], [0.68, -0.72], [-0.68, 0.72], [0.68, 0.72]]) {
+    const w = pivot(body, x, 0.28, z);
+    part(w, G('drTyre', () => new CylinderGeometry(0.28, 0.28, 0.2, 16)), black, 0, 0, 0, { rz: Math.PI / 2 });
+    part(w, G('drHub', () => new CylinderGeometry(0.16, 0.16, 0.22, 12)), M('#cfd4da', { metalness: 0.8, roughness: 0.3 }), 0, 0, 0, { rz: Math.PI / 2, cast: false });
+    wheels.push(w);
+  }
+
+  root.userData.parts = { body, head, eyes, wheels, sign, fuseTip, fuseMat };
+  return root;
+}
+
 function addLootBeer(body, parts, y = 1.25) {
   const loot = pivot(body, 0.2, y, -0.15);
   part(loot, G('lbCan', () => new CylinderGeometry(0.11, 0.11, 0.34, 14)), TM('canLbl', () => new MeshPhysicalMaterial({ map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0);
@@ -385,6 +464,7 @@ function addLootBeer(body, parts, y = 1.25) {
 export const ENEMY_MODEL = {
   gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return r; },
   possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return r; },
+  raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return r; },
   mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return r; },
 };
 
