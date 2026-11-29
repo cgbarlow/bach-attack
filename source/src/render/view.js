@@ -273,9 +273,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         Pp.wings[0].rotation.z = 0.2 + flap; Pp.wings[1].rotation.z = -0.2 - flap;
         Pp.head.position.y = 0.86 + Math.abs(Math.sin(ph)) * 0.05;
       } else if (e.type === 'magpie') {
-        const flap = Math.sin(t * 28 + e.id) * 0.95;
+        const flap = Math.sin(t * (e.diving ? 38 : 28) + e.id) * 0.9;
         Pp.wings[0].rotation.z = 0.15 + flap; Pp.wings[1].rotation.z = -0.15 - flap;
-        Pp.legs[0].rotation.x = 0.4; Pp.legs[1].rotation.x = 0.4;
+        Pp.body.rotation.x = e.diving ? 0.48 : 0.14;
+        if (Pp.jaw) Pp.jaw.rotation.x = Math.max(0, Math.sin(t * 22 + e.id)) * 0.45;
+        Pp.legs[0].rotation.x = 0.55; Pp.legs[1].rotation.x = 0.55;
       } else if (e.type === 'boss') {
         for (const w of Pp.wheels) w.rotation.x = -v.roll * 2.4;
         Pp.beaconMat.emissiveIntensity = e.shockWind > 0 ? 4.5 + Math.sin(t * 36) * 2.5 : 1.0 + Math.max(0, Math.sin(t * 10)) * 1.4;
@@ -502,6 +504,12 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(e.x, e.y + 0.6, e.z, 40, { color: ['#ff9a1a', '#ffd21f', '#ffffff'], speed: 9, up: 2, life: 0.7, size: 0.28, gravity: 4 });
           hud.floater('BYLAW BLAST!', 'yeet', e.x, e.y + 2.2, e.z);
           break;
+        case 'magpieDive': {
+          audio.play('squawk', null, 0.05);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, ['SWOOPING SEASON!', 'CLACK-CLACK!', 'WATCH THE HELMET!'][Math.floor(Math.random() * 3)]);
+          break;
+        }
         case 'hit':
           if (e.src === 'fizz' || e.src === 'pie') hitMark = 0.12;
           if (e.dmg >= 1) {

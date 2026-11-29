@@ -907,15 +907,19 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           e.lockedOn = false;
         }
       }
-      // ---- Swooping Magpie: flies over floor traps and dives at Bazza when nearby
-      if (D.flyer && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 7.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
+      // ---- Swooping Magpie: flies over floor traps and dives at Bazza's head at breakneck speed!
+      if (D.flyer && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
+        if (!e.diving) { e.diving = true; ev('magpieDive', { id: e.id, x: e.x, y: e.y, z: e.z }); }
         tx = P.x; tz = P.z;
+      } else if (D.flyer) {
+        e.diving = false;
       }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
       e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h; e.avoidCd -= h;
       if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
       const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
+      if (e.diving) speed *= 1.45;
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
       if (e.stunT > 0) speed = 0;

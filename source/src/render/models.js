@@ -454,30 +454,74 @@ function addLootBeer(body, parts, y = 1.25) {
 
 export function makeMagpie() {
   const root = new Group(), body = pivot(root);
-  const blk = M('#15171c', { roughness: 0.55 }), wht = M('#f4f6f8', { roughness: 0.75 });
-  const beak = M('#d8dce2', { roughness: 0.4 }), leg = M('#222222');
-  part(body, G('mgBody', () => new SphereGeometry(0.32, 16, 12)), blk, 0, 0.3, 0, { sz: 1.35, sy: 0.85 });
-  part(body, G('mgBelly', () => new SphereGeometry(0.28, 14, 10)), wht, 0, 0.22, -0.05, { sz: 1.15, sy: 0.7, cast: false });
-  part(body, G('mgSaddle', () => new BoxGeometry(0.34, 0.12, 0.36)), wht, 0, 0.48, 0.12, { cast: false });
-  part(body, G('mgTail', () => new BoxGeometry(0.22, 0.05, 0.55)), blk, 0, 0.32, 0.52, { rx: 0.25 });
-  const head = pivot(body, 0, 0.56, -0.32);
+  const blk = M('#12141a', { roughness: 0.28, metalness: 0.15 }), wht = M('#f4f6f8', { roughness: 0.65 });
+  const beak = M('#cfd6de', { roughness: 0.35, metalness: 0.3 }), leg = M('#222428', { roughness: 0.7 });
+  // sleek glossy black-and-white fighter-jet body + fanned tail
+  part(body, G('mgBody', () => new SphereGeometry(0.32, 16, 12)), blk, 0, 0.32, 0, { sz: 1.48, sy: 0.82 });
+  part(body, G('mgBreast', () => new SphereGeometry(0.28, 14, 10)), blk, 0, 0.3, -0.18, { sz: 1.0, sy: 0.9, cast: false });
+  part(body, G('mgSaddle', () => new BoxGeometry(0.34, 0.12, 0.42)), wht, 0, 0.48, 0.14, { cast: false });
+  part(body, G('mgUnder', () => new SphereGeometry(0.22, 12, 10)), wht, 0, 0.2, 0.22, { sz: 1.25, sy: 0.65, cast: false });
+  for (const [x, ry] of [[-0.08, 0.16], [0, 0], [0.08, -0.16]]) {
+    part(body, G('mgTailF', () => new BoxGeometry(0.14, 0.04, 0.62)), blk, x, 0.34, 0.56, { rx: 0.18, ry });
+  }
+  part(body, G('mgTailW', () => new BoxGeometry(0.28, 0.045, 0.22)), wht, 0, 0.36, 0.46, { rx: 0.18, cast: false });
+
+  // head + screeching open beak + furious glowing amber eyes
+  const head = pivot(body, 0, 0.56, -0.34);
   part(head, G('mgHead', () => new SphereGeometry(0.21, 14, 10)), blk, 0, 0, 0);
-  part(head, G('mgBeak', () => new ConeGeometry(0.06, 0.32, 8)), beak, 0, -0.02, -0.28, { rx: -Math.PI / 2 });
-  const eyes = []; googly(head, 0.1, 0.06, -0.14, 0.075, eyes);
+  part(head, G('mgBeakU', () => new ConeGeometry(0.065, 0.36, 8)), beak, 0, 0.02, -0.3, { rx: -Math.PI / 2 + 0.14 });
+  const jaw = pivot(head, 0, -0.02, -0.14);
+  part(jaw, G('mgBeakL', () => new ConeGeometry(0.05, 0.3, 8)), beak, 0, -0.02, -0.14, { rx: -Math.PI / 2 - 0.32 });
+  part(head, G('mgThroat', () => new SphereGeometry(0.055, 8, 6)), M('#b82a2a', { roughness: 0.6 }), 0, -0.03, -0.18, { cast: false });
+  const eyes = [];
+  const amber = M('#ff9e1a', { emissive: '#ff6a00', emissiveIntensity: 1.8, roughness: 0.2 });
+  for (const s of [-1, 1]) {
+    const e = pivot(head, s * 0.11, 0.05, -0.14);
+    part(e, G('mgIris', () => new SphereGeometry(0.072, 12, 10)), amber, 0, 0, 0, { cast: false });
+    const pupil = part(e, G('mgPup', () => new SphereGeometry(0.036, 10, 8)), M('#080808'), 0, 0, -0.048, { cast: false, sz: 0.5 });
+    part(head, G('mgBrow', () => new BoxGeometry(0.11, 0.03, 0.06)), blk, s * 0.11, 0.12, -0.15, { rz: -s * 0.38, cast: false });
+    eyes.push({ pupil, r: 0.072, ox: 0, oy: 0, vx: 0, vy: 0 });
+  }
+
+  // tiny stolen red-and-white bike helmet bristling with spiky plastic cable-ties!
+  const helm = pivot(head, 0, 0.12, 0.01);
+  part(helm, G('mgHelm', () => new SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)), M('#d8302a', { roughness: 0.3 }), 0, 0, 0);
+  part(helm, G('mgHelmW', () => new BoxGeometry(0.14, 0.06, 0.34)), wht, 0, 0.19, -0.02, { cast: false });
+  for (const x of [-0.1, 0.1]) part(helm, G('mgVent', () => new BoxGeometry(0.05, 0.05, 0.18)), M('#222'), x, 0.17, -0.04, { cast: false });
+  part(helm, G('mgStrap', () => new TorusGeometry(0.16, 0.014, 5, 12)), M('#222'), 0, -0.08, -0.02, { ry: Math.PI / 2, cast: false });
+  const tieCols = ['#22dd44', '#ffd21f', '#2f6ff0', '#ff4a1a', '#c85aff', '#4dff7a', '#ff9a1a'];
+  for (let i = 0; i < tieCols.length; i++) {
+    const ax = (i - 3) * 0.28, az = (i % 2 === 0 ? -0.22 : 0.24);
+    part(helm, G('mgTie', () => new CylinderGeometry(0.012, 0.018, 0.34, 5)), M(tieCols[i], { roughness: 0.4 }), Math.sin(ax) * 0.12, 0.28, Math.sin(az) * 0.12, { rz: -ax * 0.85, rx: az * 0.85, cast: false });
+  }
+
+  // fighter-jet swept-back wings with white wingbars
   const wings = [];
   for (const s of [-1, 1]) {
-    const w = pivot(body, s * 0.24, 0.4, -0.04);
-    part(w, G('mgWing', () => new BoxGeometry(0.7, 0.04, 0.34)), blk, s * 0.34, 0, 0.04);
-    part(w, G('mgBar', () => new BoxGeometry(0.38, 0.045, 0.14)), wht, s * 0.26, 0.01, -0.04, { cast: false });
+    const w = pivot(body, s * 0.22, 0.42, -0.04);
+    w.rotation.y = -s * 0.48; // swept back like a fighter jet!
+    part(w, G('mgWing', () => new BoxGeometry(0.82, 0.045, 0.36)), blk, s * 0.38, 0, 0.06);
+    part(w, G('mgTip', () => new BoxGeometry(0.32, 0.04, 0.22)), blk, s * 0.72, 0, 0.18, { ry: -s * 0.25 });
+    part(w, G('mgBar', () => new BoxGeometry(0.46, 0.05, 0.14)), wht, s * 0.28, 0.012, -0.04, { cast: false });
     wings.push(w);
   }
+
+  // talons clutching a shiny bottle cap + loose shrapnel coins
   const legs = [];
   for (const s of [-1, 1]) {
-    const l = pivot(body, s * 0.1, 0.12, 0.05);
-    part(l, G('mgLeg', () => new CylinderGeometry(0.02, 0.02, 0.22, 6)), leg, 0, -0.1, 0);
+    const l = pivot(body, s * 0.11, 0.14, 0.02);
+    part(l, G('mgLeg', () => new CylinderGeometry(0.022, 0.022, 0.24, 6)), leg, 0, -0.1, 0);
+    for (const a of [-0.35, 0, 0.35]) part(l, G('mgClaw', () => new BoxGeometry(0.025, 0.025, 0.11)), leg, a * 0.12, -0.22, -0.03, { rx: 0.45, ry: a, cast: false });
     legs.push(l);
   }
-  root.userData.parts = { body, head, wings, legs, eyes };
+  const lootTalon = pivot(body, 0, -0.08, -0.02);
+  part(lootTalon, G('mgCap', () => new CylinderGeometry(0.11, 0.12, 0.035, 14)), M('#d0d6dc', { metalness: 0.9, roughness: 0.18 }), -0.1, 0, -0.04, { rx: 1.1, rz: 0.3, cast: false });
+  part(lootTalon, G('mgCapTop', () => new CylinderGeometry(0.085, 0.085, 0.04, 12)), M('#d8302a', { roughness: 0.35 }), -0.1, 0, -0.04, { rx: 1.1, rz: 0.3, cast: false });
+  for (const [x, y, z, col] of [[0.11, -0.02, -0.02, '#ffd21f'], [0.16, -0.08, 0.02, '#ffd21f'], [0.06, -0.11, -0.06, '#d8dce2']]) {
+    part(lootTalon, G('mgCoin', () => new CylinderGeometry(0.065, 0.065, 0.02, 10)), M(col, { metalness: 0.85, roughness: 0.2 }), x, y, z, { rx: 1.2, rz: x * 2, cast: false });
+  }
+
+  root.userData.parts = { body, head, jaw, wings, legs, eyes };
   return root;
 }
 
