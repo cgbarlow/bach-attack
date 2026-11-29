@@ -13,6 +13,7 @@ import { createFX } from './render/fx.js';
 import { createView } from './render/view.js';
 import { createInput } from './input.js';
 import { createTouchControls } from './touch.js';
+import { createGamepad } from './gamepad.js';
 import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
@@ -37,6 +38,7 @@ const commentator = createCommentator({ onCall: (name, text) => hud.commentary(t
 const view = createView({ scene, camera, fx, audio, hud });
 const input = createInput(canvas);
 const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build });
+const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
 commentator.setMuted(audio.muted);
@@ -147,6 +149,7 @@ function handleKeys(inp) {
 }
 
 function frame(dt) {
+  gamepad.poll(dt);
   const inp = input.consume();
   handleKeys(inp);
   const S = sim.state;
@@ -155,15 +158,15 @@ function frame(dt) {
     const sens = CAMERA.sens;
     ctl.yaw -= inp.dx * sens;
     ctl.pitch = Math.min(CAMERA.pitchMax, Math.max(CAMERA.pitchMin, ctl.pitch + inp.dy * sens * 57.3));
-    // camera-relative movement (keyboard + analog touch stick)
-    let f = (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0) - (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) + input.stick.y;
-    let r = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0) + input.stick.x;
+    // camera-relative movement (keyboard + touch stick + paired gamepad stick)
+    let f = (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0) - (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) + input.stick.y + gamepad.stick.y;
+    let r = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0) + input.stick.x + gamepad.stick.x;
     const mag = Math.hypot(f, r);
     if (mag > 1) { f /= mag; r /= mag; }
     const sy = Math.sin(ctl.yaw), cy = Math.cos(ctl.yaw);
     cmd.mx = -sy * f + cy * r; cmd.mz = -cy * f - sy * r; cmd.strafe = r;
     const canShoot = input.mode === 'drag' || input.mode === 'touch' || input.locked;
-    cmd.fire = canShoot && (input.mouse(0) || input.touchFire) && !ctl.build;
+    cmd.fire = (canShoot && (input.mouse(0) || input.touchFire) || gamepad.fire) && !ctl.build;
     cmd.build = ctl.build; cmd.trap = ctl.trap; cmd.rot = ctl.rot;
   } else { cmd.mx = cmd.mz = cmd.strafe = 0; cmd.fire = false; }
 

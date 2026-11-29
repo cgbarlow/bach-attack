@@ -163,7 +163,7 @@ button { font-family: inherit; }
 .ui.touch-on:not(.build-on) .hotbar { display: none; }
 .ui.hud-min .wave-panel, .ui.hud-min .res-panel, .ui.hud-min .player-panel, .ui.hud-min .toasts, .ui.hud-min .chip-gauge:not(.ready) { display: none !important; }
 
-.ui.touch-on .hotbar { z-index: 12; bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 580px); overflow-x: auto; scrollbar-width: none; padding: 2px; gap: 4px; }
+.ui.touch-on .hotbar { z-index: 12; bottom: max(12px, env(safe-area-inset-bottom)); left: 142px; right: 248px; transform: none; max-width: none; overflow-x: auto; scrollbar-width: none; padding: 2px; gap: 4px; }
 .ui.touch-on .hotbar::-webkit-scrollbar { display: none; }
 .ui.touch-on .hotbar .slot { flex: 0 0 54px; width: 54px; padding: 5px 4px; border-radius: 8px; }
 .ui.touch-on .hotbar .slot .k, .ui.touch-on .hotbar .slot .m { display: none; }
@@ -207,34 +207,34 @@ button { font-family: inherit; }
 .tb-lt small, .tb-rt small { font-size: 9px; opacity: .8; font-weight: 900; }
 .tb-lt.sell { background: rgba(255, 75, 62, .85); }
 
-/* Right Xbox cluster: RT trigger + R-Stick (LOOK) + ABXY diamond */
-.touch-cam { position: absolute; right: max(176px, calc(env(safe-area-inset-right) + 176px)); bottom: max(16px, env(safe-area-inset-bottom));
+/* Right Xbox cluster: R-Stick (LOOK) bottom-right far from L-MOVE, ABXY on top of R-Stick, RT beside R-Stick */
+.touch-cam { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
   width: 102px; height: 102px; pointer-events: auto; touch-action: none; z-index: 12; display: grid; place-items: center; }
 .cam-base { border-color: rgba(63, 208, 255, .65); }
 .cam-knob { width: 42px; height: 42px; border-radius: 50%; background: rgba(63, 208, 255, .88); border: 2px solid #fff;
   box-shadow: 0 3px 10px rgba(0, 0, 0, .45); will-change: transform; }
 
-.tb-rt { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(178px, calc(env(safe-area-inset-bottom) + 178px));
+.tb-rt { position: absolute; right: max(142px, calc(env(safe-area-inset-right) + 142px)); bottom: max(20px, env(safe-area-inset-bottom));
   width: 92px; height: 46px; border-radius: 23px; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 5px;
   background: rgba(255, 90, 48, .88); border-color: #ffd21f; font-size: 13px; }
 .tb-rt.build { background: rgba(77, 255, 122, .88); color: #102014; border-color: #fff; }
-.tb-rot { position: absolute; right: max(118px, calc(env(safe-area-inset-right) + 118px)); bottom: max(180px, calc(env(safe-area-inset-bottom) + 180px));
-  width: 72px; height: 42px; border-radius: 21px; z-index: 12; background: rgba(63, 208, 255, .8); color: #0e1d26; }
+.tb-rot { position: absolute; right: max(146px, calc(env(safe-area-inset-right) + 146px)); bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
+  width: 82px; height: 40px; border-radius: 20px; z-index: 12; background: rgba(63, 208, 255, .82); color: #0e1d26; }
 
-.xbox-abxy { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
-  width: 150px; height: 150px; pointer-events: none; z-index: 12; }
-.xbox-abxy .tb { position: absolute; width: 52px; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
-.xbox-abxy .tb b { font-size: 13px; }
+.xbox-abxy { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(126px, calc(env(safe-area-inset-bottom) + 126px));
+  width: 138px; height: 138px; pointer-events: none; z-index: 12; }
+.xbox-abxy .tb { position: absolute; width: 48px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.xbox-abxy .tb b { font-size: 12px; }
 .xbox-abxy .tb span { font-size: 8px; opacity: .9; }
-.tb-y { left: 49px; top: 0; border-color: #ffd21f; }
+.tb-y { left: 45px; top: 0; border-color: #ffd21f; }
 .tb-y b { color: #ffd21f; }
-.tb-x { left: 0; top: 49px; border-color: #3fd0ff; }
+.tb-x { left: 0; top: 45px; border-color: #3fd0ff; }
 .tb-x b { color: #3fd0ff; }
 .tb-x.on { background: var(--accent); color: #1a1a1a; border-color: #fff; }
 .tb-x.on b { color: #1a1a1a; }
-.tb-b { right: 0; top: 49px; border-color: #ff5a4a; }
+.tb-b { right: 0; top: 45px; border-color: #ff5a4a; }
 .tb-b b { color: #ff5a4a; }
-.tb-a { left: 49px; bottom: 0; border-color: #4dff7a; }
+.tb-a { left: 45px; bottom: 0; border-color: #4dff7a; }
 .tb-a b { color: #4dff7a; }
 
 @media (max-width: 960px) {
@@ -244,25 +244,30 @@ button { font-family: inherit; }
   .ui.touch-on .res-panel { min-width: 0; padding: 6px 10px; }
   .ui.touch-on .money { font-size: 20px; }
   .ui.touch-on .player-panel { top: 112px; min-width: 140px; padding: 5px 8px; }
-  .ui.touch-on .chip-gauge { top: 82px; right: 10px; transform: scale(0.55); }
-  .ui.touch-on .hotbar { left: 138px; right: 288px; transform: none; max-width: none; }
+  .ui.touch-on .chip-gauge { top: 8px; right: 196px; transform: scale(0.54); }
+  .ui.touch-on .touch-cam { right: max(18px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: 90px; height: 90px; }
+  .ui.touch-on .cam-knob { width: 36px; height: 36px; }
+  .ui.touch-on .xbox-abxy { right: max(10px, env(safe-area-inset-right)); bottom: max(110px, calc(env(safe-area-inset-bottom) + 110px)); width: 126px; height: 126px; }
+  .ui.touch-on .xbox-abxy .tb { width: 42px; height: 42px; }
+  .ui.touch-on .tb-y { left: 42px; } .ui.touch-on .tb-a { left: 42px; }
+  .ui.touch-on .tb-x { top: 42px; } .ui.touch-on .tb-b { top: 42px; }
+  .ui.touch-on .tb-rt { right: max(124px, calc(env(safe-area-inset-right) + 124px)); bottom: max(16px, env(safe-area-inset-bottom)); width: 84px; height: 42px; }
+  .ui.touch-on .tb-rot { right: max(126px, calc(env(safe-area-inset-right) + 126px)); bottom: max(68px, calc(env(safe-area-inset-bottom) + 68px)); width: 78px; height: 38px; }
+  .ui.touch-on .hotbar { left: 138px; right: 222px; transform: none; max-width: none; }
 }
 @media (max-width: 600px) {
   .ui.touch-on .wave-panel { max-width: 180px; }
   .ui.touch-on .res-panel { max-width: 170px; }
   .ui.touch-on .touch-top { top: 192px; flex-wrap: wrap; justify-content: center; max-width: 220px; }
-  .ui.touch-on .player-panel { top: auto; bottom: 196px; }
+  .ui.touch-on .player-panel { top: auto; bottom: 168px; }
   .ui.touch-on .chip-gauge { top: 88px; right: 8px; }
-  .ui.touch-on .touch-stick { left: 10px; bottom: 14px; width: 92px; height: 92px; }
+  .ui.touch-on .touch-stick { left: 12px; bottom: 14px; width: 92px; height: 92px; }
   .ui.touch-on .stick-knob { width: 38px; height: 38px; }
-  .ui.touch-on .tb-lt { left: 14px; bottom: 116px; width: 76px; height: 38px; }
-  .ui.touch-on .touch-cam { right: auto; left: 112px; bottom: 14px; width: 90px; height: 90px; }
-  .ui.touch-on .cam-knob { width: 36px; height: 36px; }
-  .ui.touch-on .xbox-abxy { right: 10px; bottom: 14px; width: 136px; height: 136px; }
-  .ui.touch-on .xbox-abxy .tb { width: 46px; height: 46px; }
-  .ui.touch-on .tb-y { left: 45px; } .ui.touch-on .tb-a { left: 45px; }
-  .ui.touch-on .tb-x { top: 45px; } .ui.touch-on .tb-b { top: 45px; }
-  .ui.touch-on .tb-rt { right: 12px; bottom: 160px; width: 84px; height: 42px; }
-  .ui.touch-on .tb-rot { right: 104px; bottom: 162px; width: 66px; height: 38px; }
-  .ui.touch-on .hotbar { left: 50%; right: auto; transform: translateX(-50%); bottom: 214px; max-width: calc(100vw - 24px); }
+  .ui.touch-on .tb-lt { left: 16px; bottom: 116px; width: 76px; height: 38px; }
+  .ui.touch-on .touch-cam { left: auto; right: 18px; bottom: 14px; width: 92px; height: 92px; }
+  .ui.touch-on .cam-knob { width: 38px; height: 38px; }
+  .ui.touch-on .xbox-abxy { right: 10px; bottom: 114px; width: 126px; height: 126px; }
+  .ui.touch-on .tb-rt { right: 122px; bottom: 18px; width: 82px; height: 42px; }
+  .ui.touch-on .tb-rot { right: 124px; bottom: 70px; width: 76px; height: 38px; }
+  .ui.touch-on .hotbar { left: 50%; right: auto; transform: translateX(-50%); bottom: 250px; max-width: calc(100vw - 24px); }
 }
