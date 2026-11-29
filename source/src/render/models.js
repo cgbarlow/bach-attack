@@ -32,7 +32,7 @@ function part(parent, geo, mat, x = 0, y = 0, z = 0, o = {}) {
   parent.add(m);
   return m;
 }
-const pivot = (parent, x, y, z) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); return g; };
+const pivot = (parent, x = 0, y = 0, z = 0) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
 // ------------------------------------------------------------------ googly eyes (every character gets a pair)
 // root.userData.parts.eyes = [{ pupil, rest }]; the view wobbles the pupils with a damped spring so they rattle
