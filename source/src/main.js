@@ -12,6 +12,7 @@ import { createPost } from './render/post.js';
 import { createFX } from './render/fx.js';
 import { createView } from './render/view.js';
 import { createInput } from './input.js';
+import { createTouchControls } from './touch.js';
 import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
@@ -35,6 +36,7 @@ const hud = createHUD(uiRoot);
 const commentator = createCommentator({ onCall: (name, text) => hud.commentary(text, name) });
 const view = createView({ scene, camera, fx, audio, hud });
 const input = createInput(canvas);
+const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
 commentator.setMuted(audio.muted);
@@ -56,7 +58,8 @@ function setState(s) {
   state = s;
   hud.show(s === 'playing' ? 'playing' : s);
   input.enabled = s === 'playing';
-  canvas.style.cursor = s === 'playing' && input.mode === 'lock' ? 'none' : s === 'playing' ? 'crosshair' : 'default';
+  if (s !== 'playing') touch.reset();
+  canvas.style.cursor = s === 'playing' && input.mode === 'lock' ? 'none' : s === 'playing' && input.mode === 'drag' ? 'crosshair' : 'default';
 }
 function startGame() {
   audio.init();
@@ -90,14 +93,14 @@ function restart() {
 input.onLockLost = (byTab) => { if (!byTab && state === 'playing') pause(); };
 input.onLockRetry = () => hud.toast('Click the game again to capture the mouse');
 input.onModeChange = (m) => {
-  hud.toast(m === 'drag' ? 'Mouse lock unavailable — Right-Drag to orbit, aim follows the cursor' : 'Mouse Look mode — click the game to capture the mouse');
+  hud.toast(m === 'touch' ? 'Touch Controls active — left stick moves, drag to aim' : m === 'drag' ? 'Mouse lock unavailable — Right-Drag to orbit, aim follows the cursor' : 'Mouse Look mode — click the game to capture the mouse');
   setState(state);
 };
 
 uiRoot.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   const slot = e.target.closest('[data-slot]');
-  if (slot && state === 'playing') { ctl.build = true; ctl.trap = +slot.dataset.slot; return; }
+  if (slot && state === 'playing') { const idx = +slot.dataset.slot; if (ctl.build && ctl.trap === idx) ctl.build = false; else { ctl.build = true; ctl.trap = idx; } return; }
   if (!b) return;
   const a = b.dataset.act;
   if (a === 'start') startGame();
@@ -106,6 +109,7 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'mute') audio.init(), audio.toggleMute();
   else if (a === 'music') audio.init(), audio.toggleMusic();
   else if (a === 'mode') input.forceMode(input.mode === 'lock' ? 'drag' : 'lock');
+  else if (a === 'touch') touch.setEnabled(!touch.enabled);
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
 });
@@ -150,13 +154,15 @@ function frame(dt) {
     const sens = CAMERA.sens;
     ctl.yaw -= inp.dx * sens;
     ctl.pitch = Math.min(CAMERA.pitchMax, Math.max(CAMERA.pitchMin, ctl.pitch + inp.dy * sens * 57.3));
-    // camera-relative movement
-    const f = (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0) - (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0);
-    const r = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
+    // camera-relative movement (keyboard + analog touch stick)
+    let f = (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0) - (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) + input.stick.y;
+    let r = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0) + input.stick.x;
+    const mag = Math.hypot(f, r);
+    if (mag > 1) { f /= mag; r /= mag; }
     const sy = Math.sin(ctl.yaw), cy = Math.cos(ctl.yaw);
     cmd.mx = -sy * f + cy * r; cmd.mz = -cy * f - sy * r; cmd.strafe = r;
-    const canShoot = input.mode === 'drag' || input.locked;
-    cmd.fire = canShoot && input.mouse(0) && !ctl.build;
+    const canShoot = input.mode === 'drag' || input.mode === 'touch' || input.locked;
+    cmd.fire = canShoot && (input.mouse(0) || input.touchFire) && !ctl.build;
     cmd.build = ctl.build; cmd.trap = ctl.trap; cmd.rot = ctl.rot;
   } else { cmd.mx = cmd.mz = cmd.strafe = 0; cmd.fire = false; }
 
@@ -196,9 +202,10 @@ function frame(dt) {
   gfx.update(dt, S);
   fx.update(dt, S, camera);
   if (state !== 'title') {
+    touch.sync(S, ctl);
     hud.update(dt, S, {
       build: ctl.build, trap: ctl.trap, place, reticleX: rx, reticleY: ry, hitMark: view.hitMark,
-      mode: input.mode, locked: input.locked, muted: audio.muted, project,
+      mode: input.mode, locked: input.locked, muted: audio.muted, touch: touch.enabled, project,
     });
   }
   post.update(dt);
@@ -224,6 +231,6 @@ hud.show('title');
 audio.titleMusic(); // starts on the first click/key (browser autoplay rules)
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot').remove(), 500);
-window.__game = { sim, input, ctl, view, audio, commentator, get state() { return state; }, startGame, restart, pause, resume, camera };
+window.__game = { sim, input, touch, ctl, view, audio, commentator, get state() { return state; }, startGame, restart, pause, resume, camera };
 if (params.get('autostart')) startGame();
 requestAnimationFrame(loop);

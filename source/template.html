@@ -52,6 +52,23 @@
     <div class="speech-layer" data-bind="speech"></div>
     <div class="dead-msg" data-bind="deadMsg"></div>
     <div class="floaters" data-bind="floaters"></div>
+    <div class="touch-layer" data-bind="touchLayer" hidden>
+      <div class="touch-look" data-bind="touchLook"></div>
+      <button class="tb tb-pause" data-tact="pause" aria-label="Pause">⏸</button>
+      <button class="tb tb-wave" data-tact="wave" hidden>SEND WAVE</button>
+      <div class="touch-stick" data-bind="touchStick">
+        <div class="stick-base"><div class="stick-knob" data-bind="stickKnob"></div></div>
+      </div>
+      <div class="touch-actions">
+        <button class="tb tb-build" data-tact="build">BUILD</button>
+        <button class="tb tb-rot" data-tact="rot" hidden>ROTATE</button>
+        <button class="tb tb-swap" data-tact="swap">SWAP</button>
+        <button class="tb tb-dash" data-tact="dash">DASH</button>
+        <button class="tb tb-jump" data-tact="jump">JUMP</button>
+        <button class="tb tb-blow" data-tact="blow">BLOW</button>
+        <button class="tb tb-fire" data-tact="fire">FIRE</button>
+      </div>
+    </div>
   </div>
 
   <section id="title" class="screen screen-title" hidden>
@@ -75,6 +92,7 @@
       <button class="btn" data-act="mute">Toggle Sound (M)</button>
       <button class="btn" data-act="music">Toggle Music (N)</button>
       <button class="btn" data-act="mode">Switch to <span data-bind="otherMode">drag-orbit</span> controls</button>
+      <button class="btn" data-act="touch">Touch Controls: <span data-bind="touchState">Off</span></button>
     </nav>
   </section>
 

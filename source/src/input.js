@@ -1,8 +1,9 @@
-// Input: keyboard, Pointer Lock mouse-look, and the drag-orbit fallback for sandboxed iframes / refused locks.
+// Input: keyboard, Pointer Lock mouse-look, drag-orbit fallback, and touch twin-stick support.
 //
-//   mode 'lock' : click canvas → pointer lock; raw movementX/Y steers the camera; reticle is screen centre.
-//   mode 'drag' : lock unavailable or refused → cursor stays visible; Right-drag (or Middle-drag, or Alt+Left-drag)
-//                 orbits; aim + build ray go through the cursor. A right click that didn't drag still acts as RMB.
+//   mode 'lock'  : click canvas → pointer lock; raw movementX/Y steers the camera; reticle is screen centre.
+//   mode 'drag'  : lock unavailable or refused → cursor stays visible; Right-drag (or Middle-drag, or Alt+Left-drag)
+//                  orbits; aim + build ray go through the cursor. A right click that didn't drag still acts as RMB.
+//   mode 'touch' : Android/touch overlay → left thumbstick moves, right-side drag steers camera, reticle is screen centre.
 // Esc / Tab release the lock (Esc also pauses — handled by main via onLockLost / key events).
 export function createInput(canvas) {
   const keys = new Set();
@@ -12,7 +13,10 @@ export function createInput(canvas) {
   const I = {
     mode: 'lock', locked: false, cursorX: innerWidth / 2, cursorY: innerHeight / 2, orbiting: false,
     enabled: false, onLockLost: null, onModeChange: null, lockFails: 0, tabRelease: false,
+    stick: { x: 0, y: 0 }, touchFire: false,
     down: (c) => keys.has(c), mouse: (b) => buttons[b],
+    press: (c) => pressed.add(c),
+    addLook: (ldx, ldy) => { dx += ldx; dy += ldy; },
   };
   const supported = !!(canvas.requestPointerLock && 'pointerLockElement' in document);
   if (!supported) I.mode = 'drag';
@@ -47,7 +51,7 @@ export function createInput(canvas) {
     if (inFrame || I.lockFails >= 2) setMode('drag');
     else I.onLockRetry && I.onLockRetry();
   }
-  I.forceMode = (m) => { if (m === 'drag' && document.pointerLockElement) document.exitPointerLock(); setMode(m); };
+  I.forceMode = (m) => { if (m !== 'lock' && document.pointerLockElement) document.exitPointerLock(); setMode(m); };
   I.releaseLock = () => { if (document.pointerLockElement) { I.tabRelease = true; document.exitPointerLock(); } };
 
   document.addEventListener('pointerlockchange', () => {
@@ -69,11 +73,11 @@ export function createInput(canvas) {
     keys.add(e.code); pressed.add(e.code);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); buttons[0] = buttons[1] = buttons[2] = false; I.orbiting = false; });
+  addEventListener('blur', () => { keys.clear(); buttons[0] = buttons[1] = buttons[2] = false; I.orbiting = false; I.stick.x = 0; I.stick.y = 0; I.touchFire = false; });
 
   let orbitBtn = -1, orbitMoved = 0;
   canvas.addEventListener('mousedown', (e) => {
-    if (!I.enabled) return;
+    if (!I.enabled || I.mode === 'touch') return;
     if (I.mode === 'lock' && !I.locked) { I.requestLock(); return; } // first click only captures the mouse
     const b = e.button;
     if (I.mode === 'drag' && (b === 2 || b === 1 || (b === 0 && e.altKey))) {
