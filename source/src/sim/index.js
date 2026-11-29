@@ -1017,15 +1017,23 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
       if (D.flyer) {
-        // Swooping Magpie: flies under roofs (never over), dips down near Bazza or the fridge, and swoops away after pecking
+        // Swooping Magpie: flies under carport roofs (never over), unsticks from garage/walls, and swoops away after pecking
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
-        const ceil = ceilingAt(e.x, e.z, fl + 0.5);
+        const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
         const dive = (!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
-        const maxFlyY = ceil - D.height - 0.12;
-        const targetY = Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 2.2) + Math.sin(e.bob * 4) * 0.25));
+        const maxFlyY = ceil < 1e8 ? ceil - D.height - 0.12 : 1e8;
+        const targetY = Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
         e.x += e.vx * h; e.z += e.vz * h;
-        collideCylinder(e, D.radius, D.height, 0.7);
+        const bonk = collideCylinder(e, D.radius, D.height, 0.7);
+        const A0 = S.layout.arena;
+        e.x = clamp(e.x, A0.x0 + D.radius, A0.x1 - D.radius);
+        e.z = clamp(e.z, A0.z0 + D.radius, A0.z1 - D.radius);
+        const moved = Math.hypot(e.x - e.lastX, e.z - e.lastZ);
+        if (e.stunT <= 0 && (moved < 0.35 * h || bonk)) e.stuckT += h * (bonk ? 2 : 1);
+        else e.stuckT = Math.max(0, e.stuckT - h * 2);
+        e.lastX = e.x; e.lastZ = e.z;
+        if (e.stuckT > 1.2) { e.unstickSide *= -1; e.wp = Math.min(last, e.wp + 1); e.stuckT = 0.4; }
         e.y = Math.max(fl + 0.35, e.y + e.vy * h);
         if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;

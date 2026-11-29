@@ -133,7 +133,7 @@ export const GRID = 2;
 // ---------------------------------------------------------------- enemies
 export const ENEMIES = {
   gull: { name: 'Chip-Thief Seagull', hp: 30, speed: 6.4, radius: 0.42, height: 0.95, mass: 0.7, drain: 1, bounty: 12 },
-  magpie: { name: 'Swooping Magpie', hp: 42, speed: 7.4, radius: 0.44, height: 0.95, mass: 0.65, drain: 1, bounty: 20, flyer: true, flyY: 2.2, diveDmg: 10 },
+  magpie: { name: 'Swooping Magpie', hp: 42, speed: 7.4, radius: 0.44, height: 0.95, mass: 0.65, drain: 1, bounty: 20, flyer: true, flyY: 1.75, diveDmg: 10 },
   possum: { name: 'Pine-Cone Possum', hp: 75, speed: 3.6, radius: 0.5, height: 1.0, mass: 1.2, drain: 2, bounty: 28,
     range: 15, keep: 6, every: 2.3, coneDmg: 8, disable: 4 },
   raider: { name: 'Dairy Ram Raider', hp: 115, speed: 9.4, radius: 0.9, height: 1.45, mass: 2.2, drain: 3, bounty: 55,
