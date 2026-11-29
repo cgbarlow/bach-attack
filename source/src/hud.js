@@ -160,6 +160,7 @@ export function createHUD(root) {
     set('otherMode', v.mode === 'lock' ? 'drag-orbit' : 'mouse-look');
     set('touchState', v.touch ? 'On' : 'Off');
     set('hudMinState', v.hudMin ? 'On' : 'Off');
+    set('invYState', v.invertY ? 'On' : 'Off');
     const C = S.combo;
     set('streak', C.streak > 1 ? `×${C.streak} COMBO STREAK` : '');
     set('deadMsg', P.dead ? `Munted! Back in ${Math.ceil(P.respawnT)}…` : '');
