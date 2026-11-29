@@ -138,6 +138,14 @@ export function createAudio() {
     },
     chipThunk() { tone('sine', 380 + Math.random() * 200, 140, 0.09, 0.22); noise(0.06, 0.25, 'bandpass', 1800, 900, 2); },
     poosplat() { noise(0.25, 0.7, 'lowpass', 1800, 300, 1); tone('sine', 300, 80, 0.15, 0.3); },
+    laugh() { // hilarious "HA-HA-HA-HA-HA!" cackle when a pest steals a beer
+      const t = now();
+      [620, 740, 580, 700, 520, 660].forEach((f, i) => {
+        const dt = i * 0.11;
+        tone('sawtooth', f, f * 0.72, 0.085, 0.14, t + dt);
+        tone('triangle', f * 1.5, f * 1.1, 0.075, 0.1, t + dt);
+      });
+    },
     pop() { tone('sine', 900, 200, 0.06, 0.3); noise(0.04, 0.3, 'highpass', 2000, 2000, 1); },
     lose() { const t = now(); [392, 349, 311, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.15, t + i * 0.3)); },
     win() { const t = now(); [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, 0.18, 0.09, t + i * 0.12)); },

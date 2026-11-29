@@ -202,6 +202,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       stunT: 0, slowT: 0, slowMul: 1, burnT: 0, burnDps: 0, wetX: 0, wetZ: 0, onWet: false, mar: false,
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
+      stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0,
     };
     e.start = { x: e.x, z: e.z };
     chooseRoute(e, true);
@@ -236,7 +237,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
   }
 
   function damage(e, dmg, src, o) {
-    if (e.dead) return;
+    if (e.dead || e.stealing > 0) return;
     e.hp -= dmg; e.hurtT = S.t;
     if (o && (o.kx || o.kz || o.ky)) {
       const D = ENEMIES[e.type], m = D.mass;
@@ -605,6 +606,28 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     for (const e of S.enemies) {
       if (e.dead) continue;
       const D = ENEMIES[e.type];
+      if (e.stealing > 0) {
+        e.stealing -= h;
+        if (e.stealing <= 0) { e.dead = true; continue; }
+        e.vy -= 22 * h;
+        if (e.stealing > 1.75) {
+          // celebrate at the fridge: jump & belly-laugh facing the player
+          e.vx *= 0.85; e.vz *= 0.85;
+          if (e.onGround) { e.vy = 5.6; e.onGround = false; }
+        } else {
+          // sprint away cackling with the stolen beer!
+          const escYaw = e.yaw + Math.PI;
+          e.vx = -Math.sin(escYaw) * D.speed * 1.35;
+          e.vz = -Math.cos(escYaw) * D.speed * 1.35;
+          if (e.onGround) { e.vy = 4.8; e.onGround = false; }
+        }
+        e.x += e.vx * h; e.z += e.vz * h;
+        collideCylinder(e, D.radius, D.height, 0.7);
+        e.y += e.vy * h;
+        const g = heightAt(e.x, e.z, e.y, 0.7);
+        if (e.y <= g + 0.02 && e.vy <= 0) { e.y = g; e.vy = 0; e.onGround = true; }
+        continue;
+      }
       e.stunT -= h; e.slowT -= h; e.bob += h;
       if (e.slowT <= 0) e.slowMul = 1;
       if (e.burnT > 0) {
@@ -617,7 +640,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       let A = e.wp > 0 ? path[e.wp - 1] : e.start, B = path[e.wp];
       let abx = B.x - A.x, abz = B.z - A.z, L2 = abx * abx + abz * abz || 1;
       let tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
-      if (e.wp < last && (tt > 0.97 || Math.hypot(B.x - e.x, B.z - e.z) < 1.4)) {
+      if (e.wp < last && (tt > 0.94 || Math.hypot(B.x - e.x, B.z - e.z) < 1.8 || Math.hypot(path[e.wp + 1].x - e.x, path[e.wp + 1].z - e.z) < Math.hypot(B.x - e.x, B.z - e.z))) {
         e.wp++; A = B; B = path[e.wp];
         abx = B.x - A.x; abz = B.z - A.z; L2 = abx * abx + abz * abz || 1;
         tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
@@ -627,16 +650,18 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
       e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h;
       if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
+      const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
+      if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
       if (e.stunT > 0) speed = 0;
-      // ---- possum: stop and lob pine cones at the player (or gum up a trap)
+      // ---- possum: lob pine cones on the move — never stop advancing toward the fridge
       if (D.range && e.stunT <= 0) {
         const pd = Math.hypot(P.x - e.x, P.z - e.z);
         const engaged = !P.dead && pd < D.range && Math.abs(P.y - e.y) < 6;
         e.mode = engaged ? 'shoot' : 'walk';
         if (engaged) {
-          speed = pd < D.keep ? 0 : speed * 0.15;
+          speed *= 0.85;
           e.shootT -= h;
           if (e.shootT <= 0) {
             e.shootT = D.every; e.shots++;
@@ -660,6 +685,12 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         let ux = dx / dist, uz = dz / dist;
         avoidFloorTraps(e, D, ux, uz, speed);
         if (e.sideT > 0) { ux += e.sideX * 0.9; uz += e.sideZ * 0.9; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; }
+        if (e.stuckT > 0.55) {
+          // steer tangentially around whatever wall/corner/crowd is blocking us
+          const sx = -uz * e.unstickSide, sz = ux * e.unstickSide;
+          ux = ux * 0.4 + sx * 1.1; uz = uz * 0.4 + sz * 1.1;
+          const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
+        }
         wx = ux * speed; wz = uz * speed;
       }
       let trac = e.onGround ? (e.onWet ? 0.45 : 9) : 0.3;
@@ -672,6 +703,18 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       e.x += e.vx * h; e.z += e.vz * h;
       const bonk = collideCylinder(e, D.radius, D.height, 0.7);
       if (bonk && !e.onGround && Math.hypot(e.vx, e.vz) > 8) { damage(e, 6, 'wall'); e.vx *= -0.3; e.vz *= -0.3; }
+      const moved = Math.hypot(e.x - e.lastX, e.z - e.lastZ);
+      if (e.stunT <= 0 && (moved < 0.35 * h || (bonk && e.onGround))) e.stuckT += h * (bonk ? 2 : 1);
+      else e.stuckT = Math.max(0, e.stuckT - h * 2);
+      e.lastX = e.x; e.lastZ = e.z;
+      if (e.stuckT > 0.65 && e.stunT <= 0 && e.onGround) {
+        e.vy = 6.2; e.onGround = false; e.dashT = 0.3;
+      }
+      if (e.stuckT > 1.6) {
+        e.unstickSide *= -1;
+        e.wp = Math.min(last, e.wp + 1);
+        e.stuckT = 0.4;
+      }
       e.y += e.vy * h;
       const g = heightAt(e.x, e.z, Math.max(e.y, y0), 0.7);
       if (e.y <= g + 0.02 && e.vy <= 0) {
@@ -687,11 +730,13 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         ev('yeet', { x: e.x, y: e.y, z: e.z, etype: e.type });
         continue;
       }
-      // ---- reached the fridge
-      const GOAL = S.layout.goal;
-      if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < GOAL.r + D.radius && e.wp >= path.length - 1) {
-        e.dead = true; S.fridge = Math.max(0, S.fridge - D.drain); S.stats.leaks++;
-        ev('fridge', { dmg: D.drain, etype: e.type, x: e.x, z: e.z, left: S.fridge });
+      // ---- reached the fridge: steal beers & laugh out loud!
+      if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < GOAL.r + D.radius) {
+        e.stealing = 2.6;
+        S.fridge = Math.max(0, S.fridge - D.drain); S.stats.leaks++;
+        e.yaw = Math.atan2(-(P.x - e.x), -(P.z - e.z));
+        ev('fridge', { id: e.id, dmg: D.drain, etype: e.type, x: e.x, y: e.y, z: e.z, left: S.fridge });
+        continue;
       }
       if (e.type === 'gull' && rng() < h * 0.12) ev('squawk', { x: e.x, z: e.z });
       // ---- pure annoyance: gulls poop on you, mowers honk, everyone taunts
@@ -913,7 +958,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     } else if (S.phase === 'wave') {
       S.waveT += h;
       while (S.spawnQ.length && S.spawnQ[0].t <= S.waveT) { const s = S.spawnQ.shift(); spawnEnemy(s.type, s.door); }
-      if (!S.spawnQ.length && !S.enemies.length) {
+      if (!S.spawnQ.length && !S.enemies.some((e) => !e.stealing)) {
         const bonus = ECONOMY.waveBonus + ECONOMY.waveBonusPer * S.wave;
         S.money += bonus;
         ev('waveClear', { wave: S.wave, bonus });

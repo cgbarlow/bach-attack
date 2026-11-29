@@ -373,7 +373,20 @@ export function makeMower() {
   return root;
 }
 
-export const ENEMY_MODEL = { gull: makeGull, possum: makePossum, mower: makeMower };
+function addLootBeer(body, parts, y = 1.25) {
+  const loot = pivot(body, 0.2, y, -0.15);
+  part(loot, G('lbCan', () => new CylinderGeometry(0.11, 0.11, 0.34, 14)), TM('canLbl', () => new MeshPhysicalMaterial({ map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0);
+  part(loot, G('lbTop', () => new CylinderGeometry(0.105, 0.11, 0.03, 14)), M('#d0d4d8', { metalness: 0.9, roughness: 0.2 }), 0, 0.18, 0, { cast: false });
+  for (let i = 0; i < 4; i++) part(loot, G('lbFoam', () => new SphereGeometry(0.055, 8, 6)), M('#ffffff', { roughness: 0.6 }), Math.cos(i * 1.57) * 0.06, 0.22 + (i % 2) * 0.03, Math.sin(i * 1.57) * 0.06, { cast: false });
+  loot.visible = false;
+  parts.loot = loot;
+}
+
+export const ENEMY_MODEL = {
+  gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return r; },
+  possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return r; },
+  mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return r; },
+};
 
 // health bar (billboarded by the view)
 export function makeHealthBar(width = 0.9) {

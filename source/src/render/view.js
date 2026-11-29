@@ -234,9 +234,23 @@ export function createView({ scene, camera, fx, audio, hud }) {
       v.roll += sp * dt;
       const s = 1 + v.pop * 0.15;
       R.scale.set(s, s * (1 - v.pop * 0.1), s);
-      // stun wobble / airborne tumble
-      Pp.body.rotation.z = e.stunT > 0 ? Math.sin(t * 18) * 0.25 : !e.onGround ? Math.sin(t * 14 + e.id) * 0.5 : 0;
-      Pp.body.rotation.x = !e.onGround && e.vy < -3 ? -0.6 : 0;
+      // stun wobble / airborne tumble / hilarious beer-steal belly laugh
+      if (e.stealing > 0) {
+        Pp.body.rotation.z = Math.sin(t * 24) * 0.38;
+        Pp.body.rotation.x = -0.22 + Math.sin(t * 28) * 0.16;
+        if (Pp.head) Pp.head.rotation.x = -0.52 + Math.sin(t * 32) * 0.28;
+        if (Pp.loot) {
+          Pp.loot.visible = true;
+          Pp.loot.rotation.z = Math.sin(t * 18) * 0.45;
+          Pp.loot.position.y = (e.type === 'mower' ? 1.85 : 1.35) + Math.abs(Math.sin(t * 20)) * 0.22;
+        }
+        R.scale.set(1 + Math.sin(t * 24) * 0.08, 1 - Math.sin(t * 24) * 0.06, 1 + Math.sin(t * 24) * 0.08);
+      } else {
+        if (Pp.loot) Pp.loot.visible = false;
+        if (Pp.head) Pp.head.rotation.x = 0;
+        Pp.body.rotation.z = e.stunT > 0 ? Math.sin(t * 18) * 0.25 : !e.onGround ? Math.sin(t * 14 + e.id) * 0.5 : 0;
+        Pp.body.rotation.x = !e.onGround && e.vy < -3 ? -0.6 : 0;
+      }
       const dyawE = Math.atan2(Math.sin(e.yaw - (v.lastYaw ?? e.yaw)), Math.cos(e.yaw - (v.lastYaw ?? e.yaw))); v.lastYaw = e.yaw;
       if (Pp.eyes) wobbleEyes(Pp.eyes, -dyawE / Math.max(dt, 1e-3) * 1.5 + (sp - (v.lastSp || 0)) * 3, (e.onGround ? 0 : e.vy * 2) + (v.pop > 0.5 ? 30 : 0), dt);
       v.lastSp = sp;
@@ -451,13 +465,17 @@ export function createView({ scene, camera, fx, audio, hud }) {
         case 'trap': trapEvent(e); break;
         case 'fridge': {
           audio.play('fridge', null, 0.1);
+          audio.play('laugh', null, 0.14);
           const name = ENEMIES[e.etype].name;
           hud.toast(`Yeah, nah! A ${name} nicked ${e.dmg} beer${e.dmg > 1 ? 's' : ''} (${e.left} left)`, 'deny');
-          hud.speech(e.etype === 'gull' ? 'MINE!!!' : e.etype === 'possum' ? 'Cheers for the beer!' : 'SKOL!', () => ({ x: S.layout.goal.x, y: 3, z: S.layout.goal.z }), 'pest', 1.6);
-          if (e.etype === 'gull') audio.play('mine', null, 0.3);
-          bazzaSay(['Not me beers!', 'OI! THAT\'S MINE!', 'Yeah, nah!'], false);
-          hud.floater(`-${e.dmg} 🍺`, 'yeet', S.layout.goal.x, 2.6, S.layout.goal.z + 1);
-          fx.emit(S.layout.goal.x, 1.5, S.layout.goal.z + 1, 14, { color: ['#7fe3ff', '#ffffff', '#5a2d0c'], speed: 4, life: 0.8, size: 0.2, gravity: 8 });
+          const m = S.enemies.find((q) => q.id === e.id);
+          const laughs = e.etype === 'gull' ? ['MWAHAHAHA! MINE!!', 'AHAHA! CHUR FOR THE TINNY!'] : e.etype === 'possum' ? ['LOOOOL! COLD ONE SECURED!', 'AHAHAHA! CHEAP AS, BRO!'] : ['MWAHAHA! SKOL!!', 'AHAHA! YEAH NAH, OURS!'];
+          const line = laughs[Math.floor(Math.random() * laughs.length)];
+          if (m) pestSay(m, line);
+          else hud.speech(line, () => ({ x: S.layout.goal.x, y: 3, z: S.layout.goal.z }), 'pest', 2.2);
+          bazzaSay(['OI! GET BACK HERE!', 'NOT ME BEERS!!', 'Yeah, nah!'], false);
+          hud.floater(`-${e.dmg} 🍺 HAHAHA!`, 'yeet', S.layout.goal.x, 2.6, S.layout.goal.z + 1);
+          fx.emit(S.layout.goal.x, 1.5, S.layout.goal.z + 1, 18, { color: ['#ffd21f', '#ffffff', '#7fe3ff'], speed: 5, up: 3, life: 0.9, size: 0.22, gravity: 8 });
           break;
         }
         case 'waveStart': audio.play('horn'); hud.banner(`WAVE ${e.wave + 1}: ${e.name.toUpperCase()}`, 'Here they come — chuck another snag on!', '#ffd21f'); break;
