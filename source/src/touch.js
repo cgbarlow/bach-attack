@@ -20,6 +20,7 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
   const pTouch = params.get('touch');
   let enabled = pTouch === '1' ? true : pTouch === '0' ? false : hasTouch;
+  let hudMin = false;
 
   let stickPtr = null, stickCx = 0, stickCy = 0, stickMax = 44;
   let camPtr = null, camCx = 0, camCy = 0, camMax = 36, camLastX = 0, camLastY = 0;
@@ -183,6 +184,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
         else input.touchFire = true;
       } else if (act === 'blow') {
         input.press(getBuild() ? 'KeyX' : 'KeyE');
+      } else if (act === 'hud') {
+        setHudMin(!hudMin);
       } else if (tapMap[act]) {
         input.press(tapMap[act]);
       }
@@ -208,15 +211,22 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     btn.addEventListener('pointercancel', releaseBtn);
   }
 
+  function setHudMin(on) {
+    hudMin = !!on;
+    uiRoot.classList.toggle('hud-min', hudMin);
+    if (btns.hud) btns.hud.classList.toggle('on', hudMin);
+  }
+
   function sync(S, ctl) {
     if (!enabled) return;
     if (camPtr !== null && (camVec.x || camVec.y)) {
       input.addLook(camVec.x * CAM_PAN_SPEED, camVec.y * CAM_PAN_SPEED);
     }
     const b = ctl.build;
-    btns.fire.textContent = b ? 'PLACE' : 'FIRE';
+    uiRoot.classList.toggle('build-on', b);
+    btns.fire.querySelector('span').textContent = b ? 'PLACE' : 'FIRE';
     btns.fire.classList.toggle('build', b);
-    btns.blow.textContent = b ? 'SELL' : 'BLOW';
+    btns.blow.querySelector('span').textContent = b ? 'SELL' : 'BLOW';
     btns.blow.classList.toggle('sell', b);
     btns.build.classList.toggle('on', b);
     btns.rot.hidden = !b || TRAPS[ctl.trap].dirs <= 1;
@@ -228,7 +238,9 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   setEnabled(enabled);
   return {
     get enabled() { return enabled; },
+    get hudMin() { return hudMin; },
     setEnabled,
+    setHudMin,
     reset: resetAll,
     sync,
   };

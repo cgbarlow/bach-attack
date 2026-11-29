@@ -110,6 +110,7 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'music') audio.init(), audio.toggleMusic();
   else if (a === 'mode') input.forceMode(input.mode === 'lock' ? 'drag' : 'lock');
   else if (a === 'touch') touch.setEnabled(!touch.enabled);
+  else if (a === 'hudmin') touch.setHudMin(!touch.hudMin);
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
 });
@@ -205,7 +206,7 @@ function frame(dt) {
     touch.sync(S, ctl);
     hud.update(dt, S, {
       build: ctl.build, trap: ctl.trap, rot: ctl.rot, place, reticleX: rx, reticleY: ry, hitMark: view.hitMark,
-      mode: input.mode, locked: input.locked, muted: audio.muted, touch: touch.enabled, project,
+      mode: input.mode, locked: input.locked, muted: audio.muted, touch: touch.enabled, hudMin: touch.hudMin, project,
     });
   }
   post.update(dt);
