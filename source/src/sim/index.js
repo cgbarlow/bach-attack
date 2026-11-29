@@ -8,7 +8,7 @@
 //
 // The renderer never mutates state; the controller only talks to the sim through cmd.
 import {
-  PLAYER, WEAPONS, FIZZ, BLOWER, TRAPS, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
+  PLAYER, WEAPONS, FIZZ, BLOWER, TRAPS, TRAP_BY_ID, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
   WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS,
 } from '../contracts.js';
 import { boxes, heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
@@ -63,7 +63,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
       },
-      enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [],
+      enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
       spawnQ: [], spawned: 0, waveTotal: 0,
       combo: { streak: 0, streakT: 0, best: 0, links: 0 },
@@ -150,7 +150,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, enemy: en, box: en ? null : w ? w.box : null };
   }
 
-  const upgradeCost = (tr) => (tr.tier >= 3 ? 0 : Math.round(trapCost(TRAPS.find((t) => t.id === tr.type)) * UPGRADE_COST_MUL[tr.tier]));
+  const upgradeCost = (tr) => (tr.tier >= 3 ? 0 : Math.round(trapCost(TRAP_BY_ID[tr.type]) * UPGRADE_COST_MUL[tr.tier]));
   function removeBarricadeBox(id) {
     const bi = boxes.findIndex((b) => b.trapId === id);
     if (bi >= 0) { boxes.splice(bi, 1); rebuildNav(); }
@@ -232,16 +232,17 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
 
   function placeTrap(q) {
     if (!q.ok) { ev('deny', { text: q.reason }); return null; }
-    const T = TRAPS.find((t) => t.id === q.type), cost = trapCost(T);
+    const T = TRAP_BY_ID[q.type], cost = trapCost(T);
     S.money -= cost;
     const tr = {
       id: S.nextId++, type: q.type, mount: q.mount, key: q.key, x: q.x, y: q.y, z: q.z, nx: q.nx, nz: q.nz,
       wnx: q.wnx || 0, wnz: q.wnz || 0, floor: q.floor ?? q.y, rot: q.rot, cd: 0, phase: 'idle', pt: 0, disabledT: 0,
-      inside: new Set(), fired: 0, spent: cost, tier: 1,
+      inside: new Set(), prevInside: new Set(), fired: 0, spent: cost, tier: 1,
       hp: T.hp || 0, maxHp: T.hp || 0,
     };
     S.traps.push(tr);
     if (tr.type === 'barricade') {
+      S.barricadesCount++;
       boxes.push({ min: [tr.x - 0.95, tr.y, tr.z - 0.95], max: [tr.x + 0.95, tr.y + 1.35, tr.z + 0.95], kind: 'barricade', look: 'barricade', trapId: tr.id });
       rebuildNav();
     }
@@ -256,7 +257,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     const tr = S.traps[i];
     const v = Math.round(tr.spent * SELL_REFUND);
     S.money += v; S.traps.splice(i, 1);
-    if (tr.type === 'barricade') removeBarricadeBox(tr.id);
+    if (tr.type === 'barricade') { S.barricadesCount = Math.max(0, S.barricadesCount - 1); removeBarricadeBox(tr.id); }
     ev('trap', { act: 'sell', trap: tr, value: v });
     return true;
   }
@@ -281,6 +282,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     if (tr.hp <= 0) {
       const i = S.traps.findIndex((t) => t.id === tr.id);
       if (i >= 0) S.traps.splice(i, 1);
+      S.barricadesCount = Math.max(0, S.barricadesCount - 1);
       removeBarricadeBox(tr.id);
       ev('trap', { act: 'break', trap: tr });
       ev('msg', { text: 'They smashed a Pallet Barricade!', small: true });
@@ -550,7 +552,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       return Math.abs(e.x - tr.x) < 1.05 + D.radius * 0.3 && Math.abs(e.z - tr.z) < 1.05 + D.radius * 0.3 && Math.abs(e.y - tr.y) < 0.45;
     }
     if (tr.mount === 'wall') {
-      const T = TRAPS.find((t) => t.id === tr.type);
+      const T = TRAP_BY_ID[tr.type];
       const dx = e.x - tr.x, dz = e.z - tr.z;
       const d = dx * tr.wnx + dz * tr.wnz, s = -dx * tr.wnz + dz * tr.wnx;
       return d > -0.2 && d < T.reach + D.radius && Math.abs(s) < 1.3 + D.radius * 0.5 && e.y > tr.floor - 0.6 && e.y < tr.floor + 2.7;
@@ -559,15 +561,16 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   }
 
   function stepTraps(h) {
-    for (const e of S.enemies) { e.onWet = false; e.mar = false; }
+    for (let i = 0; i < S.enemies.length; i++) { const e = S.enemies[i]; e.onWet = false; e.mar = false; }
     const cs = cdScale();
     for (const tr of S.traps) {
       if (tr.type === 'barricade') continue;
       tr.cd -= h;
       if (tr.disabledT > 0) { tr.disabledT -= h; if (tr.disabledT <= 0) ev('trap', { act: 'enable', trap: tr }); tr.inside.clear(); continue; }
-      const now = new Set();
-      for (const e of S.enemies) if (!e.dead && inZone(tr, e)) now.add(e);
-      const T = TRAPS.find((t) => t.id === tr.type), tier = tr.tier || 1;
+      const now = tr.prevInside;
+      now.clear();
+      for (let i = 0; i < S.enemies.length; i++) { const e = S.enemies[i]; if (!e.dead && inZone(tr, e)) now.add(e); }
+      const T = TRAP_BY_ID[tr.type], tier = tr.tier || 1;
       if (tr.type === 'wet') {
         const push = 6 + (tier - 1) * 2.5;
         for (const e of now) {
@@ -685,6 +688,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           }
         }
       }
+      tr.prevInside = tr.inside;
       tr.inside = now;
     }
   }
@@ -878,7 +882,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         if (e.hp <= 0) { kill(e, 'sizzle'); continue; }
       }
       // ---- navigation: use 2m flow-field around Pallet Barricades when any exist, else multi-route waypoints
-      const hasBarricades = S.traps.some((tr) => tr.type === 'barricade');
+      const hasBarricades = S.barricadesCount > 0;
       const path = e.path, last = path.length - 1;
       let tx, tz;
       if (!D.flyer && hasBarricades) {
@@ -1218,7 +1222,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   // ------------------------------------------------------------------ flying jandals
   function stepFlyers(h) {
     for (const f of S.flyers) {
-      const T = TRAPS.find((t) => t.id === f.trapType);
+      const T = TRAP_BY_ID[f.trapType];
       f.life -= h;
       f.vy -= 7 * h;
       f.x += f.vx * h; f.y += f.vy * h; f.z += f.vz * h;
@@ -1416,7 +1420,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     for (const tr of S.traps) refund += tr.spent;
     for (const p of S.pickups) refund += p.v;
     S.money += refund;
-    S.traps = []; S.flyers = []; S.shots = []; S.cones = []; S.pickups = []; S.enemies = []; S.chips = []; S.hazards = []; S.rain.active = false;
+    S.traps = []; S.flyers = []; S.shots = []; S.cones = []; S.pickups = []; S.enemies = []; S.chips = []; S.hazards = []; S.barricadesCount = 0; S.rain.active = false;
     S.level++; S.wave = 0; S.levelElapsed = 0; S.levelRating = 0;
     S.layout = generateLevel(S.level, (rng() * 1e9) | 0);
     setLevelBoxes(S.layout.boxes);

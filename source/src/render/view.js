@@ -23,7 +23,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const PP = player.userData.parts;
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
+  const enemyPool = { gull: [], magpie: [], possum: [], raider: [], mower: [], boss: [] };
   const traps = new Map();   // id → root
+  const seen = new Set();
+  const trapSeen = new Set();
   const ghosts = {};
   const ghostZoneMat = new MeshBasicMaterial({ color: '#4dff7a', transparent: true, opacity: 0.18, depthWrite: false });
   const ghostZone = new Mesh(new PlaneGeometry(1, 1), ghostZoneMat);
@@ -65,7 +68,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   let t = 0, hitMark = 0, lastSquawk = 0;
 
   function reset() {
-    for (const [, e] of enemies) scene.remove(e.root, e.bar);
+    for (const [, e] of enemies) { e.root.visible = false; e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
     enemies.clear();
     for (const [, r] of traps) scene.remove(r);
     traps.clear();
@@ -225,15 +228,25 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   function syncEnemies(dt, S) {
-    const seen = new Set();
+    seen.clear();
+    const nEnemies = S.enemies.length;
+    const fxScale = nEnemies > 18 ? 18 / nEnemies : 1;
+    const camX = camera.position.x, camZ = camera.position.z;
     for (const e of S.enemies) {
       seen.add(e.id);
       let v = enemies.get(e.id);
       if (!v) {
-        const root = ENEMY_MODEL[e.type]();
-        const bar = makeHealthBar(e.type === 'boss' ? 1.9 : e.type === 'mower' ? 1.4 : 0.8);
-        scene.add(root, bar);
-        v = { root, bar, type: e.type, lastHp: e.hp, pop: 0, roll: 0 };
+        const pooled = enemyPool[e.type].pop();
+        let root, bar;
+        if (pooled) {
+          root = pooled.root; bar = pooled.bar;
+          root.visible = true; bar.visible = false;
+        } else {
+          root = ENEMY_MODEL[e.type]();
+          bar = makeHealthBar(e.type === 'boss' ? 1.9 : e.type === 'mower' ? 1.4 : 0.8);
+          scene.add(root, bar);
+        }
+        v = { root, bar, type: e.type, lastHp: e.hp, pop: 0, roll: 0, lastYaw: e.yaw, lastSp: 0, honk: 0 };
         enemies.set(e.id, v);
       }
       const D = ENEMIES[e.type], R = v.root, Pp = R.userData.parts;
@@ -264,7 +277,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         Pp.body.rotation.x = !e.onGround && e.vy < -3 ? -0.6 : 0;
       }
       const dyawE = Math.atan2(Math.sin(e.yaw - (v.lastYaw ?? e.yaw)), Math.cos(e.yaw - (v.lastYaw ?? e.yaw))); v.lastYaw = e.yaw;
-      if (Pp.eyes) wobbleEyes(Pp.eyes, -dyawE / Math.max(dt, 1e-3) * 1.5 + (sp - (v.lastSp || 0)) * 3, (e.onGround ? 0 : e.vy * 2) + (v.pop > 0.5 ? 30 : 0), dt);
+      if (Pp.eyes && (nEnemies <= 20 || Math.hypot(e.x - camX, e.z - camZ) < 24)) {
+        wobbleEyes(Pp.eyes, -dyawE / Math.max(dt, 1e-3) * 1.5 + (sp - (v.lastSp || 0)) * 3, (e.onGround ? 0 : e.vy * 2) + (v.pop > 0.5 ? 30 : 0), dt);
+      }
       v.lastSp = sp;
       if (e.type === 'gull') {
         const ph = v.roll * 5;
@@ -312,8 +327,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (Pp.fuseMat) Pp.fuseMat.emissiveIntensity = 1.6 + prox * 6 + Math.sin(t * 40) * 0.8;
         const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
         const fxX = e.x + 1.04 * sy, fxZ = e.z + 1.04 * cy;
-        if (Math.random() < dt * (14 + prox * 24)) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#ff3a00', '#ffd21f', '#ffffff'], speed: 2.8, up: 1.5, life: 0.35, size: 0.14, gravity: 6 });
-        if (Math.random() < dt * 10) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
+        if (Math.random() < dt * (14 + prox * 24) * fxScale) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#ff3a00', '#ffd21f', '#ffffff'], speed: 2.8, up: 1.5, life: 0.35, size: 0.14, gravity: 6 });
+        if (Math.random() < dt * 10 * fxScale) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
       } else {
         for (const w of Pp.wheels) w.rotation.x = -v.roll * 3;
         Pp.blade.rotation.y = t * 40;
@@ -324,14 +339,14 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
         for (const ex of [-0.45, 0.45]) {
           const wx = e.x + ex * cy + 0.35 * sy, wz = e.z - ex * sy + 0.35 * cy;
-          if (Math.random() < dt * 9) fx.emit(wx, e.y + 1.9, wz, 1, { color: ['#1a1a1a', '#2a2a2a', '#3a3a3a'], speed: 0.7, up: 1.2, life: 1.6, size: 0.45, gravity: -1.2, grow: 0.9, alpha: 0.85 });
-          if (Math.random() < dt * 1.2) fx.emit(wx, e.y + 1.9, wz, 4, { color: ['#ff5a1a', '#ffb43a'], speed: 1.2, up: 2, life: 0.3, size: 0.25, gravity: -2 });
+          if (Math.random() < dt * 9 * fxScale) fx.emit(wx, e.y + 1.9, wz, 1, { color: ['#1a1a1a', '#2a2a2a', '#3a3a3a'], speed: 0.7, up: 1.2, life: 1.6, size: 0.45, gravity: -1.2, grow: 0.9, alpha: 0.85 });
+          if (Math.random() < dt * 1.2 * fxScale) fx.emit(wx, e.y + 1.9, wz, 4, { color: ['#ff5a1a', '#ffb43a'], speed: 1.2, up: 2, life: 0.3, size: 0.25, gravity: -2 });
         }
-        if (Math.random() < dt * 4) fx.emit(e.x + (Math.random() - 0.5), e.y + 0.15, e.z + (Math.random() - 0.5), 2, { color: ['#ffb43a', '#ff7a1a'], speed: 2.5, up: 1, life: 0.25, size: 0.08, gravity: 6 }); // blade sparks
+        if (Math.random() < dt * 4 * fxScale) fx.emit(e.x + (Math.random() - 0.5), e.y + 0.15, e.z + (Math.random() - 0.5), 2, { color: ['#ffb43a', '#ff7a1a'], speed: 2.5, up: 1, life: 0.25, size: 0.08, gravity: 6 }); // blade sparks
       }
-      if (e.burnT > 0 && Math.random() < dt * 25) fx.emit(e.x, e.y + D.height * 0.6, e.z, 1, { color: ['#ff7a1a', '#ffd23a', '#ff3a1a'], speed: 1, life: 0.5, size: 0.25, gravity: -3 });
-      if (e.mar && Math.random() < dt * 8) fx.emit(e.x, e.y + 0.1, e.z, 1, { color: '#2c1606', speed: 0.6, life: 0.6, size: 0.18, gravity: 4 });
-      if (e.stunT > 0 && Math.random() < dt * 10) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
+      if (e.burnT > 0 && Math.random() < dt * 25 * fxScale) fx.emit(e.x, e.y + D.height * 0.6, e.z, 1, { color: ['#ff7a1a', '#ffd23a', '#ff3a1a'], speed: 1, life: 0.5, size: 0.25, gravity: -3 });
+      if (e.mar && Math.random() < dt * 8 * fxScale) fx.emit(e.x, e.y + 0.1, e.z, 1, { color: '#2c1606', speed: 0.6, life: 0.6, size: 0.18, gravity: 4 });
+      if (e.stunT > 0 && Math.random() < dt * 10 * fxScale) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
       // health bar
       const bar = v.bar;
       bar.visible = e.hp < e.maxHp;
@@ -343,11 +358,16 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         bar.userData.fg.material.color.setRGB(f < 0.5 ? 1 : 2 * (1 - f), f > 0.5 ? 1 : f * 2, 0.25);
       }
     }
-    for (const [id, v] of enemies) if (!seen.has(id)) { scene.remove(v.root, v.bar); enemies.delete(id); }
+    for (const [id, v] of enemies) if (!seen.has(id)) {
+      v.root.visible = false; v.bar.visible = false;
+      enemyPool[v.type].push({ root: v.root, bar: v.bar });
+      enemies.delete(id);
+    }
   }
 
   function syncTraps(dt, S) {
-    const seen = new Set();
+    trapSeen.clear();
+    const seen = trapSeen;
     for (const tr of S.traps) {
       seen.add(tr.id);
       let R = traps.get(tr.id);

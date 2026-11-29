@@ -38,8 +38,8 @@ export function createPost(renderer, scene, camera, params) {
   let gtao = null;
   if (tier === 'high') {
     gtao = new GTAOPass(scene, camera, size.x, size.y);
-    gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 8 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
     gtao.blendIntensity = 0.9;
     composer.addPass(gtao);
   }
@@ -49,15 +49,16 @@ export function createPost(renderer, scene, camera, params) {
   composer.addPass(grade);
   composer.addPass(new OutputPass());
 
-  // auto-governor: if the average frame is slow for ~2 s, drop AO; still slow → render at 1× pixel ratio
+  // auto-governor: if the average frame is slow for ~0.8 s, drop AO; still slow -> drop pixel ratio -> drop bloom
   let acc = 0, frames = 0, stage = 0;
   function update(dt) {
     grade.uniforms.uTime.value = (grade.uniforms.uTime.value + dt * 60) % 1000;
     acc += dt; frames++;
-    if (acc > 2) {
+    if (acc > 0.8) {
       const avg = acc / frames; acc = 0; frames = 0;
-      if (avg > 1 / 40 && stage === 0 && gtao) { gtao.enabled = false; stage = 1; }
-      else if (avg > 1 / 40 && stage <= 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); stage = 2; }
+      if (avg > 1 / 48 && stage === 0 && gtao) { gtao.enabled = false; stage = 1; }
+      else if (avg > 1 / 48 && stage <= 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); stage = 2; }
+      else if (avg > 1 / 40 && stage <= 2 && bloom.enabled) { bloom.enabled = false; stage = 3; }
     }
   }
   function resize() {
