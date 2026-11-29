@@ -60,7 +60,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
         yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
-        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(),
+        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
       },
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [],
@@ -312,7 +312,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
       stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
-      gravyT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.6 : 0, shockWind: 0,
+      gravyT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd || 0,
     };
     if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -357,6 +357,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       else if (o && o.hitDir) {
         const fwdX = -Math.sin(e.yaw), fwdZ = -Math.cos(e.yaw);
         const dot = o.hitDir.x * fwdX + o.hitDir.z * fwdZ;
+        if (src === 'fizz' && e.stunT <= 0 && dot < -0.25) {
+          ev('shieldBlock', { x: e.x, y: e.y + 1.45, z: e.z });
+          return;
+        }
         if (dot < -0.25) { mult *= 0.6; ev('armorHit', { x: e.x, y: e.y + 1.2, z: e.z }); }
         else if (dot > 0.25) mult *= 2.0; // backstab weak spot!
       }
@@ -458,8 +462,17 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const fall = 1 - 0.45 * (d / BLOWER.range);
       // push mostly along the cone axis (so you can aim shoves onto traps / off ledges)
       const px = (fx * 0.75 + (dx / (d || 1)) * 0.25), pz = (fz * 0.75 + (dz / (d || 1)) * 0.25);
+      if (ENEMIES[e.type].boss) { e.stunT = Math.max(e.stunT, 1.8); ev('shieldBreak', { id: e.id, x: e.x, y: e.y + 1.5, z: e.z }); }
       damage(e, BLOWER.dmg, 'blower', { kx: px * BLOWER.push * fall, kz: pz * BLOWER.push * fall, ky: BLOWER.lift * fall });
       n++;
+    }
+    // blow STOP WORK stickers off audited traps in front of Bazza
+    for (const tr of S.traps) {
+      if (!tr.audited) continue;
+      const dx = tr.x - P.x, dz = tr.z - P.z, d = Math.hypot(dx, dz);
+      if (d <= BLOWER.range + 1 && (d < 0.1 || (dx * fx + dz * fz) / d >= BLOWER.cosHalf)) {
+        tr.audited = false; tr.disabledT = 0; ev('trap', { act: 'unstick', trap: tr });
+      }
     }
     ev('blow', { x: P.x, y: P.y + 1.2, z: P.z, yaw: cmd.aimYaw, n });
   }
@@ -467,7 +480,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   // ------------------------------------------------------------------ player
   function stepPlayer(h, cmd) {
     const P = S.player;
-    P.fireCd -= h; P.blowCd -= h; P.dashCd -= h; P.faceAimT -= h;
+    P.fireCd -= h; P.blowCd -= h; P.dashCd -= h; P.faceAimT -= h; P.slowT = Math.max(0, (P.slowT || 0) - h);
     if (P.dead) {
       P.respawnT -= h;
       if (P.respawnT <= 0) respawnPlayer('Harden up! Back on the porch.');
@@ -492,7 +505,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (P.dashT <= 0) { P.vx *= 0.35; P.vz *= 0.35; }
     } else {
       const a = (P.onGround ? PLAYER.accel : PLAYER.airAccel) * h;
-      const tx = wx * PLAYER.speed - P.vx, tz = wz * PLAYER.speed - P.vz;
+      const pSpd = PLAYER.speed * (P.slowT > 0 ? 0.55 : 1);
+      const tx = wx * pSpd - P.vx, tz = wz * pSpd - P.vz;
       const tl = Math.hypot(tx, tz);
       if (tl <= a) { P.vx += tx; P.vz += tz; } else { P.vx += (tx / tl) * a; P.vz += (tz / tl) * a; }
     }
@@ -1077,12 +1091,17 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           if (e.shockWind <= 0) {
             e.shockCd = D.shockCd;
             ev('bossShock', { id: e.id, x: e.x, y: e.y, z: e.z, r: D.shockR });
+            // Trap Audit: slap "NON-COMPLIANT / STOP WORK" stickers on up to 2 nearby traps
+            let stamped = 0;
             for (const tr of S.traps) {
-              if (tr.type === 'barricade') continue;
-              if (Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR && tr.disabledT <= 0) {
-                tr.disabledT = D.jamT; ev('trap', { act: 'disable', trap: tr });
+              if (tr.type === 'barricade' || tr.audited) continue;
+              if (Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR) {
+                tr.audited = true; tr.disabledT = 999; stamped++;
+                ev('trap', { act: 'audit', trap: tr });
+                if (stamped >= 2) break;
               }
             }
+            if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with L&P or Leaf-Blower!', small: true });
             const pd = Math.hypot(P.x - e.x, P.z - e.z);
             if (!P.dead && pd < D.shockR) {
               const hd = pd || 1;
@@ -1092,9 +1111,22 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           }
         } else {
           e.shockCd -= h;
-          if (e.shockCd <= 0 && S.traps.some((tr) => tr.type !== 'barricade' && Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR)) {
-            e.shockWind = 1.0;
+          if (e.shockCd <= 0 && S.traps.some((tr) => tr.type !== 'barricade' && !tr.audited && Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR)) {
+            e.shockWind = 0.9;
             ev('bossWarn', { id: e.id, x: e.x, y: e.y, z: e.z });
+          }
+          // Red Tape Barrage: rapid-fire stream of infringement tickets that slow Bazza
+          e.ticketCd -= h;
+          const pd = Math.hypot(P.x - e.x, P.z - e.z);
+          if (!P.dead && e.ticketCd <= 0 && pd < 22 && Math.abs(P.y - e.y) < 6) {
+            e.ticketCd = D.ticketCd;
+            const ox = e.x, oy = e.y + 1.55, oz = e.z;
+            for (let i = 0; i < 3; i++) {
+              const tx = P.x + P.vx * 0.35 + (i - 1) * 1.1, ty = P.y + 1.2, tz = P.z + P.vz * 0.35 + (i - 1) * 0.8;
+              const dd = Math.hypot(tx - ox, tz - oz) || 1, tf = clamp(dd / 15, 0.4, 1.3), g = 10;
+              S.cones.push({ x: ox, y: oy, z: oz, vx: (tx - ox) / tf, vy: (ty - oy) / tf + 0.5 * g * tf, vz: (tz - oz) / tf, g, trapId: 0, life: 3.5, kind: 'ticket' });
+            }
+            ev('ticketVolley', { id: e.id, x: ox, y: oy, z: oz });
           }
         }
       }
@@ -1223,6 +1255,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (hit.t < len + W.radius - 1e-6 || s.life <= 0) {
         s.dead = true;
         const hx = hit.x, hy = hit.y, hz = hit.z;
+        for (const tr of S.traps) {
+          if (tr.audited && Math.hypot(hx - tr.x, hz - tr.z) < 1.9 && Math.abs(hy - tr.y) < 1.9) {
+            tr.audited = false; tr.disabledT = 0; ev('trap', { act: 'unstick', trap: tr });
+          }
+        }
         if (s.w === 'canBomb') {
           ev('canBoom', { x: hx, y: hy, z: hz, r: 3.8 });
           for (const e of S.enemies) {
@@ -1265,6 +1302,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (!P.dead && Math.hypot(P.x - c.x, P.y + 1.3 - c.y, P.z - c.z) < 0.85) {
         c.dead = true;
         if (c.kind === 'poop') { hurtPlayer(2, c.x, c.z); ev('splat', { x: c.x, y: c.y, z: c.z }); continue; }
+        if (c.kind === 'ticket') { hurtPlayer(4, c.x, c.z); P.slowT = Math.max(P.slowT || 0, 2.5); ev('redTape', { x: c.x, y: c.y, z: c.z }); continue; }
         hurtPlayer(ENEMIES.possum.coneDmg, c.x, c.z); ev('coneHit', { x: c.x, y: c.y, z: c.z });
         // the possum that threw it does a little victory bum-wiggle
         let best = null, bd = 30;

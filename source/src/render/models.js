@@ -527,43 +527,80 @@ export function makeMagpie() {
 
 export function makeBoss() {
   const root = new Group(), body = pivot(root);
-  const steel = M('#4c545e', { metalness: 0.8, roughness: 0.35 });
-  const armor = M('#2d333b', { metalness: 0.85, roughness: 0.3 });
-  const hivis = M('#ff6a14', { roughness: 0.65, emissive: '#551800', emissiveIntensity: 0.35 });
-  const yellow = M('#f4c41f', { roughness: 0.45 });
-  const hat = M('#ffffff', { roughness: 0.35 });
   const skin = M('#c98a62', { roughness: 0.65 });
-  // heavy armored chassis
-  part(body, G('bsDeck', () => new BoxGeometry(1.7, 0.42, 2.2)), armor, 0, 0.48, 0);
-  part(body, G('bsHood', () => new BoxGeometry(1.35, 0.5, 0.95)), steel, 0, 0.88, -0.45);
-  // angled steel front battering shield (armored front!)
-  part(body, G('bsShield', () => new BoxGeometry(1.85, 0.9, 0.22)), steel, 0, 0.65, -1.16, { rx: 0.18 });
-  for (const x of [-0.65, 0, 0.65]) part(body, G('bsStripe', () => new BoxGeometry(0.24, 0.72, 0.04)), yellow, x, 0.68, -1.27, { rx: 0.18, cast: false });
-  // wheels
-  const wheels = [];
-  for (const [x, y, z, r] of [[-0.95, 0.3, -0.7, 0.3], [0.95, 0.3, -0.7, 0.3], [-0.95, 0.4, 0.75, 0.4], [0.95, 0.4, 0.75, 0.4]]) {
-    const w = pivot(body, x, y, z);
-    part(w, G('bsW' + r, () => new CylinderGeometry(r, r, 0.26, 14)), M('#181818', { roughness: 0.85 }), 0, 0, 0, { rz: Math.PI / 2 });
-    wheels.push(w);
+  const shirt = M('#7fa8d4', { roughness: 0.85 });
+  const hivis = M('#ff6a14', { roughness: 0.55, emissive: '#661a00', emissiveIntensity: 0.35 });
+  const refl = M('#e8ff4a', { emissive: '#88aa11', emissiveIntensity: 0.55, roughness: 0.35 });
+  const shorts = M('#1b2840', { roughness: 0.9 });
+  const sock = M('#2a2a2d', { roughness: 0.95 });
+  const leather = M('#5a381e', { roughness: 0.65 });
+  const alum = M('#b8c2cc', { metalness: 0.85, roughness: 0.25 });
+  const hat = M('#ffffff', { roughness: 0.3 });
+  const stampRed = M('#c92a22', { roughness: 0.4 });
+
+  // Legs: classic Kiwi dad walk socks + leather sandals + dress shorts
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = pivot(body, s * 0.28, 1.05, 0);
+    part(hip, G('bsShort', () => new CylinderGeometry(0.21, 0.19, 0.38, 12)), shorts, 0, -0.14, 0);
+    part(hip, G('bsKnee', () => new SphereGeometry(0.14, 12, 10)), skin, 0, -0.36, -0.02);
+    part(hip, G('bsSock', () => new CylinderGeometry(0.14, 0.125, 0.48, 12)), sock, 0, -0.66, 0);
+    part(hip, G('bsSole', () => new BoxGeometry(0.28, 0.09, 0.44)), leather, 0, -0.94, -0.06);
+    part(hip, G('bsStrap', () => new BoxGeometry(0.29, 0.06, 0.14)), leather, 0, -0.88, -0.12);
+    legs.push(hip);
   }
-  // The Council Inspector driver in high-vis vest + hard hat + clipboard
-  const seat = pivot(body, 0, 1.05, 0.35);
-  part(seat, G('bsTorso', () => new BoxGeometry(0.75, 0.72, 0.48)), hivis, 0, 0.3, 0);
-  for (const y of [0.18, 0.44]) part(seat, G('bsRefl', () => new BoxGeometry(0.78, 0.08, 0.5)), M('#e8ff5a', { emissive: '#668811', emissiveIntensity: 0.4 }), 0, y, 0, { cast: false });
-  const head = pivot(seat, 0, 0.82, -0.02);
+  part(body, G('bsPelvis', () => new BoxGeometry(0.84, 0.3, 0.52)), shorts, 0, 1.12, 0);
+
+  // Barrel-chested torso: pressed blue shirt + pristine hi-vis vest + COUNCIL badge
+  const torso = pivot(body, 0, 1.25, 0);
+  part(torso, G('bsChest', () => new BoxGeometry(0.96, 0.92, 0.58)), hivis, 0, 0.44, 0);
+  part(torso, G('bsCollar', () => new BoxGeometry(0.46, 0.18, 0.48)), shirt, 0, 0.88, -0.04);
+  for (const y of [0.22, 0.62]) part(torso, G('bsRefl', () => new BoxGeometry(1.0, 0.11, 0.61)), refl, 0, y, 0, { cast: false });
+  part(torso, G('bsBadge', () => new PlaneGeometry(0.32, 0.12)), TM('councilLbl', () => new MeshStandardMaterial({ map: TEX.label('COUNCIL', '#ff6a14', '#111'), roughness: 0.6 })), 0.24, 0.75, -0.305, { ry: Math.PI, cast: false });
+
+  // Utility belt: yellow measuring tape + white parking ticket roll + radio
+  part(torso, G('bsBelt', () => new BoxGeometry(0.98, 0.14, 0.62)), leather, 0, 0.04, 0);
+  part(torso, G('bsTape', () => new CylinderGeometry(0.14, 0.14, 0.12, 14)), M('#ffd21f', { roughness: 0.35 }), -0.32, 0.05, -0.34, { rx: Math.PI / 2 });
+  part(torso, G('bsTapeStrip', () => new BoxGeometry(0.05, 0.28, 0.02)), M('#ffd21f'), -0.44, -0.1, -0.34, { rz: 0.18, cast: false });
+  part(torso, G('bsRoll', () => new CylinderGeometry(0.12, 0.12, 0.14, 14)), M('#f4f4f0', { roughness: 0.7 }), 0.24, 0.05, -0.34, { rz: Math.PI / 2 });
+  part(torso, G('bsSlip', () => new BoxGeometry(0.11, 0.24, 0.02)), M('#ffffff'), 0.24, -0.1, -0.4, { rx: -0.15, cast: false });
+  part(torso, G('bsRadio', () => new BoxGeometry(0.12, 0.24, 0.1)), M('#222428'), 0.48, 0.12, -0.22);
+
+  // Head: furious stern scowl + dark aviator sunglasses + white hard hat + spinning red/amber beacon
+  const head = pivot(torso, 0, 1.05, -0.02);
   part(head, G('bsHead', () => new SphereGeometry(0.28, 16, 12)), skin, 0, 0, 0);
-  part(head, G('bsHat', () => new SphereGeometry(0.31, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)), hat, 0, 0.05, 0);
-  part(head, G('bsBrim', () => new CylinderGeometry(0.35, 0.36, 0.04, 16)), hat, 0, 0.06, -0.06);
-  const eyes = []; googly(head, 0.11, 0.02, -0.24, 0.08, eyes);
-  part(seat, G('bsClip', () => new BoxGeometry(0.32, 0.42, 0.04)), M('#9a6b3a'), 0.46, 0.36, -0.28, { rx: -0.5 });
-  // twin flashing amber beacons
-  const beaconMat = new MeshStandardMaterial({ color: '#ff9a1a', emissive: '#ff7a00', emissiveIntensity: 1.5, roughness: 0.2 });
-  const beacons = [];
-  for (const x of [-0.55, 0.55]) {
-    part(body, G('bsPole', () => new CylinderGeometry(0.03, 0.03, 0.5, 8)), steel, x, 1.25, 0.85);
-    beacons.push(part(body, G('bsLamp', () => new CylinderGeometry(0.11, 0.12, 0.18, 12)), beaconMat, x, 1.55, 0.85, { cast: false }));
+  for (const s of [-1, 1]) {
+    part(head, G('bsLens', () => new BoxGeometry(0.16, 0.11, 0.05)), M('#11151c', { metalness: 0.8, roughness: 0.15 }), s * 0.11, 0.03, -0.26, { rz: -s * 0.08, cast: false });
+    part(head, G('bsBrow', () => new BoxGeometry(0.17, 0.045, 0.06)), M('#4a3220'), s * 0.11, 0.11, -0.26, { rz: -s * 0.22, cast: false });
   }
-  root.userData.parts = { body, head, wheels, beacons, beaconMat, eyes };
+  part(head, G('bsBridge', () => new BoxGeometry(0.1, 0.03, 0.04)), M('#d4af37', { metalness: 0.9 }), 0, 0.05, -0.27, { cast: false });
+  part(head, G('bsFrown', () => new BoxGeometry(0.16, 0.035, 0.04)), M('#5c2e20'), 0, -0.1, -0.26, { cast: false });
+  part(head, G('bsHat', () => new SphereGeometry(0.32, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)), hat, 0, 0.08, 0);
+  part(head, G('bsBrim', () => new CylinderGeometry(0.36, 0.37, 0.04, 16)), hat, 0, 0.08, -0.06);
+  const beaconMat = new MeshStandardMaterial({ color: '#ff5a1a', emissive: '#ff4800', emissiveIntensity: 1.8, roughness: 0.2 });
+  const beacon = pivot(head, 0, 0.42, 0);
+  part(beacon, G('bsBBase', () => new CylinderGeometry(0.11, 0.12, 0.06, 12)), M('#222'), 0, 0, 0, { cast: false });
+  part(beacon, G('bsBLamp', () => new CylinderGeometry(0.085, 0.1, 0.18, 12)), beaconMat, 0, 0.12, 0, { cast: false });
+
+  // Left Arm: massive heavy-duty aluminium clipboard riot shield!
+  const armL = pivot(torso, -0.62, 0.72, -0.06);
+  part(armL, G('bsSleeveL', () => new BoxGeometry(0.28, 0.34, 0.28)), shirt, 0, -0.12, 0);
+  part(armL, G('bsForeL', () => new CylinderGeometry(0.12, 0.11, 0.44, 10)), skin, 0, -0.4, -0.16, { rx: 0.7 });
+  const shield = pivot(armL, 0.08, -0.44, -0.44);
+  part(shield, G('bsBoard', () => new BoxGeometry(1.12, 1.38, 0.08)), alum, 0, 0, 0);
+  part(shield, G('bsPaper', () => new PlaneGeometry(0.94, 1.12)), TM('clipPaper', () => new MeshStandardMaterial({ map: TEX.sign(['COUNCIL', 'PERMIT', 'DENIED'], '#f4f4ef', '#1a2840'), roughness: 0.7 })), 0, -0.04, -0.045, { ry: Math.PI, cast: false });
+  part(shield, G('bsClip', () => new BoxGeometry(0.36, 0.14, 0.12)), alum, 0, 0.62, -0.04);
+
+  // Right Arm: giant pneumatic "UNCONSENTED WORK" red-sticker stamp gun!
+  const armR = pivot(torso, 0.62, 0.72, -0.06);
+  part(armR, G('bsSleeveR', () => new BoxGeometry(0.28, 0.34, 0.28)), shirt, 0, -0.12, 0);
+  part(armR, G('bsForeR', () => new CylinderGeometry(0.12, 0.11, 0.44, 10)), skin, 0, -0.4, -0.14, { rx: 0.65 });
+  const gun = pivot(armR, 0, -0.5, -0.42);
+  part(gun, G('bsGunBody', () => new BoxGeometry(0.32, 0.42, 0.56)), stampRed, 0, 0.06, -0.1);
+  part(gun, G('bsGunPad', () => new BoxGeometry(0.42, 0.12, 0.62)), alum, 0, -0.16, -0.12);
+  part(gun, G('bsStampLbl', () => new PlaneGeometry(0.5, 0.22)), TM('stampLbl', () => new MeshStandardMaterial({ map: TEX.label('UNCONSENTED!', '#d82020', '#ffffff'), roughness: 0.5 })), 0.165, 0.08, -0.1, { ry: Math.PI / 2, cast: false });
+
+  root.userData.parts = { body, torso, head, legs, armL, armR, shield, gun, beacon, beaconMat };
   return root;
 }
 
@@ -754,9 +791,11 @@ export function makeTrap(type) {
     tiers.push(pip);
   }
   P.tiers = tiers;
-  // "disabled" pine-cone sludge marker
+  // "disabled" pine-cone sludge marker + "STOP WORK / NON-COMPLIANT" Council Audit sticker
   const gum = part(root, G('gum', () => new SphereGeometry(0.25, 20, 14)), M('#5a3a1a', { roughness: 1 }), 0, type === 'jandal' || type === 'zapper' ? 0 : type === 'gate' || type === 'stomper' ? -0.4 : 0.3, type === 'jandal' || type === 'zapper' ? -0.3 : 0, { cast: false });
   gum.visible = false; P.gum = gum;
+  const sticker = part(root, G('stopSticker', () => new BoxGeometry(0.86, 0.54, 0.06)), TM('stopLbl', () => new MeshStandardMaterial({ map: TEX.sign(['STOP WORK', 'NON-COMPLIANT'], '#d82020', '#ffffff'), emissive: '#660808', emissiveIntensity: 0.8, roughness: 0.4 })), 0, type === 'jandal' || type === 'zapper' ? 0.25 : type === 'gate' || type === 'stomper' ? -0.35 : 0.55, type === 'jandal' || type === 'zapper' ? -0.32 : 0, { rz: -0.12, cast: false });
+  sticker.visible = false; P.sticker = sticker;
   root.userData.parts = P;
   root.userData.type = type;
   return root;

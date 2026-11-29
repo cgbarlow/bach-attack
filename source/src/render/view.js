@@ -215,7 +215,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     possum: ['Heh heh heh', 'Yoink!', 'Into the swag!', 'Nice stuff ya got there', 'Don\'t mind me...', 'Mine now, bro', 'Is that a pie? IN THE SACK'],
     raider: ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'],
     mower: ['I AM THE GRIM CUTTER', 'YOUR LAWN IS MINE', 'MOW... THEM... ALL', 'LAWN AND ORDER!', 'BOW BEFORE THE BLADES', 'NO BLADE OF GRASS IS SAFE'],
-    boss: ['UNCONSENTED DECK!', 'WHERE IS YOUR PERMIT?!', 'CONFISCATING THOSE BEERS!', 'COUNCIL BYLAW 420!'],
+    boss: ['HAVE YOU GOT RESOURCE CONSENT FOR THIS DECK?!', 'THAT NO. 8 WIRE IS NOT UP TO CODE, MATE!', 'SECTION 42 INFRINGEMENT! PAYABLE IN SHRAPNEL!', 'UNCONSENTED WORK! SHUTTING IT DOWN!'],
   };
   const TAUNT = ['GOT YA BRO!', 'Hehehe, sucked in!', 'Bullseye!', 'Pine cone to the face!'];
   let pestChat = 3;
@@ -279,10 +279,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (Pp.jaw) Pp.jaw.rotation.x = Math.max(0, Math.sin(t * 22 + e.id)) * 0.45;
         Pp.legs[0].rotation.x = 0.55; Pp.legs[1].rotation.x = 0.55;
       } else if (e.type === 'boss') {
-        for (const w of Pp.wheels) w.rotation.x = -v.roll * 2.4;
-        Pp.beaconMat.emissiveIntensity = e.shockWind > 0 ? 4.5 + Math.sin(t * 36) * 2.5 : 1.0 + Math.max(0, Math.sin(t * 10)) * 1.4;
-        if (e.shockWind > 0) R.scale.setScalar(1 + Math.sin(t * 30) * 0.05);
-        Pp.body.position.y = Math.sin(t * 35) * 0.015;
+        const ph = v.roll * 2.8;
+        if (Pp.legs) { Pp.legs[0].rotation.x = Math.sin(ph) * 0.65; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.65; }
+        Pp.body.position.y = Math.abs(Math.sin(ph)) * 0.05;
+        Pp.beacon.rotation.y = t * 14;
+        Pp.beaconMat.emissiveIntensity = e.shockWind > 0 ? 4.5 + Math.sin(t * 36) * 2.5 : 1.2 + Math.max(0, Math.sin(t * 10)) * 1.4;
+        Pp.beaconMat.color.set(Math.sin(t * 12) > 0 ? '#ff3a1a' : '#ffaa1a');
+        if (Pp.armL) { Pp.armL.rotation.y = e.stunT > 0 ? -1.1 : 0.15; Pp.armL.rotation.x = e.stunT > 0 ? 0.3 : -0.2; }
+        if (Pp.armR) Pp.armR.rotation.x = e.shockWind > 0 ? -1.6 + Math.sin(t * 25) * 0.2 : Math.sin(ph) * 0.35;
+        if (e.shockWind > 0) R.scale.setScalar(1 + Math.sin(t * 30) * 0.04);
       } else if (e.type === 'possum') {
         const ph = v.roll * 4;
         Pp.legs[0].rotation.x = Math.sin(ph) * 0.7; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.7;
@@ -358,7 +363,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         P.body.rotation.z = dmgRatio * 0.14 * Math.sin(tr.id * 3.1);
         P.body.rotation.x = dmgRatio * 0.12;
       }
-      P.gum.visible = tr.disabledT > 0;
+      P.gum.visible = tr.disabledT > 0 && !tr.audited;
+      if (P.sticker) { P.sticker.visible = !!tr.audited; if (tr.audited) P.sticker.rotation.z = -0.12 + Math.sin(t * 6 + tr.id) * 0.05; }
       if (tr.disabledT > 0) P.gum.scale.setScalar(1 + Math.sin(t * 8) * 0.1);
       if (tr.type === 'wet') {
         const off = ((t * 1.35) % 0.52) - 0.26;
@@ -495,14 +501,37 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         case 'bossWarn': {
           audio.play('horn');
           const m = S.enemies.find((q) => q.id === e.id);
-          if (m) pestSay(m, 'UNCONSENTED TRAPS! CEASE & DESIST!');
+          if (m) pestSay(m, 'HAVE YOU GOT RESOURCE CONSENT FOR THIS DECK?!');
           break;
         }
         case 'bossShock':
-          audio.play('roar', null, 0.2);
-          cam.shake = Math.max(cam.shake, 0.28);
-          fx.emit(e.x, e.y + 0.6, e.z, 40, { color: ['#ff9a1a', '#ffd21f', '#ffffff'], speed: 9, up: 2, life: 0.7, size: 0.28, gravity: 4 });
-          hud.floater('BYLAW BLAST!', 'yeet', e.x, e.y + 2.2, e.z);
+          audio.play('thud', null, 0.15);
+          cam.shake = Math.max(cam.shake, 0.25);
+          fx.emit(e.x, e.y + 0.4, e.z, 36, { color: ['#d82020', '#ffffff', '#ffd21f'], speed: 8.5, up: 2.5, life: 0.7, size: 0.26, gravity: 5 });
+          hud.floater('STOP WORK!', 'yeet', e.x, e.y + 2.4, e.z);
+          break;
+        case 'shieldBlock':
+          audio.play('clang', null, 0.08);
+          fx.emit(e.x, e.y, e.z, 8, { color: ['#d8e2ec', '#ffffff', '#ffd21f'], speed: 4.5, life: 0.3, size: 0.12, gravity: 7 });
+          hud.floater('CLIPBOARD!', 'trap', e.x, e.y + 0.5, e.z);
+          break;
+        case 'shieldBreak': {
+          audio.play('crit', null, 0.06);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, 'OI! MY CLIPBOARD!!');
+          hud.floater('OFF BALANCE!', 'crit', e.x, e.y + 0.8, e.z);
+          break;
+        }
+        case 'ticketVolley': {
+          audio.play('squawk', null, 0.1);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m && Math.random() < 0.65) pestSay(m, 'SECTION 42 INFRINGEMENT! PAYABLE IN SHRAPNEL!');
+          break;
+        }
+        case 'redTape':
+          audio.play('paper', null, 0.1);
+          hud.floater('RED TAPED! (SLOW)', 'yeet', e.x, e.y + 0.4, e.z);
+          fx.emit(e.x, e.y, e.z, 10, { color: ['#ff3b3b', '#ffffff'], speed: 3, life: 0.5, size: 0.16, gravity: 4 });
           break;
         case 'magpieDive': {
           audio.play('squawk', null, 0.05);
@@ -661,6 +690,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (e.act === 'break') { audio.play('thud', null, 0.1); fx.emit(tr.x, tr.y + 0.6, tr.z, 26, { color: ['#c49456', '#865b2d', '#d8c8a8'], speed: 5, up: 3, life: 0.75, size: 0.22, gravity: 11 }); return; }
     if (e.act === 'sell') { audio.play('sell'); hud.floater('+' + e.value, 'money', tr.x, tr.y + 1, tr.z); return; }
     if (e.act === 'disable') { fx.emit(tr.x, tr.y + 0.3, tr.z, 16, { color: ['#7a4a22', '#4a2a10'], speed: 3, life: 0.7, size: 0.2, gravity: 8 }); return; }
+    if (e.act === 'audit') { audio.play('thud', null, 0.08); hud.floater('NON-COMPLIANT!', 'yeet', tr.x, tr.y + 1.0, tr.z); fx.emit(tr.x, tr.y + 0.4, tr.z, 16, { color: ['#d82020', '#ffffff'], speed: 3.5, life: 0.6, size: 0.2, gravity: 6 }); return; }
+    if (e.act === 'unstick') { audio.play('slap', null, 0.06); hud.floater('CONSENTED!', 'money', tr.x, tr.y + 1.0, tr.z); fx.emit(tr.x, tr.y + 0.4, tr.z, 14, { color: ['#ff3b3b', '#ffffff', '#4dff7a'], speed: 4, life: 0.5, size: 0.18, gravity: 5 }); return; }
     if (e.act === 'warn') { if (tr.type === 'sizzle') audio.play('sizzleWarn', null, 0.2); return; }
     if (e.act !== 'fire') return;
     switch (tr.type) {
