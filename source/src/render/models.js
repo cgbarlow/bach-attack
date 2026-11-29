@@ -452,11 +452,84 @@ function addLootBeer(body, parts, y = 1.25) {
   parts.loot = loot;
 }
 
+export function makeMagpie() {
+  const root = new Group(), body = pivot(root);
+  const blk = M('#15171c', { roughness: 0.55 }), wht = M('#f4f6f8', { roughness: 0.75 });
+  const beak = M('#d8dce2', { roughness: 0.4 }), leg = M('#222222');
+  part(body, G('mgBody', () => new SphereGeometry(0.32, 16, 12)), blk, 0, 0.3, 0, { sz: 1.35, sy: 0.85 });
+  part(body, G('mgBelly', () => new SphereGeometry(0.28, 14, 10)), wht, 0, 0.22, -0.05, { sz: 1.15, sy: 0.7, cast: false });
+  part(body, G('mgSaddle', () => new BoxGeometry(0.34, 0.12, 0.36)), wht, 0, 0.48, 0.12, { cast: false });
+  part(body, G('mgTail', () => new BoxGeometry(0.22, 0.05, 0.55)), blk, 0, 0.32, 0.52, { rx: 0.25 });
+  const head = pivot(body, 0, 0.56, -0.32);
+  part(head, G('mgHead', () => new SphereGeometry(0.21, 14, 10)), blk, 0, 0, 0);
+  part(head, G('mgBeak', () => new ConeGeometry(0.06, 0.32, 8)), beak, 0, -0.02, -0.28, { rx: -Math.PI / 2 });
+  const eyes = []; googly(head, 0.1, 0.06, -0.14, 0.075, eyes);
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = pivot(body, s * 0.24, 0.4, -0.04);
+    part(w, G('mgWing', () => new BoxGeometry(0.7, 0.04, 0.34)), blk, s * 0.34, 0, 0.04);
+    part(w, G('mgBar', () => new BoxGeometry(0.38, 0.045, 0.14)), wht, s * 0.26, 0.01, -0.04, { cast: false });
+    wings.push(w);
+  }
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const l = pivot(body, s * 0.1, 0.12, 0.05);
+    part(l, G('mgLeg', () => new CylinderGeometry(0.02, 0.02, 0.22, 6)), leg, 0, -0.1, 0);
+    legs.push(l);
+  }
+  root.userData.parts = { body, head, wings, legs, eyes };
+  return root;
+}
+
+export function makeBoss() {
+  const root = new Group(), body = pivot(root);
+  const steel = M('#4c545e', { metalness: 0.8, roughness: 0.35 });
+  const armor = M('#2d333b', { metalness: 0.85, roughness: 0.3 });
+  const hivis = M('#ff6a14', { roughness: 0.65, emissive: '#551800', emissiveIntensity: 0.35 });
+  const yellow = M('#f4c41f', { roughness: 0.45 });
+  const hat = M('#ffffff', { roughness: 0.35 });
+  const skin = M('#c98a62', { roughness: 0.65 });
+  // heavy armored chassis
+  part(body, G('bsDeck', () => new BoxGeometry(1.7, 0.42, 2.2)), armor, 0, 0.48, 0);
+  part(body, G('bsHood', () => new BoxGeometry(1.35, 0.5, 0.95)), steel, 0, 0.88, -0.45);
+  // angled steel front battering shield (armored front!)
+  part(body, G('bsShield', () => new BoxGeometry(1.85, 0.9, 0.22)), steel, 0, 0.65, -1.16, { rx: 0.18 });
+  for (const x of [-0.65, 0, 0.65]) part(body, G('bsStripe', () => new BoxGeometry(0.24, 0.72, 0.04)), yellow, x, 0.68, -1.27, { rx: 0.18, cast: false });
+  // wheels
+  const wheels = [];
+  for (const [x, y, z, r] of [[-0.95, 0.3, -0.7, 0.3], [0.95, 0.3, -0.7, 0.3], [-0.95, 0.4, 0.75, 0.4], [0.95, 0.4, 0.75, 0.4]]) {
+    const w = pivot(body, x, y, z);
+    part(w, G('bsW' + r, () => new CylinderGeometry(r, r, 0.26, 14)), M('#181818', { roughness: 0.85 }), 0, 0, 0, { rz: Math.PI / 2 });
+    wheels.push(w);
+  }
+  // The Council Inspector driver in high-vis vest + hard hat + clipboard
+  const seat = pivot(body, 0, 1.05, 0.35);
+  part(seat, G('bsTorso', () => new BoxGeometry(0.75, 0.72, 0.48)), hivis, 0, 0.3, 0);
+  for (const y of [0.18, 0.44]) part(seat, G('bsRefl', () => new BoxGeometry(0.78, 0.08, 0.5)), M('#e8ff5a', { emissive: '#668811', emissiveIntensity: 0.4 }), 0, y, 0, { cast: false });
+  const head = pivot(seat, 0, 0.82, -0.02);
+  part(head, G('bsHead', () => new SphereGeometry(0.28, 16, 12)), skin, 0, 0, 0);
+  part(head, G('bsHat', () => new SphereGeometry(0.31, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)), hat, 0, 0.05, 0);
+  part(head, G('bsBrim', () => new CylinderGeometry(0.35, 0.36, 0.04, 16)), hat, 0, 0.06, -0.06);
+  const eyes = []; googly(head, 0.11, 0.02, -0.24, 0.08, eyes);
+  part(seat, G('bsClip', () => new BoxGeometry(0.32, 0.42, 0.04)), M('#9a6b3a'), 0.46, 0.36, -0.28, { rx: -0.5 });
+  // twin flashing amber beacons
+  const beaconMat = new MeshStandardMaterial({ color: '#ff9a1a', emissive: '#ff7a00', emissiveIntensity: 1.5, roughness: 0.2 });
+  const beacons = [];
+  for (const x of [-0.55, 0.55]) {
+    part(body, G('bsPole', () => new CylinderGeometry(0.03, 0.03, 0.5, 8)), steel, x, 1.25, 0.85);
+    beacons.push(part(body, G('bsLamp', () => new CylinderGeometry(0.11, 0.12, 0.18, 12)), beaconMat, x, 1.55, 0.85, { cast: false }));
+  }
+  root.userData.parts = { body, head, wheels, beacons, beaconMat, eyes };
+  return root;
+}
+
 export const ENEMY_MODEL = {
   gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return r; },
+  magpie: () => { const r = makeMagpie(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.15); return r; },
   possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return r; },
   raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return r; },
   mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return r; },
+  boss: () => { const r = makeBoss(); addLootBeer(r.userData.parts.body, r.userData.parts, 2.3); return r; },
 };
 
 // health bar (billboarded by the view)
@@ -617,7 +690,26 @@ export function makeTrap(type) {
     part(drop, G('ssole', () => new BoxGeometry(1.0, 0.1, 1.95)), M('#3a2a1a', { roughness: 0.9 }), 0, -0.84, -0.48);
     part(drop, G('sband', () => new CylinderGeometry(0.47, 0.47, 0.08, 18)), M('#d8302a'), 0, 0.5, 0, { cast: false });
     P.drop = drop; P.piston = piston;
+  } else if (type === 'barricade') {
+    const body = pivot(root, 0, 0, 0);
+    const wood = M('#b8864c', { roughness: 0.9 }), darkWood = M('#865b2d', { roughness: 0.92 }), wire = M('#aab4bc', { metalness: 0.85, roughness: 0.35 });
+    for (const x of [-0.72, 0, 0.72]) part(body, G('bcPost', () => new BoxGeometry(0.18, 1.35, 0.22)), darkWood, x, 0.675, 0);
+    for (const y of [0.22, 0.62, 1.02]) part(body, G('bcSlat', () => new BoxGeometry(1.88, 0.22, 0.14)), wood, 0, y, -0.14);
+    for (const y of [0.32, 0.82]) part(body, G('bcSlatB', () => new BoxGeometry(1.88, 0.2, 0.12)), wood, 0, y, 0.14);
+    part(body, G('bcBrace', () => new BoxGeometry(2.05, 0.14, 0.1)), darkWood, 0, 0.68, -0.2, { rz: 0.55 });
+    for (const y of [0.44, 0.92]) part(body, G('bcWire', () => new CylinderGeometry(0.014, 0.014, 1.9, 6)), wire, 0, y, -0.22, { rz: Math.PI / 2, cast: false });
+    P.body = body;
   }
+  // Tier 2 / Tier 3 upgrade pips
+  const tiers = [];
+  const tierY = type === 'jandal' || type === 'zapper' ? 0.75 : type === 'gate' || type === 'stomper' ? -0.18 : type === 'barricade' ? 1.42 : 0.22;
+  const tierZ = type === 'jandal' || type === 'zapper' ? -0.15 : 0.78;
+  for (let i = 0; i < 2; i++) {
+    const pip = part(root, G('tpip', () => new BoxGeometry(0.16, 0.16, 0.16)), M('#ffd21f', { emissive: '#ffaa00', emissiveIntensity: 1.4, roughness: 0.2 }), (i - 0.5) * 0.26, tierY, tierZ, { ry: 0.78, cast: false });
+    pip.visible = false;
+    tiers.push(pip);
+  }
+  P.tiers = tiers;
   // "disabled" pine-cone sludge marker
   const gum = part(root, G('gum', () => new SphereGeometry(0.25, 20, 14)), M('#5a3a1a', { roughness: 1 }), 0, type === 'jandal' || type === 'zapper' ? 0 : type === 'gate' || type === 'stomper' ? -0.4 : 0.3, type === 'jandal' || type === 'zapper' ? -0.3 : 0, { cast: false });
   gum.visible = false; P.gum = gum;
@@ -647,7 +739,7 @@ export function makeGhost(type) {
   g.userData.parts.gum.visible = false;
   const pad = new Mesh(G('ghostPad', () => new PlaneGeometry(2, 2)), ghostOk);
   pad.rotation.x = -Math.PI / 2; pad.position.y = 0.03;
-  if (type === 'wet' || type === 'marmite' || type === 'sizzle' || type === 'catapult') g.add(pad);
+  if (type === 'wet' || type === 'marmite' || type === 'sizzle' || type === 'catapult' || type === 'barricade') g.add(pad);
 
   let dirGroup = null, dirRing = null;
   if (type === 'wet' || type === 'catapult' || type === 'jandal') {

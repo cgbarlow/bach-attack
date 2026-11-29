@@ -8,10 +8,10 @@
 //
 // The renderer never mutates state; the controller only talks to the sim through cmd.
 import {
-  PLAYER, WEAPONS, BLOWER, TRAPS, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
+  PLAYER, WEAPONS, FIZZ, BLOWER, TRAPS, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
   WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS,
 } from '../contracts.js';
-import { heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
+import { boxes, heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
 import { classicLevel, generateLevel } from './levelgen.js';
 
 const mulberry32 = (seed) => () => {
@@ -28,30 +28,42 @@ const tagName = (t) => TRAP_TAG[t] || WEAPON_TAG[t] || t;
 export function blankCmd() {
   return {
     mx: 0, mz: 0, strafe: 0, aimYaw: 0, rayO: { x: 0, y: 2, z: 0 }, rayD: { x: 0, y: 0, z: -1 },
-    fire: false, blow: false, jump: false, dash: false, swap: false,
-    build: false, trap: 0, rot: 0, place: false, sell: false, startWave: false, chips: false,
+    fire: false, altFire: false, blow: false, jump: false, dash: false, swap: false,
+    build: false, trap: 0, rot: 0, place: false, sell: false, upgrade: false, startWave: false, chips: false, nextLevel: false,
   };
 }
 
-export function createSim({ seed = 4207, classic = false } = {}) {
+export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   let rng = mulberry32(seed);
   let S;
+  let P_PERKS = Object.assign({ shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 }, perks || {});
+  const trapCost = (T) => (T.id === 'barricade' ? Math.max(50, T.cost - P_PERKS.cheapCade * 15) : T.cost);
+  const cdScale = () => Math.pow(0.92, P_PERKS.trapCd);
+  const fizzMax = () => FIZZ.max + P_PERKS.fizzMax * 20;
+  const fizzRegen = () => FIZZ.regen + P_PERKS.fizzMax * 2;
+  let navNext = new Map();
 
-  function reset() {
+  function setPerks(next) {
+    P_PERKS = Object.assign({ shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 }, next || {});
+  }
+
+  function reset(nextPerks) {
+    if (nextPerks) setPerks(nextPerks);
     rng = mulberry32(seed);
     const layout = classic ? classicLevel() : generateLevel(1, seed);
     setLevelBoxes(layout.boxes);
     const PLAYER_SPAWN = layout.playerSpawn;
     S = {
-      layout, level: 1, levelT: 0,
+      layout, level: 1, levelT: 0, levelElapsed: 0, levelRating: 0,
       t: 0, phase: 'build', wave: 0, buildT: ECONOMY.firstBuild, waveT: 0,
-      money: ECONOMY.start, fridge: ECONOMY.fridge, fridgeMax: ECONOMY.fridge,
+      money: ECONOMY.start + P_PERKS.shrapnel * 100, fridge: ECONOMY.fridge, fridgeMax: ECONOMY.fridge,
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
         yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
-        fireCd: 0, blowCd: 0, weapon: 'fizz', lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
+        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(),
+        lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
       },
-      enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [],
+      enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [],
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
       spawnQ: [], spawned: 0, waveTotal: 0,
       combo: { streak: 0, streakT: 0, best: 0, links: 0 },
@@ -59,9 +71,60 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       events: [], nextId: 1,
     };
     sim.state = S;
+    rebuildNav();
     planWave();
     return S;
   }
+
+  // 2m-grid BFS from the beer fridge to verify barricade placement never seals all routes and to steer around barricades
+  function buildNav(blockX = null, blockZ = null) {
+    const A = S.layout.arena, G = S.layout.goal;
+    const gx0 = Math.floor(A.x0 / GRID) * GRID + 1, gx1 = Math.floor(A.x1 / GRID) * GRID + 1;
+    const gz0 = Math.floor(A.z0 / GRID) * GRID + 1, gz1 = Math.floor(A.z1 / GRID) * GRID + 1;
+    const hMap = new Map(), next = new Map(), dist = new Map(), q = [];
+    for (let cx = gx0; cx <= gx1; cx += GRID) {
+      for (let cz = gz0; cz <= gz1; cz += GRID) {
+        if (blockX !== null && Math.abs(cx - blockX) < 0.1 && Math.abs(cz - blockZ) < 0.1) continue;
+        const y = heightAt(cx, cz, 2.5, 0.2);
+        if (y < -0.5) continue;
+        if (solidAt(cx, y + 0.5, cz)) continue;
+        hMap.set(`${cx},${cz}`, y);
+      }
+    }
+    const gcx = Math.floor(G.x / GRID) * GRID + 1, gcz = Math.floor(G.z / GRID) * GRID + 1;
+    for (const [k, y] of hMap) {
+      const [cx, cz] = k.split(',').map(Number);
+      if (Math.hypot(cx - G.x, cz - G.z) <= 2.4 || (cx === gcx && cz === gcz)) {
+        dist.set(k, 0); q.push([cx, cz, y, k]);
+      }
+    }
+    let head = 0;
+    const DIRS = [[GRID, 0], [-GRID, 0], [0, GRID], [0, -GRID]];
+    while (head < q.length) {
+      const [cx, cz, cy, ck] = q[head++];
+      const cd = dist.get(ck);
+      for (const [dx, dz] of DIRS) {
+        const nx = cx + dx, nz = cz + dz, nk = `${nx},${nz}`;
+        if (dist.has(nk)) continue;
+        const ny = hMap.get(nk);
+        if (ny === undefined || Math.abs(ny - cy) > 0.75) continue;
+        dist.set(nk, cd + 1);
+        next.set(nk, { x: cx, z: cz });
+        q.push([nx, nz, ny, nk]);
+      }
+    }
+    let allReach = true;
+    for (const dr of S.layout.doors) {
+      let ok = false;
+      for (const [k] of dist) {
+        const [cx, cz] = k.split(',').map(Number);
+        if (Math.hypot(cx - dr.x, cz - dr.z) <= 2.8) { ok = true; break; }
+      }
+      if (!ok) { allReach = false; break; }
+    }
+    return { ok: allReach, next };
+  }
+  function rebuildNav() { navNext = buildNav().next; }
 
   const ev = (type, o) => { o = o || {}; o.type = type; S.events.push(o); return o; };
 
@@ -87,20 +150,33 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     return { t: best, x: o.x + d.x * best, y: o.y + d.y * best, z: o.z + d.z * best, enemy: en, box: en ? null : w ? w.box : null };
   }
 
+  const upgradeCost = (tr) => (tr.tier >= 3 ? 0 : Math.round(trapCost(TRAPS.find((t) => t.id === tr.type)) * UPGRADE_COST_MUL[tr.tier]));
+  function removeBarricadeBox(id) {
+    const bi = boxes.findIndex((b) => b.trapId === id);
+    if (bi >= 0) { boxes.splice(bi, 1); rebuildNav(); }
+  }
+
   // trap placement validation (also used by the renderer to colour the ghost)
   function queryPlacement(o, d, ti, rot = 0) {
     const T = TRAPS[ti];
-    const q = { ok: false, reason: '', mount: T.mount, type: T.id, x: 0, y: 0, z: 0, nx: 0, nz: 0, rot, key: '', cost: T.cost, sellId: 0, hit: false };
+    const cost = trapCost(T);
+    const q = { ok: false, reason: '', mount: T.mount, type: T.id, x: 0, y: 0, z: 0, nx: 0, nz: 0, rot, key: '', cost, sellId: 0, sellVal: 0, upId: 0, upCost: 0, upTier: 0, hit: false };
     const h = raycast(o, d, 45, 0, {}, 'rail'); // build over the porch railing
     if (!h) { q.reason = T.mount === 'ceil' ? 'Aim up at the carport ceiling, bro' : T.mount === 'wall' ? 'Aim at a wall, bro' : 'Aim at the ground, bro'; return q; }
     q.hit = true; q.x = h.x; q.y = h.y; q.z = h.z;
-    // existing trap under the reticle (for selling)
+    // existing trap under the reticle (for selling / upgrading)
     let near = null, nd = 2.2;
     for (const t of S.traps) {
       const dd = Math.hypot(t.x - h.x, t.y - h.y, t.z - h.z);
       if (dd < nd) { nd = dd; near = t; }
     }
-    if (near) q.sellId = near.id;
+    if (near) {
+      q.sellId = near.id;
+      q.sellVal = Math.round(near.spent * SELL_REFUND);
+      q.upTier = near.tier || 1;
+      if (q.upTier < 3) { q.upId = near.id; q.upCost = upgradeCost(near); }
+      else if (near.type === 'barricade' && near.hp < near.maxHp) { q.upId = near.id; q.upCost = 35; q.upRepair = true; }
+    }
     const kind = h.box.kind;
     if (T.mount === 'floor') {
       if (h.ny < 0.5 || !(kind === 'ground' || kind === 'deck' || kind === 'porch')) { q.reason = 'Floor trap — aim at the ground'; return q; }
@@ -113,6 +189,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       }
       if (S.layout.doors.some((dr) => Math.hypot(cx - dr.x, cz - dr.z) < 3.5)) { q.reason = 'Too close to the door'; return q; }
       if (Math.hypot(cx - S.layout.goal.x, cz - S.layout.goal.z) < 2.6) { q.reason = 'Hands off the fridge'; return q; }
+      if (T.id === 'barricade' && !buildNav(cx, cz).ok) { q.reason = 'Can\'t block the last path to the beers!'; return q; }
       q.key = `f:${cx}:${cz}:${y}`;
       const a = (rot % 4) * Math.PI * 0.5; q.nx = Math.cos(a); q.nz = Math.sin(a);
     } else if (T.mount === 'wall') {
@@ -148,21 +225,26 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     }
     const occ = S.traps.find((t) => t.key === q.key);
     if (occ) { q.sellId = occ.id; q.reason = 'Already a trap there'; return q; }
-    if (S.money < T.cost) { q.reason = 'Not enough shrapnel'; q.poor = true; return q; }
+    if (S.money < cost) { q.reason = 'Not enough shrapnel'; q.poor = true; return q; }
     q.ok = true;
     return q;
   }
 
   function placeTrap(q) {
     if (!q.ok) { ev('deny', { text: q.reason }); return null; }
-    const T = TRAPS.find((t) => t.id === q.type);
-    S.money -= T.cost;
+    const T = TRAPS.find((t) => t.id === q.type), cost = trapCost(T);
+    S.money -= cost;
     const tr = {
       id: S.nextId++, type: q.type, mount: q.mount, key: q.key, x: q.x, y: q.y, z: q.z, nx: q.nx, nz: q.nz,
       wnx: q.wnx || 0, wnz: q.wnz || 0, floor: q.floor ?? q.y, rot: q.rot, cd: 0, phase: 'idle', pt: 0, disabledT: 0,
-      inside: new Set(), fired: 0, spent: T.cost,
+      inside: new Set(), fired: 0, spent: cost, tier: 1,
+      hp: T.hp || 0, maxHp: T.hp || 0,
     };
     S.traps.push(tr);
+    if (tr.type === 'barricade') {
+      boxes.push({ min: [tr.x - 0.95, tr.y, tr.z - 0.95], max: [tr.x + 0.95, tr.y + 1.35, tr.z + 0.95], kind: 'barricade', look: 'barricade', trapId: tr.id });
+      rebuildNav();
+    }
     ev('trap', { act: 'place', trap: tr });
     return tr;
   }
@@ -174,8 +256,35 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     const tr = S.traps[i];
     const v = Math.round(tr.spent * SELL_REFUND);
     S.money += v; S.traps.splice(i, 1);
+    if (tr.type === 'barricade') removeBarricadeBox(tr.id);
     ev('trap', { act: 'sell', trap: tr, value: v });
     return true;
+  }
+
+  function upgradeTrap(id) {
+    const tr = S.traps.find((t) => t.id === id);
+    if (!tr) return false;
+    if (tr.tier >= 3 && !(tr.type === 'barricade' && tr.hp < tr.maxHp)) { ev('deny', { text: 'Already Tier 3 maxed out!' }); return false; }
+    const cost = tr.tier >= 3 ? 35 : upgradeCost(tr);
+    if (S.money < cost) { ev('deny', { text: 'Not enough shrapnel to upgrade' }); return false; }
+    S.money -= cost; tr.spent += cost;
+    if (tr.tier < 3) tr.tier++;
+    if (tr.type === 'barricade') { tr.maxHp = [180, 280, 420][tr.tier - 1]; tr.hp = tr.maxHp; }
+    ev('trap', { act: 'upgrade', trap: tr, tier: tr.tier, cost });
+    return true;
+  }
+
+  function damageBarricade(tr, dmg) {
+    if (!tr || tr.type !== 'barricade' || tr.hp <= 0) return;
+    tr.hp -= dmg;
+    ev('trap', { act: 'hurt', trap: tr, dmg });
+    if (tr.hp <= 0) {
+      const i = S.traps.findIndex((t) => t.id === tr.id);
+      if (i >= 0) S.traps.splice(i, 1);
+      removeBarricadeBox(tr.id);
+      ev('trap', { act: 'break', trap: tr });
+      ev('msg', { text: 'They smashed a Pallet Barricade!', small: true });
+    }
   }
 
   // ------------------------------------------------------------------ waves
@@ -203,7 +312,9 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
       stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
+      gravyT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.6 : 0, shockWind: 0,
     };
+    if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
     chooseRoute(e, true);
     S.enemies.push(e);
@@ -238,15 +349,28 @@ export function createSim({ seed = 4207, classic = false } = {}) {
 
   function damage(e, dmg, src, o) {
     if (e.dead || e.stealing > 0) return;
-    e.hp -= dmg; e.hurtT = S.t;
+    const D = ENEMIES[e.type];
+    let mult = 1;
+    if (e.gravyT > 0 && (src === 'sizzle' || src === 'zapper' || src === 'pie' || src === 'canBomb')) mult *= 1.25;
+    if (D.boss && dmg > 0) {
+      if (src === 'gate' || src === 'stomper' || src === 'pie' || src === 'canBomb') mult *= 1.6;
+      else if (o && o.hitDir) {
+        const fwdX = -Math.sin(e.yaw), fwdZ = -Math.cos(e.yaw);
+        const dot = o.hitDir.x * fwdX + o.hitDir.z * fwdZ;
+        if (dot < -0.25) { mult *= 0.6; ev('armorHit', { x: e.x, y: e.y + 1.2, z: e.z }); }
+        else if (dot > 0.25) mult *= 2.0; // backstab weak spot!
+      }
+    }
+    const finalDmg = dmg * mult;
+    e.hp -= finalDmg; e.hurtT = S.t;
     if (o && (o.kx || o.kz || o.ky)) {
-      const D = ENEMIES[e.type], m = D.mass;
+      const m = D.mass;
       e.vx += (o.kx || 0) / m; e.vz += (o.kz || 0) / m; e.vy += (o.ky || 0) / Math.sqrt(m);
       if (o.ky && e.vy > 0.5) e.onGround = false;
     }
     e.lastSrc = src;
     tag(e, src);
-    ev('hit', { id: e.id, etype: e.type, x: e.x, y: e.y + ENEMIES[e.type].height * 0.7, z: e.z, dmg, crit: !!(o && o.crit), src });
+    ev('hit', { id: e.id, etype: e.type, x: e.x, y: e.y + D.height * 0.7, z: e.z, dmg: finalDmg, crit: !!(o && o.crit), src });
     if (e.hp <= 0) kill(e, src);
   }
 
@@ -259,10 +383,16 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       S.chipMeter = Math.min(CHIPS.need, S.chipMeter + CHIPS.points[e.type]);
       if (S.chipMeter >= CHIPS.need) ev('chipsReady', {});
     }
-    S.money += D.bounty; S.stats.kills++;
+    const chainMult = e.chain.length >= 4 ? 2.0 : e.chain.length === 3 ? 1.5 : 1.0;
+    const bounty = Math.round(D.bounty * chainMult);
+    S.money += bounty; S.stats.kills++;
     if (how === 'pit') S.stats.yeets++;
-    if (e.chain.length >= 3) dropPickup(e.x, e.y + 0.8, e.z, 10 * e.chain.length);
-    ev('kill', { id: e.id, etype: e.type, x: e.x, y: e.y, z: e.z, how, bounty: D.bounty, chain: e.chain.length });
+    if (e.chain.length >= 2) S.player.fizz = Math.min(S.player.fizzMax, S.player.fizz + FIZZ.comboGain);
+    if (e.chain.length >= 3) dropPickup(e.x, e.y + 0.8, e.z, 12 * e.chain.length);
+    if (D.boss) {
+      for (let i = 0; i < 6; i++) dropPickup(e.x + (rng() - 0.5) * 2, e.y + 1.2, e.z + (rng() - 0.5) * 2, 35);
+    }
+    ev('kill', { id: e.id, etype: e.type, x: e.x, y: e.y, z: e.z, how, bounty, chain: e.chain.length, mult: chainMult });
   }
 
   function hurtPlayer(dmg, x, z) {
@@ -294,6 +424,23 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     S.shots.push({ id: S.nextId++, w: P.weapon, x: mx, y: my, z: mz, vx: dx * W.speed, vy: dy * W.speed + lift, vz: dz * W.speed, life: W.life });
     P.fireCd = W.every; P.firedT = S.t; P.faceAimT = 0.7;
     ev('fire', { w: P.weapon, x: mx, y: my, z: mz, dx, dy, dz });
+  }
+
+  function altFire(cmd) {
+    const P = S.player, W = WEAPONS[P.weapon];
+    if (P.fizz < W.altCost) { ev('deny', { text: `Need ${W.altCost} Fizz for ${W.altName}!` }); return; }
+    P.fizz -= W.altCost;
+    const fy = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = -fz, rz = fy;
+    const mx = P.x + fy * 0.55 + rx * 0.38, my = P.y + 1.42, mz = P.z + fz * 0.55 + rz * 0.38;
+    const hit = raycastAll(cmd.rayO, cmd.rayD, 150);
+    let dx = hit.x - mx, dy = hit.y - my, dz = hit.z - mz;
+    let dist = Math.hypot(dx, dy, dz);
+    if (dist < 1.2) { dx = cmd.rayD.x; dy = cmd.rayD.y; dz = cmd.rayD.z; dist = 25; } else { dx /= dist; dy /= dist; dz /= dist; }
+    const spd = 23, grav = 16, tf = Math.min(dist, 45) / spd;
+    const wKind = P.weapon === 'fizz' ? 'canBomb' : 'gravyShot';
+    S.shots.push({ id: S.nextId++, w: wKind, x: mx, y: my, z: mz, vx: dx * spd, vy: dy * spd + 0.5 * grav * tf, vz: dz * spd, life: 3.5 });
+    P.fireCd = 0.45; P.firedT = S.t; P.faceAimT = 0.7;
+    ev('fire', { w: wKind, x: mx, y: my, z: mz, dx, dy, dz });
   }
 
   function blow(cmd) {
@@ -372,44 +519,54 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     if (target !== null) P.yaw += angDiff(P.yaw, target) * Math.min(1, (P.faceAimT > 0 || cmd.fire ? 20 : 11) * h);
 
     if (!cmd.build) {
-      if (cmd.fire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd); }
+      if (cmd.altFire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd); }
+      else if (cmd.fire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd); }
     }
+    P.fizz = Math.min(P.fizzMax, P.fizz + fizzRegen() * h);
     if (cmd.blow && P.blowCd <= 0) blow(cmd);
     if (S.t - P.lastHurt > PLAYER.regenDelay) P.hp = Math.min(PLAYER.hp, P.hp + PLAYER.regen * h);
   }
 
   // ------------------------------------------------------------------ traps
   function inZone(tr, e) {
+    if (tr.type === 'barricade') return false;
     const D = ENEMIES[e.type];
-    if (tr.mount === 'floor') return Math.abs(e.x - tr.x) < 1.05 + D.radius * 0.3 && Math.abs(e.z - tr.z) < 1.05 + D.radius * 0.3 && Math.abs(e.y - tr.y) < 0.45;
+    if (tr.mount === 'floor') {
+      if (D.flyer) return false; // Swooping Magpies fly over floor traps!
+      return Math.abs(e.x - tr.x) < 1.05 + D.radius * 0.3 && Math.abs(e.z - tr.z) < 1.05 + D.radius * 0.3 && Math.abs(e.y - tr.y) < 0.45;
+    }
     if (tr.mount === 'wall') {
       const T = TRAPS.find((t) => t.id === tr.type);
       const dx = e.x - tr.x, dz = e.z - tr.z;
       const d = dx * tr.wnx + dz * tr.wnz, s = -dx * tr.wnz + dz * tr.wnx;
-      return d > -0.2 && d < T.reach + D.radius && Math.abs(s) < 1.3 + D.radius * 0.5 && e.y > tr.floor - 0.6 && e.y < tr.floor + 1.6;
+      return d > -0.2 && d < T.reach + D.radius && Math.abs(s) < 1.3 + D.radius * 0.5 && e.y > tr.floor - 0.6 && e.y < tr.floor + 2.7;
     }
     return Math.abs(e.x - tr.x) < 1.4 + D.radius * 0.4 && Math.abs(e.z - tr.z) < 1.4 + D.radius * 0.4 && e.y < tr.y && e.y > tr.y - 3.6;
   }
 
   function stepTraps(h) {
     for (const e of S.enemies) { e.onWet = false; e.mar = false; }
+    const cs = cdScale();
     for (const tr of S.traps) {
+      if (tr.type === 'barricade') continue;
       tr.cd -= h;
       if (tr.disabledT > 0) { tr.disabledT -= h; if (tr.disabledT <= 0) ev('trap', { act: 'enable', trap: tr }); tr.inside.clear(); continue; }
       const now = new Set();
       for (const e of S.enemies) if (!e.dead && inZone(tr, e)) now.add(e);
-      const T = TRAPS.find((t) => t.id === tr.type);
+      const T = TRAPS.find((t) => t.id === tr.type), tier = tr.tier || 1;
       if (tr.type === 'wet') {
+        const push = 6 + (tier - 1) * 2.5;
         for (const e of now) {
           e.onWet = true; e.wetX = tr.nx; e.wetZ = tr.nz;
           if (!tr.inside.has(e)) {
-            damage(e, 0, 'wet', { kx: tr.nx * 6, kz: tr.nz * 6 });
+            damage(e, 0, 'wet', { kx: tr.nx * push, kz: tr.nz * push });
             ev('trap', { act: 'fire', trap: tr, x: e.x, z: e.z }); tr.fired++;
           }
         }
       } else if (tr.type === 'marmite') {
+        const slow = [T.slow, 0.20, 0.14][tier - 1], linger = [T.linger, 1.2, 1.6][tier - 1];
         for (const e of now) {
-          e.mar = true; e.slowT = T.linger; e.slowMul = T.slow;
+          e.mar = true; e.slowT = linger; e.slowMul = slow;
           if (!tr.inside.has(e)) { tag(e, 'marmite'); ev('trap', { act: 'fire', trap: tr, x: e.x, z: e.z }); tr.fired++; }
         }
       } else if (tr.type === 'sizzle') {
@@ -417,17 +574,18 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         else if (tr.phase === 'warn') {
           tr.pt -= h;
           if (tr.pt <= 0) {
-            tr.phase = 'idle'; tr.cd = T.cd; tr.fired++;
+            tr.phase = 'idle'; tr.cd = T.cd * cs; tr.fired++;
+            const dmg = [T.dmg, 75, 100][tier - 1], burn = [T.burn, 15, 22][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.burnT = T.burnT; e.burnDps = T.burn; damage(e, T.dmg, 'sizzle', { ky: 3 }); }
+            for (const e of now) { e.burnT = T.burnT; e.burnDps = burn; damage(e, dmg, 'sizzle', { ky: 3 }); }
+            if (tier >= 2) S.hazards.push({ id: S.nextId++, kind: 'ember', x: tr.x, y: tr.y, z: tr.z, r: 1.4, life: 2.5, dps: burn * 0.8 });
           }
         }
       } else if (tr.type === 'jandal') {
-        // the jandal actually flies: the trap launches a spinning jandal projectile across the lane (see stepFlyers)
+        const cd = [T.cd, 1.5, 1.2][tier - 1] * cs, dmg = [T.dmg, 24, 34][tier - 1];
         if (tr.cd <= 0 && now.size) {
-          tr.cd = T.cd; tr.fired++;
+          tr.cd = cd; tr.fired++;
           ev('trap', { act: 'fire', trap: tr });
-          // aim at the nearest pest in the zone (lead it a little), clamped to ±40° of the launcher's set direction
           const ox = tr.x + tr.wnx * 0.35, oz = tr.z + tr.wnz * 0.35;
           let tgt = null, td = 1e9;
           for (const e of now) { const d = Math.hypot(e.x - ox, e.z - oz); if (d < td) { td = d; tgt = e; } }
@@ -441,15 +599,34 @@ export function createSim({ seed = 4207, classic = false } = {}) {
             else { const sg = Math.sign(tr.nx * az - tr.nz * ax) || 1, a = 0.7 * sg; dx = tr.nx * Math.cos(a) - tr.nz * Math.sin(a); dz = tr.nx * Math.sin(a) + tr.nz * Math.cos(a); }
           }
           S.flyers.push({
-            id: S.nextId++, x: ox, y: tr.floor + 0.85, z: oz,
-            vx: dx * T.speed, vy: 2.2, vz: dz * T.speed, dx, dz, life: T.range, hit: new Set(), trapType: 'jandal',
+            id: S.nextId++, x: ox, y: tgt && ENEMIES[tgt.type].flyer ? tgt.y + 0.3 : tr.floor + 0.85, z: oz,
+            vx: dx * T.speed, vy: 2.2, vz: dz * T.speed, dx, dz, life: T.range, hit: new Set(), trapType: 'jandal', dmg,
           });
         }
       } else if (tr.type === 'zapper') {
         if (tr.cd <= 0 && now.size) {
-          tr.cd = T.cd; tr.fired++;
-          const targets = [];
-          for (const e of now) { e.stunT = Math.max(e.stunT, T.stun); targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z }); damage(e, T.dmg, 'zapper'); }
+          tr.cd = T.cd * cs; tr.fired++;
+          const dmg = [T.dmg, 26, 36][tier - 1];
+          const targets = [], hitSet = new Set();
+          for (const e of now) {
+            hitSet.add(e.id);
+            e.stunT = Math.max(e.stunT, T.stun);
+            targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z });
+            damage(e, dmg, 'zapper');
+          }
+          if (tier >= 2 && targets.length) {
+            let chains = tier - 1;
+            const anchor = targets[0];
+            for (const e of S.enemies) {
+              if (chains <= 0 || e.dead || hitSet.has(e.id)) continue;
+              if (Math.hypot(e.x - anchor.x, e.z - anchor.z) < 3.5) {
+                chains--; hitSet.add(e.id);
+                e.stunT = Math.max(e.stunT, T.stun);
+                targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z });
+                damage(e, dmg * 0.85, 'zapper');
+              }
+            }
+          }
           ev('trap', { act: 'fire', trap: tr, targets });
         }
       } else if (tr.type === 'catapult') {
@@ -457,9 +634,15 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         else if (tr.phase === 'drop') {
           tr.pt -= h;
           if (tr.pt <= 0) {
-            tr.phase = 'idle'; tr.cd = T.cd; tr.fired++;
+            tr.phase = 'idle'; tr.cd = T.cd * cs; tr.fired++;
+            const lift = [T.lift, 15, 17][tier - 1], dmg = [T.dmg, 18, 28][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.y += 0.05; damage(e, T.dmg, 'catapult', { kx: tr.nx * T.push, kz: tr.nz * T.push, ky: T.lift }); e.onGround = false; }
+            for (const e of now) {
+              e.y += 0.05;
+              if (tier >= 2) e.stunT = Math.max(e.stunT, tier === 2 ? 0.9 : 1.5);
+              damage(e, dmg, 'catapult', { kx: tr.nx * T.push, kz: tr.nz * T.push, ky: lift });
+              e.onGround = false;
+            }
           }
         }
       } else if (tr.type === 'stomper') {
@@ -467,9 +650,10 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         else if (tr.phase === 'drop') {
           tr.pt -= h;
           if (tr.pt <= 0) {
-            tr.phase = 'idle'; tr.cd = T.cd; tr.fired++;
+            tr.phase = 'idle'; tr.cd = [T.cd, 1.15, 0.95][tier - 1] * cs; tr.fired++;
+            const dmg = [T.dmg, 60, 85][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.stunT = Math.max(e.stunT, T.stun); damage(e, T.dmg, 'stomper', { ky: -2 }); }
+            for (const e of now) { e.stunT = Math.max(e.stunT, T.stun); damage(e, dmg, 'stomper', { ky: -2 }); }
           }
         }
       } else if (tr.type === 'gate') {
@@ -477,11 +661,12 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         else if (tr.phase === 'drop') {
           tr.pt -= h;
           if (tr.pt <= 0) {
-            tr.phase = 'idle'; tr.cd = T.cd; tr.fired++;
+            tr.phase = 'idle'; tr.cd = [T.cd, 4.6, 3.8][tier - 1] * cs; tr.fired++;
+            const dmg = [T.dmg, 130, 175][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
             for (const e of now) {
               if (e.type === 'raider' && !e.dead && e.stealing <= 0) { tag(e, 'gate'); detonateRaider(e); continue; }
-              e.stunT = T.stun; damage(e, T.dmg, 'gate', { ky: -2 });
+              e.stunT = T.stun; damage(e, dmg, 'gate', { ky: -2 });
             }
           }
         }
@@ -494,7 +679,14 @@ export function createSim({ seed = 4207, classic = false } = {}) {
   // ================================================================== pest brains
   // IQ rises every wave and every level: level 1 pests are thick as; higher-IQ pests read your build,
   // dodge single traps, and require multi-trap combos (e.g. slow/skid into a wall/ceiling trap) to catch.
-  const IQ_TYPE = { gull: { route: 0.9, jump: 1.15, dash: 1.15 }, possum: { route: 1.25, jump: 1.05, dash: 0.95 }, raider: { route: 0.75, jump: 0, dash: 0.35 }, mower: { route: 0.7, jump: 0, dash: 0.45 } };
+  const IQ_TYPE = {
+    gull: { route: 0.9, jump: 1.15, dash: 1.15 },
+    magpie: { route: 0.9, jump: 0, dash: 0.9 },
+    possum: { route: 1.25, jump: 1.05, dash: 0.95 },
+    raider: { route: 0.75, jump: 0, dash: 0.35 },
+    mower: { route: 0.7, jump: 0, dash: 0.45 },
+    boss: { route: 0.5, jump: 0, dash: 0 },
+  };
   const THREAT = { wet: 1.1, marmite: 1.4, sizzle: 2.2, jandal: 2.8, zapper: 2.2, gate: 2.8, catapult: 2.8, stomper: 2.3 };
   const FLOOR = new Set(['wet', 'marmite', 'sizzle', 'catapult']);
   function iq() { return Math.min(0.96, Math.max(0, (S.level - 1) * 0.18 + S.wave * 0.025 - 0.02)); }
@@ -664,31 +856,60 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         if (e.y <= g + 0.02 && e.vy <= 0) { e.y = g; e.vy = 0; e.onGround = true; }
         continue;
       }
-      e.stunT -= h; e.slowT -= h; e.bob += h;
+      e.stunT -= h; e.slowT -= h; e.bob += h; e.gravyT = Math.max(0, e.gravyT - h); e.chewCd = Math.max(0, e.chewCd - h);
       if (e.slowT <= 0) e.slowMul = 1;
       if (e.burnT > 0) {
         e.burnT -= h; e.hp -= e.burnDps * h;
         if (e.hp <= 0) { kill(e, 'sizzle'); continue; }
       }
-      // ---- navigation: follow the current path segment with a lookahead point, so a pest that skids or gets
-      //      shoved sideways recovers while still moving forward (never ping-pongs back onto the same trap)
+      // ---- navigation: use 2m flow-field around Pallet Barricades when any exist, else multi-route waypoints
+      const hasBarricades = S.traps.some((tr) => tr.type === 'barricade');
       const path = e.path, last = path.length - 1;
-      let A = e.wp > 0 ? path[e.wp - 1] : e.start, B = path[e.wp];
-      let abx = B.x - A.x, abz = B.z - A.z, L2 = abx * abx + abz * abz || 1;
-      let tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
-      if (e.wp < last && (tt > 0.94 || Math.hypot(B.x - e.x, B.z - e.z) < 1.8 || Math.hypot(path[e.wp + 1].x - e.x, path[e.wp + 1].z - e.z) < Math.hypot(B.x - e.x, B.z - e.z))) {
-        e.wp++; A = B; B = path[e.wp];
-        abx = B.x - A.x; abz = B.z - A.z; L2 = abx * abx + abz * abz || 1;
-        tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
+      let tx, tz;
+      if (!D.flyer && hasBarricades) {
+        const cx = Math.floor(e.x / GRID) * GRID + 1, cz = Math.floor(e.z / GRID) * GRID + 1;
+        const nxt = navNext.get(`${cx},${cz}`);
+        if (nxt) {
+          const nxt2 = navNext.get(`${nxt.x},${nxt.z}`);
+          tx = nxt2 ? (nxt.x + nxt2.x) * 0.5 : nxt.x;
+          tz = nxt2 ? (nxt.z + nxt2.z) * 0.5 : nxt.z;
+        } else {
+          tx = S.layout.goal.x; tz = S.layout.goal.z;
+        }
+      } else {
+        let A = e.wp > 0 ? path[e.wp - 1] : e.start, B = path[e.wp];
+        let abx = B.x - A.x, abz = B.z - A.z, L2 = abx * abx + abz * abz || 1;
+        let tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
+        if (e.wp < last && (tt > 0.94 || Math.hypot(B.x - e.x, B.z - e.z) < 1.8 || Math.hypot(path[e.wp + 1].x - e.x, path[e.wp + 1].z - e.z) < Math.hypot(B.x - e.x, B.z - e.z))) {
+          e.wp++; A = B; B = path[e.wp];
+          abx = B.x - A.x; abz = B.z - A.z; L2 = abx * abx + abz * abz || 1;
+          tt = ((e.x - A.x) * abx + (e.z - A.z) * abz) / L2;
+        }
+        const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
+        tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la; tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
       }
-      const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
-      let tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la, tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
-      // ---- Dairy Ram Raider: locks onto Bazza within aggroRange, shouts Kiwi slang, and charges with terrible steering
-      if (e.type === 'raider' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.aggroRange && Math.abs(P.y - e.y) < 5) {
-        if (!e.lockedOn) { e.lockedOn = true; ev('raiderShout', { id: e.id, x: e.x, y: e.y, z: e.z }); }
+      // ---- Dairy Ram Raider: smashes barricades in its path OR locks onto Bazza
+      let targetBarricade = null;
+      if (e.type === 'raider') {
+        let bd = 12;
+        for (const tr of S.traps) {
+          if (tr.type !== 'barricade') continue;
+          const dd = Math.hypot(tr.x - e.x, tr.z - e.z);
+          if (dd < bd && Math.abs(tr.y - e.y) < 2) { bd = dd; targetBarricade = tr; }
+        }
+        if (targetBarricade) {
+          if (!e.lockedOn) { e.lockedOn = true; ev('raiderShout', { id: e.id, x: e.x, y: e.y, z: e.z }); }
+          tx = targetBarricade.x; tz = targetBarricade.z;
+        } else if (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.aggroRange && Math.abs(P.y - e.y) < 5) {
+          if (!e.lockedOn) { e.lockedOn = true; ev('raiderShout', { id: e.id, x: e.x, y: e.y, z: e.z }); }
+          tx = P.x; tz = P.z;
+        } else {
+          e.lockedOn = false;
+        }
+      }
+      // ---- Swooping Magpie: flies over floor traps and dives at Bazza when nearby
+      if (D.flyer && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 7.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
         tx = P.x; tz = P.z;
-      } else if (e.type === 'raider') {
-        e.lockedOn = false;
       }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
       e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h; e.avoidCd -= h;
@@ -736,36 +957,68 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         }
         wx = ux * speed; wz = uz * speed;
       }
-      let trac = e.onGround ? (e.onWet ? 0.45 : 9) : 0.3;
+      let trac = e.onGround ? (e.onWet ? 0.45 : 9) : (D.flyer ? 5.5 : 0.3);
       if (e.type === 'raider' && e.onGround) trac = e.onWet ? 0.28 : 3.2; // terrible steering, slides wildly on wet decking
       else if (D.mass > 3 && e.onGround) trac = e.onWet ? 0.9 : 6;
       const k = Math.min(1, trac * h);
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
-      e.vy -= 22 * h;
-      const y0 = e.y;
-      e.x += e.vx * h; e.z += e.vz * h;
-      const bonk = collideCylinder(e, D.radius, D.height, 0.7);
-      if (bonk && !e.onGround && Math.hypot(e.vx, e.vz) > 8) { damage(e, 6, 'wall'); e.vx *= -0.3; e.vz *= -0.3; }
-      const moved = Math.hypot(e.x - e.lastX, e.z - e.lastZ);
-      if (e.stunT <= 0 && (moved < 0.35 * h || (bonk && e.onGround))) e.stuckT += h * (bonk ? 2 : 1);
-      else e.stuckT = Math.max(0, e.stuckT - h * 2);
-      e.lastX = e.x; e.lastZ = e.z;
-      if (e.stuckT > 0.65 && e.stunT <= 0 && e.onGround) {
-        e.vy = 6.2; e.onGround = false; e.dashT = 0.3;
+      if (D.flyer) {
+        // Swooping Magpie: hovers at flyY above floor, dips down near Bazza or the beer fridge
+        const fl = Math.max(0, heightAt(e.x, e.z, 50, 0.7));
+        const dive = (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
+        const targetY = fl + (dive ? 0.6 : (D.flyY || 2.2) + Math.sin(e.bob * 4) * 0.25);
+        e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
+        e.x += e.vx * h; e.z += e.vz * h;
+        collideCylinder(e, D.radius, D.height, 0.7);
+        e.y = Math.max(fl + 0.35, e.y + e.vy * h);
+        e.onGround = false;
+        if (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
+          e.chewCd = 1.4;
+          hurtPlayer(D.diveDmg || 10, e.x, e.z);
+        }
+      } else {
+        e.vy -= 22 * h;
+        const y0 = e.y;
+        e.x += e.vx * h; e.z += e.vz * h;
+        const bonk = collideCylinder(e, D.radius, D.height, 0.7);
+        if (bonk && !e.onGround && Math.hypot(e.vx, e.vz) > 8) { damage(e, 6, 'wall'); e.vx *= -0.3; e.vz *= -0.3; }
+        // Barricade ramming / chewing
+        if (e.stunT <= 0 && e.chewCd <= 0) {
+          for (const tr of S.traps) {
+            if (tr.type !== 'barricade' || Math.abs(tr.y - e.y) > 1.5) continue;
+            if (Math.hypot(tr.x - e.x, tr.z - e.z) < 1.35 + D.radius) {
+              if (e.type === 'raider') {
+                damageBarricade(tr, 110); e.chewCd = 1.0;
+                damage(e, 60, 'barricade', { kx: -(tr.x - e.x) * 8, kz: -(tr.z - e.z) * 8 });
+              } else if (e.stuckT > 0.35 || e.type === 'mower' || e.type === 'boss') {
+                const cdmg = e.type === 'boss' ? 95 : e.type === 'mower' ? 55 : e.type === 'possum' ? 22 : 10;
+                damageBarricade(tr, cdmg); e.chewCd = 0.9;
+              }
+              break;
+            }
+          }
+        }
+        const moved = Math.hypot(e.x - e.lastX, e.z - e.lastZ);
+        if (e.stunT <= 0 && (moved < 0.35 * h || (bonk && e.onGround))) e.stuckT += h * (bonk ? 2 : 1);
+        else e.stuckT = Math.max(0, e.stuckT - h * 2);
+        e.lastX = e.x; e.lastZ = e.z;
+        if (e.stuckT > 0.65 && e.stunT <= 0 && e.onGround) {
+          e.vy = 6.2; e.onGround = false; e.dashT = 0.3;
+        }
+        if (e.stuckT > 1.6) {
+          e.unstickSide *= -1;
+          e.wp = Math.min(last, e.wp + 1);
+          e.stuckT = 0.4;
+        }
+        e.y += e.vy * h;
+        const g = heightAt(e.x, e.z, Math.max(e.y, y0), 0.7);
+        if (e.y <= g + 0.02 && e.vy <= 0) {
+          if (!e.onGround && e.airT > 0.6) ev('land', { id: e.id, x: e.x, y: g, z: e.z, etype: e.type });
+          e.y = g; e.vy = 0; e.onGround = true; e.airT = 0;
+        } else if (e.onGround && e.vy <= 0 && y0 - g < 0.3 && y0 > g) { e.y = g; e.vy = 0; }
+        else { e.onGround = false; e.airT += h; }
       }
-      if (e.stuckT > 1.6) {
-        e.unstickSide *= -1;
-        e.wp = Math.min(last, e.wp + 1);
-        e.stuckT = 0.4;
-      }
-      e.y += e.vy * h;
-      const g = heightAt(e.x, e.z, Math.max(e.y, y0), 0.7);
-      if (e.y <= g + 0.02 && e.vy <= 0) {
-        if (!e.onGround && e.airT > 0.6) ev('land', { id: e.id, x: e.x, y: g, z: e.z, etype: e.type });
-        e.y = g; e.vy = 0; e.onGround = true; e.airT = 0;
-      } else if (e.onGround && e.vy <= 0 && y0 - g < 0.3 && y0 > g) { e.y = g; e.vy = 0; }
-      else { e.onGround = false; e.airT += h; }
       if (Math.hypot(e.vx, e.vz) > 0.4 && e.mode !== 'shoot') e.yaw += angDiff(e.yaw, Math.atan2(-e.vx, -e.vz)) * Math.min(1, 10 * h);
       // ---- yeeted into the compost
       if (e.y < PIT.killY) {
@@ -813,6 +1066,33 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       } else if (e.type === 'mower') {
         e.honkT -= h;
         if (e.honkT <= 0) { e.honkT = 6 + rng() * 6; ev('honk', { id: e.id, x: e.x, z: e.z }); }
+      } else if (e.type === 'boss') {
+        if (e.stunT > 0) { e.shockWind = 0; }
+        else if (e.shockWind > 0) {
+          e.shockWind -= h;
+          if (e.shockWind <= 0) {
+            e.shockCd = D.shockCd;
+            ev('bossShock', { id: e.id, x: e.x, y: e.y, z: e.z, r: D.shockR });
+            for (const tr of S.traps) {
+              if (tr.type === 'barricade') continue;
+              if (Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR && tr.disabledT <= 0) {
+                tr.disabledT = D.jamT; ev('trap', { act: 'disable', trap: tr });
+              }
+            }
+            const pd = Math.hypot(P.x - e.x, P.z - e.z);
+            if (!P.dead && pd < D.shockR) {
+              const hd = pd || 1;
+              P.vx += ((P.x - e.x) / hd) * 12; P.vz += ((P.z - e.z) / hd) * 12; P.vy = Math.max(P.vy, 4); P.onGround = false;
+              hurtPlayer(12, e.x, e.z);
+            }
+          }
+        } else {
+          e.shockCd -= h;
+          if (e.shockCd <= 0 && S.traps.some((tr) => tr.type !== 'barricade' && Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR)) {
+            e.shockWind = 1.0;
+            ev('bossWarn', { id: e.id, x: e.x, y: e.y, z: e.z });
+          }
+        }
       }
     }
     // separation (cheap O(n²), n ≤ ~70)
@@ -866,7 +1146,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
           S.chips.push({ x: A.x0 + rng() * (A.x1 - A.x0), y: 12 + rng() * 6, z: A.z0 + rng() * (A.z1 - A.z0), vx: (rng() - 0.5) * 2, vy: -4 - rng() * 4, vz: (rng() - 0.5) * 2, spin: rng() * 6 });
         }
       }
-      if (R.t > CHIPS.windup + CHIPS.duration) { R.active = false; ev('chipsEnd', { kills: R.kills }); }
+      if (R.t > CHIPS.windup + CHIPS.duration + P_PERKS.chipsLen) { R.active = false; ev('chipsEnd', { kills: R.kills }); }
     }
     for (const c of S.chips) {
       c.vy -= 26 * h; c.x += c.vx * h; c.y += c.vy * h; c.z += c.vz * h; c.spin += h * 12;
@@ -897,7 +1177,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         const D = ENEMIES[e.type];
         if (Math.hypot(e.x - f.x, e.z - f.z) > D.radius + 0.75 || f.y < e.y - 0.4 || f.y > e.y + D.height + 0.5) continue;
         f.hit.add(e.id);
-        damage(e, T.dmg, 'jandal', { kx: f.dx * T.push, kz: f.dz * T.push, ky: T.lift });
+        damage(e, f.dmg || T.dmg, 'jandal', { kx: f.dx * T.push, kz: f.dz * T.push, ky: T.lift });
         ev('jandalHit', { x: f.x, y: f.y, z: f.z });
       }
       const g = heightAt(f.x, f.z, f.y, 0);
@@ -906,19 +1186,55 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     S.flyers = S.flyers.filter((f) => !f.dead);
   }
 
+  function stepHazards(h) {
+    for (const hz of S.hazards) {
+      hz.life -= h;
+      if (hz.life <= 0) continue;
+      for (const e of S.enemies) {
+        if (e.dead || ENEMIES[e.type].flyer) continue;
+        if (Math.hypot(e.x - hz.x, e.z - hz.z) > hz.r || Math.abs(e.y - hz.y) > 1.2) continue;
+        if (hz.kind === 'gravy') {
+          e.slowT = Math.max(e.slowT, 0.35);
+          e.slowMul = Math.min(e.slowMul, 0.45);
+          e.gravyT = 1.5;
+        } else if (hz.kind === 'ember') {
+          e.burnT = Math.max(e.burnT, 1.0);
+          e.burnDps = Math.max(e.burnDps, hz.dps || 12);
+        }
+      }
+    }
+    S.hazards = S.hazards.filter((hz) => hz.life > 0);
+  }
+
   // ------------------------------------------------------------------ projectiles / pickups
   function stepShots(h) {
     for (const s of S.shots) {
-      const W = WEAPONS[s.w];
+      const isAlt = s.w === 'canBomb' || s.w === 'gravyShot';
+      const W = isAlt ? { gravity: 16, radius: 0.22 } : WEAPONS[s.w];
       s.life -= h;
       s.vy -= W.gravity * h;
       const len = Math.hypot(s.vx, s.vy, s.vz) * h;
-      const d = { x: s.vx * h / len, y: s.vy * h / len, z: s.vz * h / len };
+      const d = { x: s.vx * h / (len || 1), y: s.vy * h / (len || 1), z: s.vz * h / (len || 1) };
       const hit = raycastAll(s, d, len + W.radius);
       if (hit.t < len + W.radius - 1e-6 || s.life <= 0) {
         s.dead = true;
         const hx = hit.x, hy = hit.y, hz = hit.z;
-        if (s.w === 'pie') {
+        if (s.w === 'canBomb') {
+          ev('canBoom', { x: hx, y: hy, z: hz, r: 3.8 });
+          for (const e of S.enemies) {
+            if (e.dead) continue;
+            const D = ENEMIES[e.type];
+            const ex = e.x - hx, ey = e.y + D.height * 0.5 - hy, ez = e.z - hz, dd = Math.hypot(ex, ey, ez);
+            if (dd > 3.8 + D.radius) continue;
+            const f = 1 - 0.5 * clamp(dd / 3.8, 0, 1), hd = Math.hypot(ex, ez) || 1;
+            e.stunT = Math.max(e.stunT, 1.4 * f);
+            damage(e, 38 * f, 'canBomb', { kx: (ex / hd) * 12 * f, kz: (ez / hd) * 12 * f, ky: 5.5 * f });
+          }
+        } else if (s.w === 'gravyShot') {
+          const gy = Math.max(0, heightAt(hx, hz, hy + 0.5, 0.7));
+          S.hazards.push({ id: S.nextId++, kind: 'gravy', x: hx, y: gy, z: hz, r: 3.0, life: 6.0 });
+          ev('gravySplash', { x: hx, y: gy, z: hz });
+        } else if (s.w === 'pie') {
           ev('splash', { x: hx, y: hy, z: hz, r: W.splash });
           for (const e of S.enemies) {
             if (e.dead) continue;
@@ -931,7 +1247,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         } else if (hit.enemy && hit.t < len + W.radius) {
           const e = hit.enemy, D = ENEMIES[e.type];
           const crit = hy > e.y + D.height * 0.66;
-          const o = crit ? { kx: d.x * W.critKnock, kz: d.z * W.critKnock, ky: 2, crit: true } : { crit: false };
+          const o = crit ? { kx: d.x * W.critKnock, kz: d.z * W.critKnock, ky: 2, crit: true, hitDir: d } : { crit: false, hitDir: d };
           damage(e, W.dmg * (crit ? W.crit : 1), 'fizz', o);
         } else ev('impact', { x: hx, y: hy, z: hz, w: s.w });
       } else { s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; }
@@ -984,16 +1300,23 @@ export function createSim({ seed = 4207, classic = false } = {}) {
   function step(h, cmd) {
     if (S.phase === 'lost') { S.t += h; return; }
     S.t += h;
-    // build / sell / wave control
+    if (S.phase === 'wave') S.levelElapsed += h;
+    // build / sell / upgrade / wave control
     if (cmd.startWave) startWave();
     if (cmd.chips) startRain();
+    if (cmd.nextLevel && S.phase === 'levelClear') { nextLevel(); return; }
     if (cmd.build && cmd.place && !S.player.dead) placeTrap(queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot));
     if (cmd.build && cmd.sell) {
       const q = queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot);
       if (q.sellId) sellTrap(q.sellId); else ev('deny', { text: 'No trap there to flog' });
     }
+    if (cmd.build && cmd.upgrade && !S.player.dead) {
+      const q = queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot);
+      if (q.upId) upgradeTrap(q.upId); else if (q.sellId) ev('deny', { text: 'Already Tier 3 maxed out!' });
+    }
     stepPlayer(h, cmd);
     stepTraps(h);
+    stepHazards(h);
     stepEnemies(h);
     stepRain(h);
     stepFlyers(h);
@@ -1012,7 +1335,16 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         S.money += bonus;
         ev('waveClear', { wave: S.wave, bonus });
         S.wave++;
-        if (S.wave >= WAVES_PER_LEVEL) { S.phase = 'levelClear'; S.levelT = 4.5; ev('levelClear', { level: S.level }); }
+        if (S.wave >= WAVES_PER_LEVEL) {
+          const ff = S.fridge / S.fridgeMax;
+          const beerPts = ff >= 0.85 ? 3 : ff >= 0.5 ? 2 : 1;
+          const par = WAVES_PER_LEVEL * ECONOMY.parWaveSec;
+          const timePts = S.levelElapsed <= par ? 2 : S.levelElapsed <= par * 1.35 ? 1 : 0;
+          const tinnies = Math.min(5, Math.max(1, beerPts + timePts));
+          S.levelRating = tinnies;
+          S.phase = 'levelClear'; S.levelT = 4.5;
+          ev('levelClear', { level: S.level, tinnies, fridge: S.fridge, fridgeMax: S.fridgeMax, elapsed: S.levelElapsed });
+        }
         else { S.phase = 'build'; S.buildT = ECONOMY.build; planWave(); }
       }
     } else if (S.phase === 'levelClear') {
@@ -1028,10 +1360,11 @@ export function createSim({ seed = 4207, classic = false } = {}) {
     for (const tr of S.traps) refund += tr.spent;
     for (const p of S.pickups) refund += p.v;
     S.money += refund;
-    S.traps = []; S.flyers = []; S.shots = []; S.cones = []; S.pickups = []; S.enemies = []; S.chips = []; S.rain.active = false;
-    S.level++; S.wave = 0;
+    S.traps = []; S.flyers = []; S.shots = []; S.cones = []; S.pickups = []; S.enemies = []; S.chips = []; S.hazards = []; S.rain.active = false;
+    S.level++; S.wave = 0; S.levelElapsed = 0; S.levelRating = 0;
     S.layout = generateLevel(S.level, (rng() * 1e9) | 0);
     setLevelBoxes(S.layout.boxes);
+    rebuildNav();
     S.fridge = Math.min(S.fridgeMax, S.fridge + ECONOMY.restock);
     S.phase = 'build'; S.buildT = ECONOMY.levelBuild;
     planWave();
@@ -1049,7 +1382,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
 
   function drainEvents() { const e = S.events; S.events = []; return e; }
 
-  const sim = { state: null, get iq() { return iq(); }, reset, step, drainEvents, queryPlacement, raycastAll, sellTrap, startWave, nextLevel };
+  const sim = { state: null, get iq() { return iq(); }, reset, step, drainEvents, queryPlacement, raycastAll, sellTrap, upgradeTrap, setPerks, startWave, nextLevel };
   reset();
   return sim;
 }

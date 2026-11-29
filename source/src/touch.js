@@ -167,6 +167,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     swap: 'KeyQ',
     build: 'KeyB',
     rot: 'KeyR',
+    alt: 'KeyC',
+    upgrade: 'KeyU',
     wave: 'KeyG',
     pause: 'KeyP',
   };
@@ -230,6 +232,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     btns.blow.classList.toggle('sell', b);
     btns.build.classList.toggle('on', b);
     btns.rot.hidden = !b || TRAPS[ctl.trap].dirs <= 1;
+    btns.alt.hidden = b;
+    btns.upgrade.hidden = !b;
     btns.wave.hidden = S.phase !== 'build';
     btns.dash.classList.toggle('cd', S.player.dashCd > 0);
     btns.blow.classList.toggle('cd', !b && S.player.blowCd > 0);

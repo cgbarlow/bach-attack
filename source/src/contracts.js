@@ -90,16 +90,17 @@ export const CAMERA = {
 export const WEAPONS = {
   fizz: {
     name: 'L&P Fizz Cannon', short: 'L&P', every: 0.13, speed: 75, gravity: 3, dmg: 14, crit: 2.2, critKnock: 7,
-    radius: 0.12, life: 1.2,
+    radius: 0.12, life: 1.2, altName: 'Shaken Can Bomb', altCost: 30,
   },
   pie: {
     name: 'Mince Pie Launcher', short: 'PIE', every: 0.8, speed: 27, gravity: 15, dmg: 48, splash: 3.2, knock: 6,
-    radius: 0.22, life: 3,
+    radius: 0.22, life: 3, altName: 'Steaming Gravy Puddle', altCost: 35,
   },
 };
+export const FIZZ = { max: 100, regen: 10, comboGain: 5 };
 export const BLOWER = { name: 'Leaf-Blower', cd: 0.75, range: 7.5, cosHalf: Math.cos((38 * Math.PI) / 180), push: 15, lift: 4.5, dmg: 3 };
 
-// ---------------------------------------------------------------- traps (hotkeys 1-8)
+// ---------------------------------------------------------------- traps (hotkeys 1-9)
 // mount: floor | wall | ceil. dirs: how many R-rotations the trap supports.
 export const TRAPS = [
   { id: 'wet', key: '1', name: 'Wet Decking', mount: 'floor', cost: 150, dirs: 4, color: '#5ad1ff',
@@ -119,21 +120,27 @@ export const TRAPS = [
     blurb: 'Hot-wired No. 8 wire. Zaps everything in front of it. Wall mount.', cd: 1.3, dmg: 18, stun: 0.5, reach: 4.2 },
   { id: 'stomper', key: '8', name: 'Gumboot Stomper', mount: 'ceil', cost: 325, dirs: 1, color: '#2b2b2b',
     blurb: 'A giant gumboot on a piston. Fast, angry stomping. Ceiling mount.', cd: 1.4, delay: 0.1, dmg: 42, stun: 0.6 },
+  { id: 'barricade', key: '9', name: 'Pallet Barricade', mount: 'floor', cost: 125, dirs: 1, hp: 180, color: '#c49456',
+    blurb: 'Blocks lanes and funnels pests into killboxes. Raiders & trapped pests can smash it.' },
 ];
+export const UPGRADE_COST_MUL = [0, 0.6, 1.0];
 export const TRAP_BY_ID = Object.fromEntries(TRAPS.map((t) => [t.id, t]));
-export const TRAP_TAG = { wet: 'Slip', jandal: 'Jandal Yeet', sizzle: 'Sizzle', marmite: 'Marmite', gate: 'Gate Slam', catapult: 'Chilly Bin Launch', zapper: 'Zap', stomper: 'Gumboot Stomp' };
-export const WEAPON_TAG = { fizz: 'Fizz', pie: 'Pie', blower: 'Leaf-Blow', pit: 'Compost', wall: 'Wall Bonk' };
+export const TRAP_TAG = { wet: 'Slip', jandal: 'Jandal Yeet', sizzle: 'Sizzle', marmite: 'Marmite', gate: 'Gate Slam', catapult: 'Chilly Bin Launch', zapper: 'Zap', stomper: 'Gumboot Stomp', barricade: 'Barricade' };
+export const WEAPON_TAG = { fizz: 'Fizz', pie: 'Pie', canBomb: 'Shaken Can', gravy: 'Gravy Puddle', blower: 'Leaf-Blow', pit: 'Compost', wall: 'Wall Bonk' };
 export const SELL_REFUND = 0.8;
 export const GRID = 2;
 
 // ---------------------------------------------------------------- enemies
 export const ENEMIES = {
   gull: { name: 'Chip-Thief Seagull', hp: 30, speed: 6.4, radius: 0.42, height: 0.95, mass: 0.7, drain: 1, bounty: 12 },
+  magpie: { name: 'Swooping Magpie', hp: 42, speed: 7.4, radius: 0.44, height: 0.95, mass: 0.65, drain: 1, bounty: 20, flyer: true, flyY: 2.2, diveDmg: 10 },
   possum: { name: 'Pine-Cone Possum', hp: 75, speed: 3.6, radius: 0.5, height: 1.0, mass: 1.2, drain: 2, bounty: 28,
     range: 15, keep: 6, every: 2.3, coneDmg: 8, disable: 4 },
   raider: { name: 'Dairy Ram Raider', hp: 115, speed: 9.4, radius: 0.9, height: 1.45, mass: 2.2, drain: 3, bounty: 55,
     aggroRange: 26, blastDmg: 22, blastR: 4.5, blastKnock: 14 },
   mower: { name: 'Feral Ride-On Mower', hp: 340, speed: 2.7, radius: 1.0, height: 1.35, mass: 4.5, drain: 5, bounty: 65 },
+  boss: { name: 'The Council Inspector', hp: 1150, speed: 2.3, radius: 1.25, height: 2.1, mass: 8.0, drain: 8, bounty: 220,
+    boss: true, shockCd: 7.5, shockR: 6.5, jamT: 3.0 },
 };
 
 // ---------------------------------------------------------------- waves
@@ -141,34 +148,44 @@ export const ENEMIES = {
 export const WAVES = [
   { name: 'Smoko Snatchers', groups: [['gull', 8, 1.3, 'A', 0]] },
   { name: 'Hot Chip Heist', groups: [['gull', 12, 0.9, 'A', 0], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
-  { name: 'Who Left The Mower On?', groups: [['gull', 10, 1.0, 'A', 0], ['raider', 2, 7, 'A', 4], ['mower', 1, 1, 'L', 6], ['possum', 2, 5, 'R', 9]] },
-  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
-  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
-  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
-  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
-  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['possum', 7, 2.4, 'A', 3], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
+  { name: 'Swooping Season', groups: [['gull', 10, 1.0, 'A', 0], ['magpie', 4, 2.2, 'A', 2], ['raider', 2, 7, 'A', 5], ['mower', 1, 1, 'L', 7]] },
+  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['magpie', 5, 2.0, 'A', 3], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
+  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['magpie', 5, 2.2, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
+  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['magpie', 6, 1.8, 'A', 2], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
+  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['magpie', 8, 1.5, 'A', 3], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
+  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['magpie', 8, 1.6, 'A', 2], ['possum', 7, 2.4, 'A', 3], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
 ];
-export const ECONOMY = { start: 1400, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 3, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6 };
+export const ECONOMY = { start: 1100, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 5, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6, parWaveSec: 42 };
 export const WAVES_PER_LEVEL = 10;
 // difficulty step for a wave: ramps through each 10-wave level, and each new level starts 7 steps harder
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;
 // RAIN OF CHIPS super: kill points needed to charge it (chip kills don't count), and how long it pours
-export const CHIPS = { need: 40, points: { gull: 1, possum: 2, raider: 3, mower: 5 }, windup: 1.2, duration: 4.5 };
+export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, possum: 2, raider: 3, mower: 5, boss: 10 }, windup: 1.2, duration: 4.5 };
 
-// difficulty d = (level-1)*3 + wave: the handcrafted WAVES first, then generated waves that keep escalating
+export const WORKBENCH_PERKS = [
+  { id: 'shrapnel', name: 'Bulk Shrapnel', desc: '+100 starting shrapnel per rank', max: 3, costs: [1, 2, 3] },
+  { id: 'trapCd', name: 'WD-40 Springs', desc: '-8% trap cooldown per rank', max: 3, costs: [1, 2, 3] },
+  { id: 'fizzMax', name: '2-Litre Bottle', desc: '+20 max Fizz & +2/s regen per rank', max: 3, costs: [1, 2, 3] },
+  { id: 'cheapCade', name: 'Mitre 10 Timber', desc: '-15 Pallet Barricade cost per rank', max: 3, costs: [1, 2, 3] },
+  { id: 'chipsLen', name: 'Extra Scoop', desc: '+1.0s Rain of Chips duration per rank', max: 3, costs: [1, 2, 3] },
+];
+
+// difficulty d = (level-1)*7 + wave: the handcrafted WAVES first, then generated waves that keep escalating
 export function waveFor(d, rnd) {
   if (d < WAVES.length) return WAVES[d];
+  const isBossWave = d % WAVES_PER_LEVEL === WAVES_PER_LEVEL - 1;
   const budget = 28 + d * 9, groups = [], names = ['Pest Control Failure', 'Bring A Plate', 'Long Lunch Riot', 'Boxing Day Sales', 'Smoko Stampede', 'Feral Fortnight', 'Just One More Wave', 'The Neighbours Called'];
   let left = budget, t = 0;
+  if (isBossWave) groups.push(['boss', 1, 1, 'A', 6]);
   while (left > 0) {
     const r = rnd();
-    const type = r < 0.44 ? 'gull' : r < 0.68 ? 'possum' : r < 0.86 ? 'raider' : 'mower';
-    const cost = { gull: 1, possum: 3, raider: 5, mower: 8 }[type];
-    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
-    groups.push([type, count, type === 'gull' ? 0.45 : type === 'possum' ? 2.2 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
+    const type = r < 0.36 ? 'gull' : r < 0.54 ? 'magpie' : r < 0.72 ? 'possum' : r < 0.87 ? 'raider' : 'mower';
+    const cost = { gull: 1, magpie: 2, possum: 3, raider: 5, mower: 8 }[type];
+    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'magpie' ? 6 + Math.floor(d / 3) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
+    groups.push([type, count, type === 'gull' ? 0.45 : type === 'magpie' ? 1.5 : type === 'possum' ? 2.2 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
     left -= count * cost; t += 2 + rnd() * 4;
   }
-  return { name: names[d % names.length] + (d >= 16 ? ' (Hard Out)' : ''), groups };
+  return { name: isBossWave ? 'COUNCIL INSPECTION!' : (names[d % names.length] + (d >= 16 ? ' (Hard Out)' : '')), groups };
 }
 
 // combo callouts by chain length (2, 3, 4, 5+)

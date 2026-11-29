@@ -75,11 +75,13 @@ export function createGamepad({ input, hud, getState, getBuild }) {
         if (ltHit) input.press(build ? 'KeyX' : 'KeyE');
         if (build) {
           if (rtHit) input.press('Mouse0');
-          if (rbHit || duHit) input.press('KeyR');
+          if (rbHit) input.press('KeyR');
+          if (duHit) input.press('KeyU');
           if (lbHit || dlHit) input.wheel = (input.wheel || 0) - 1;
           if (drHit) input.wheel = (input.wheel || 0) + 1;
         } else {
           if (held(7)) fire = true;
+          if (rbHit) input.press('KeyC');
         }
       }
     }

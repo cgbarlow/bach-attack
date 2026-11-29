@@ -1,13 +1,20 @@
 // Minimal DOM HUD. Reads sim state (never writes it); main.js forwards UI actions through callbacks.
-import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS } from './contracts.js';
+import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, WORKBENCH_PERKS } from './contracts.js';
 
-const ICON = { gull: '🐦', possum: '🐾', raider: '🐏', mower: '🚜' };
+const ICON = { gull: '🐦', magpie: '🐦‍⬛', possum: '🐾', raider: '🐏', mower: '🚜', boss: '👷' };
 
 export function createHUD(root) {
   const $ = (b) => root.querySelector(`[data-bind="${b}"]`);
   const els = {};
   for (const n of root.querySelectorAll('[data-bind]')) els[n.dataset.bind] = n;
-  const screens = { hud: root.querySelector('#hud'), title: root.querySelector('#title'), pause: root.querySelector('#pause'), over: root.querySelector('#over') };
+  const screens = {
+    hud: root.querySelector('#hud'),
+    title: root.querySelector('#title'),
+    pause: root.querySelector('#pause'),
+    over: root.querySelector('#over'),
+    levelClear: root.querySelector('#levelClear'),
+    workbench: root.querySelector('#workbench'),
+  };
   const cache = {};
   const set = (k, v, html) => { if (cache[k] === v) return; cache[k] = v; if (html) els[k].innerHTML = v; else els[k].textContent = v; };
 
@@ -27,7 +34,9 @@ export function createHUD(root) {
     screens.title.hidden = name !== 'title';
     screens.pause.hidden = name !== 'paused';
     screens.over.hidden = name !== 'over';
-    screens.hud.hidden = name === 'title';
+    screens.levelClear.hidden = name !== 'levelClear';
+    screens.workbench.hidden = name !== 'workbench';
+    screens.hud.hidden = name === 'title' || name === 'workbench' || name === 'levelClear';
   }
 
   let calloutTimer = 0;
@@ -146,7 +155,9 @@ export function createHUD(root) {
     els.fridgeBar.style.width = (ff * 100).toFixed(1) + '%';
     els.fridgeBar.classList.toggle('low', ff < 0.35);
     els.hpBar.style.width = ((P.hp / PLAYER.hp) * 100).toFixed(1) + '%';
+    els.fizzBar.style.width = (((P.fizz || 0) / (P.fizzMax || 100)) * 100).toFixed(1) + '%';
     set('weapon', WEAPONS[P.weapon].name);
+    set('altName', `${WEAPONS[P.weapon].altName} (${WEAPONS[P.weapon].altCost})`);
     els.dashPip.classList.toggle('cd', P.dashCd > 0);
     els.blowPip.classList.toggle('cd', P.blowCd > 0);
     els.mutePip.classList.toggle('off', v.muted);
@@ -164,9 +175,11 @@ export function createHUD(root) {
       const q = v.place;
       const T = TRAPS[v.trap];
       const dirTxt = T.dirs === 4 ? ['East →', 'South ↓', 'West ←', 'North ↑'][v.rot % 4] : T.dirs === 3 ? ['Straight', 'Angled Right', 'Angled Left'][v.rot % 3] : '';
-      const txt = q.ok ? `${T.name} — ${T.cost}${dirTxt ? ` · ${dirTxt} (R)` : ''}` : (q.reason + (q.sellId && S.phase !== 'wave' ? ' · X to sell' : ''));
+      const upTxt = q.upId ? ` · E/U ${q.upRepair ? 'repair' : 'T' + (q.upTier + 1)} (${q.upCost})` : '';
+      const sellTxt = q.sellId && S.phase !== 'wave' ? ` · X sell (+${q.sellVal})` : '';
+      const txt = q.ok ? `${T.name} — ${q.cost}${dirTxt ? ` · ${dirTxt} (R)` : ''}` : (q.reason + upTxt + sellTxt);
       set('placeTip', txt);
-      els.placeTip.className = 'place-tip ' + (q.ok ? 'ok' : 'bad');
+      els.placeTip.className = 'place-tip ' + (q.ok || q.upId ? 'ok' : 'bad');
     } else set('placeTip', '');
 
     set('modeLine', v.mode === 'touch' ? '📱 Touch Controls active' : v.mode === 'lock' ? (v.locked ? '🖱 Mouse Look active · Esc/Tab frees the cursor' : '🖱 Click canvas for Mouse Look') : '🖐 Right-Drag to Orbit · aim follows your cursor');
@@ -200,5 +213,27 @@ export function createHUD(root) {
     set('overStats', `<span>Level reached</span><b>${S.level}</b><span>Best level ever</span><b>${best}</b><span>Waves survived</span><b>${(S.level - 1) * WAVES_PER_LEVEL + S.wave}</b><span>Pests sorted</span><b>${S.stats.kills}</b><span>Yeeted into the compost</span><b>${S.stats.yeets}</b><span>Trap combos</span><b>${S.stats.combos}</b><span>Best combo streak</span><b>${S.combo.best}</b><span>Beers left</span><b>${S.fridge}</b>`, true);
   }
 
-  return { show, callout, banner, toast, floater, hurt, update, gameOver, speech, splat, commentary, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
+  function showLevelClear(S, meta) {
+    const t = S.levelRating || 1;
+    set('clearTitle', `LEVEL ${S.level} SORTED!`);
+    set('clearSub', `${S.layout.name} defended — earned ${t} Golden Tinn${t > 1 ? 'ies' : 'y'}!`);
+    set('clearTinnies', '🍺'.repeat(t) + '☆'.repeat(5 - t));
+    set('clearStats', `<span>Beers left</span><b>${S.fridge}/${S.fridgeMax}</b><span>Clear time</span><b>${Math.round(S.levelElapsed)}s</b><span>Golden Tinnies</span><b>+${t}</b><span>Total Bank</span><b>${meta.tinnies} 🍺</b>`, true);
+    set('clearBank', String(meta.tinnies));
+  }
+
+  function renderWorkbench(meta) {
+    set('titleTinnies', String(meta.tinnies));
+    set('wbTinnies', String(meta.tinnies));
+    set('clearBank', String(meta.tinnies));
+    els.wbGrid.innerHTML = WORKBENCH_PERKS.map((p) => {
+      const rank = meta.perks[p.id] || 0;
+      const maxed = rank >= p.max;
+      const cost = maxed ? 0 : p.costs[rank];
+      const canBuy = !maxed && meta.tinnies >= cost;
+      return `<div class="perk-card"><h4><span>${p.name}</span><span>${rank}/${p.max}</span></h4><p>${p.desc}</p><button class="btn ${canBuy ? 'btn-primary' : ''}" data-act="buyPerk" data-perk="${p.id}" ${canBuy ? '' : 'disabled'}>${maxed ? 'MAXED' : `Upgrade (${cost} 🍺)`}</button></div>`;
+    }).join('');
+  }
+
+  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, speech, splat, commentary, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
 }

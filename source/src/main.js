@@ -17,7 +17,19 @@ import { createGamepad } from './gamepad.js';
 import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
-import { CAMERA, TRAPS } from './contracts.js';
+import { CAMERA, TRAPS, WORKBENCH_PERKS } from './contracts.js';
+
+const META_KEY = 'bach.meta';
+function loadMeta() {
+  const def = { tinnies: 0, perks: { shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 } };
+  try {
+    const raw = JSON.parse(localStorage.getItem(META_KEY) || 'null');
+    if (raw && typeof raw.tinnies === 'number') return { tinnies: raw.tinnies, perks: Object.assign(def.perks, raw.perks || {}) };
+  } catch {}
+  return def;
+}
+function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch {} }
+const meta = loadMeta();
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('c');
@@ -30,7 +42,7 @@ try { gfx = createScene(canvas); } catch (err) {
 }
 const { renderer, scene, camera } = gfx;
 const post = createPost(renderer, scene, camera, params);
-const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)), classic: !!params.get('classic') }); // randomized level 1 on every load
+const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)), classic: !!params.get('classic'), perks: meta.perks }); // randomized level 1 on every load
 const fx = createFX(scene);
 const audio = createAudio();
 const hud = createHUD(uiRoot);
@@ -53,7 +65,7 @@ const fixed = createFixedStep({
   step: (h) => {
     sim.step(h, cmd);
     // edge-triggered actions are consumed by the first step that sees them
-    cmd.jump = cmd.dash = cmd.swap = cmd.place = cmd.sell = cmd.startWave = cmd.blow = cmd.chips = false;
+    cmd.jump = cmd.dash = cmd.swap = cmd.place = cmd.sell = cmd.upgrade = cmd.startWave = cmd.blow = cmd.altFire = cmd.chips = cmd.nextLevel = false;
   },
 });
 
@@ -82,8 +94,9 @@ function resume() {
   setState('playing');
   input.requestLock();
 }
+let wbReturn = 'title';
 function restart() {
-  sim.reset(); view.reset(); fixed.reset(); commentator.reset();
+  sim.reset(meta.perks); view.reset(); fixed.reset(); commentator.reset();
   cmd = blankCmd();
   Object.assign(ctl, { yaw: sim.state.layout.playerSpawn.yaw, pitch: 12, build: false, trap: 0, rot: 0 });
   overTimer = 0;
@@ -91,7 +104,7 @@ function restart() {
   audio.levelMusic();
   setState('playing');
   input.requestLock();
-  hud.banner('BUILD YOUR DEFENCES', 'Press B or 1–8 to place traps · G to send the first wave', '#ffd21f');
+  hud.banner('BUILD YOUR DEFENCES', 'Press B or 1–9 to place traps · G to send the first wave', '#ffd21f');
 }
 
 input.onLockLost = (byTab) => { if (!byTab && state === 'playing') pause(); };
@@ -118,6 +131,18 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'invy') toggleInvertY();
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
+  else if (a === 'workbench') { wbReturn = state; hud.renderWorkbench(meta); setState('workbench'); }
+  else if (a === 'wbBack') { setState(wbReturn); }
+  else if (a === 'nextLevel' && state === 'levelClear') { sim.setPerks(meta.perks); sim.nextLevel(); setState('playing'); input.requestLock(); }
+  else if (a === 'buyPerk') {
+    const pid = b.dataset.perk, P = WORKBENCH_PERKS.find((x) => x.id === pid);
+    const rank = meta.perks[pid] || 0;
+    if (P && rank < P.max && meta.tinnies >= P.costs[rank]) {
+      meta.tinnies -= P.costs[rank]; meta.perks[pid] = rank + 1; saveMeta();
+      sim.setPerks(meta.perks); hud.renderWorkbench(meta);
+      audio.init(); audio.play('combo', rank + 1, 0.05);
+    }
+  }
 });
 
 // ------------------------------------------------------------------ per-frame controller
@@ -131,6 +156,8 @@ function handleKeys(inp) {
   if (p.has('KeyN')) { audio.init(); hud.toast(audio.toggleMusic() ? 'Music on — chur' : 'Music off'); }
   if (p.has('Backspace') && state !== 'title') { restart(); return; }
   if (state === 'over') { if (p.has('Enter') || p.has('NumpadEnter')) restart(); return; }
+  if (state === 'levelClear') { if (p.has('Enter') || p.has('NumpadEnter')) { sim.setPerks(meta.perks); sim.nextLevel(); setState('playing'); input.requestLock(); } return; }
+  if (state === 'workbench') { if (p.has('Escape')) setState(wbReturn); return; }
   if (state === 'paused') { if (p.has('KeyP') || p.has('Escape')) resume(); return; }
   if (state === 'title') { if (p.has('Enter')) startGame(); return; }
   // playing
@@ -140,12 +167,14 @@ function handleKeys(inp) {
   TRAPS.forEach((t, i) => { if (p.has('Digit' + t.key) || p.has('Numpad' + t.key)) { if (ctl.build && ctl.trap === i) ctl.build = false; else { ctl.build = true; ctl.trap = i; } } });
   if (p.has('KeyR')) ctl.rot = (ctl.rot + 1) % 12;
   if (p.has('KeyX') && ctl.build) cmd.sell = true;
+  if (p.has('KeyU') && ctl.build) cmd.upgrade = true;
   if (p.has('KeyG')) cmd.startWave = true;
   if (p.has('KeyF')) cmd.chips = true;
   if (p.has('KeyQ')) cmd.swap = true;
   if (p.has('Space')) cmd.jump = true;
   if (p.has('ShiftLeft') || p.has('ShiftRight')) cmd.dash = true;
-  if (p.has('KeyE')) cmd.blow = true;
+  if (p.has('KeyE')) { if (ctl.build) cmd.upgrade = true; else cmd.blow = true; }
+  if ((p.has('KeyC') || p.has('Mouse1')) && !ctl.build) cmd.altFire = true;
   if (p.has('Mouse0') && ctl.build) cmd.place = true;
   if (p.has('Mouse2')) { if (ctl.build) cmd.sell = true; else cmd.blow = true; }
   if (inp.wheel && ctl.build) ctl.trap = (ctl.trap + (inp.wheel > 0 ? 1 : TRAPS.length - 1)) % TRAPS.length;
@@ -199,6 +228,7 @@ function frame(dt) {
   for (const e of events) commentator.onEvent(e, S.t); // game time, so bursts respect slow-mo and frame rate
   for (const e of events) {
     if (e.type === 'lost') { overTimer = 1.6; audio.play('lose'); hud.gameOver(S); }
+    if (e.type === 'levelClear') { meta.tinnies += e.tinnies || 1; saveMeta(); hud.showLevelClear(S, meta); setState('levelClear'); if (document.pointerLockElement) input.releaseLock(); }
     if (e.type === 'levelStart') { audio.levelMusic(); ctl.yaw = S.layout.playerSpawn.yaw; ctl.pitch = 14; ctl.build = false; }
   }
   if (overTimer > 0) { overTimer -= dt; if (overTimer <= 0 && state === 'playing') { setState('over'); if (document.pointerLockElement) input.releaseLock(); } }
@@ -234,6 +264,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+hud.renderWorkbench(meta);
 hud.show('title');
 audio.titleMusic(); // starts on the first click/key (browser autoplay rules)
 document.getElementById('boot').classList.add('done');

@@ -8,11 +8,13 @@ import { sweepSphere } from '../sim/world.js';
 const D2R = Math.PI / 180;
 const KILL_FX = {
   gull: { color: ['#ffffff', '#e8eaec', '#a9b1b8'], n: 26, speed: 5, size: 0.22, gravity: 2.5, drag: 2.5 },
+  magpie: { color: ['#15171c', '#f4f6f8', '#99a2aa'], n: 28, speed: 5.5, size: 0.22, gravity: 2.8, drag: 2.5 },
   possum: { color: ['#6b5a4a', '#a8988a', '#3d3128'], n: 26, speed: 5, size: 0.24, gravity: 6 },
   raider: { color: ['#f2c249', '#8a4a1a', '#4dff7a', '#cfd4da', '#ffd21f'], n: 45, speed: 8.5, size: 0.28, gravity: 9 },
   mower: { color: ['#d8302a', '#333333', '#ffb43a', '#777777'], n: 50, speed: 8, size: 0.32, gravity: 9 },
+  boss: { color: ['#ff6a14', '#4c545e', '#ffd21f', '#ffffff'], n: 75, speed: 10, size: 0.38, gravity: 8 },
 };
-const DIE_SFX = { gull: 'gullDie', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie' };
+const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie', boss: 'mowerDie' };
 
 export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
@@ -52,6 +54,12 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const chipMesh = new InstancedMesh(new BoxGeometry(0.16, 0.16, 0.95), new MeshStandardMaterial({ color: '#f7c948', roughness: 0.5, emissive: '#7a5000', emissiveIntensity: 0.9 }), MAXCHIPS);
   chipMesh.frustumCulled = false; chipMesh.castShadow = true; chipMesh.count = 0; scene.add(chipMesh);
   const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3(1, 1, 1);
+
+  // ---- Gravy puddle & ember hazard disc pool
+  const hazardPool = [];
+  const gravyMat = new MeshBasicMaterial({ color: '#6b3a16', transparent: true, opacity: 0.78, depthWrite: false });
+  const emberMat = new MeshBasicMaterial({ color: '#ff6a1a', transparent: true, opacity: 0.65, depthWrite: false, blending: AdditiveBlending });
+  const hazardGeo = new PlaneGeometry(2, 2); hazardGeo.rotateX(-Math.PI / 2);
 
   const cam = { pivot: new Vector3(14, 4, 2), dist: CAMERA.dist, kick: 0, recoil: 0, shake: 0, fwd: new Vector3(), right: new Vector3() };
   let t = 0, hitMark = 0, lastSquawk = 0;
@@ -203,9 +211,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   // ---- pests talk too. Constantly.
   const PEST_LINES = {
     gull: ['MINE!', 'Indeed. MINE.', 'Cheers for the tinny, old sport', 'Hot chips? Splendid. MINE.', 'One does love a bach fridge', 'Squawk off, bro', 'Monocle says: MINE.'],
+    magpie: ['SWOOPING SEASON!', 'SHINY!', 'EYES UP, BRO!', 'CHUR FROM ABOVE!'],
     possum: ['Heh heh heh', 'Yoink!', 'Into the swag!', 'Nice stuff ya got there', 'Don\'t mind me...', 'Mine now, bro', 'Is that a pie? IN THE SACK'],
     raider: ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'],
     mower: ['I AM THE GRIM CUTTER', 'YOUR LAWN IS MINE', 'MOW... THEM... ALL', 'LAWN AND ORDER!', 'BOW BEFORE THE BLADES', 'NO BLADE OF GRASS IS SAFE'],
+    boss: ['UNCONSENTED DECK!', 'WHERE IS YOUR PERMIT?!', 'CONFISCATING THOSE BEERS!', 'COUNCIL BYLAW 420!'],
   };
   const TAUNT = ['GOT YA BRO!', 'Hehehe, sucked in!', 'Bullseye!', 'Pine cone to the face!'];
   let pestChat = 3;
@@ -221,7 +231,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       let v = enemies.get(e.id);
       if (!v) {
         const root = ENEMY_MODEL[e.type]();
-        const bar = makeHealthBar(e.type === 'mower' ? 1.4 : 0.8);
+        const bar = makeHealthBar(e.type === 'boss' ? 1.9 : e.type === 'mower' ? 1.4 : 0.8);
         scene.add(root, bar);
         v = { root, bar, type: e.type, lastHp: e.hp, pop: 0, roll: 0 };
         enemies.set(e.id, v);
@@ -262,6 +272,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         const flap = !e.onGround || e.onWet ? Math.sin(t * 30) * 0.9 : Math.sin(t * 6 + e.id) * 0.1;
         Pp.wings[0].rotation.z = 0.2 + flap; Pp.wings[1].rotation.z = -0.2 - flap;
         Pp.head.position.y = 0.86 + Math.abs(Math.sin(ph)) * 0.05;
+      } else if (e.type === 'magpie') {
+        const flap = Math.sin(t * 28 + e.id) * 0.95;
+        Pp.wings[0].rotation.z = 0.15 + flap; Pp.wings[1].rotation.z = -0.15 - flap;
+        Pp.legs[0].rotation.x = 0.4; Pp.legs[1].rotation.x = 0.4;
+      } else if (e.type === 'boss') {
+        for (const w of Pp.wheels) w.rotation.x = -v.roll * 2.4;
+        Pp.beaconMat.emissiveIntensity = e.shockWind > 0 ? 4.5 + Math.sin(t * 36) * 2.5 : 1.0 + Math.max(0, Math.sin(t * 10)) * 1.4;
+        if (e.shockWind > 0) R.scale.setScalar(1 + Math.sin(t * 30) * 0.05);
+        Pp.body.position.y = Math.sin(t * 35) * 0.015;
       } else if (e.type === 'possum') {
         const ph = v.roll * 4;
         Pp.legs[0].rotation.x = Math.sin(ph) * 0.7; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.7;
@@ -331,6 +350,12 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         scene.add(R); traps.set(tr.id, R);
       }
       const P = R.userData.parts, T = TRAP_BY_ID[tr.type];
+      if (P.tiers) { P.tiers[0].visible = (tr.tier || 1) >= 2; P.tiers[1].visible = (tr.tier || 1) >= 3; }
+      if (tr.type === 'barricade' && P.body) {
+        const dmgRatio = 1 - Math.max(0, tr.hp) / (tr.maxHp || 180);
+        P.body.rotation.z = dmgRatio * 0.14 * Math.sin(tr.id * 3.1);
+        P.body.rotation.x = dmgRatio * 0.12;
+      }
       P.gum.visible = tr.disabledT > 0;
       if (tr.disabledT > 0) P.gum.scale.setScalar(1 + Math.sin(t * 8) * 0.1);
       if (tr.type === 'wet') {
@@ -447,9 +472,35 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     for (const e of events) {
       switch (e.type) {
         case 'fire':
-          audio.play(e.w === 'pie' ? 'pie' : 'fizz', null, 0.05);
-          fx.emit(e.x + e.dx * 0.2, e.y + e.dy * 0.2, e.z + e.dz * 0.2, e.w === 'pie' ? 6 : 4, { color: e.w === 'pie' ? ['#ffffff', '#d2903d'] : ['#fff7b0', '#e8ffd0', '#ffffff'], dir: [e.dx, e.dy, e.dz], speed: 4, life: 0.3, size: 0.14, gravity: 1, cone: 0.5 });
-          cam.kick += e.w === 'pie' ? 2.5 : CAMERA.fireKick * 0.6; cam.recoil += e.w === 'pie' ? 2.2 : 0.45;
+          audio.play(e.w === 'pie' || e.w === 'gravyShot' ? 'pie' : 'fizz', null, 0.05);
+          fx.emit(e.x + e.dx * 0.2, e.y + e.dy * 0.2, e.z + e.dz * 0.2, e.w === 'pie' ? 6 : 4, { color: e.w === 'pie' || e.w === 'gravyShot' ? ['#ffffff', '#d2903d'] : ['#fff7b0', '#e8ffd0', '#ffffff'], dir: [e.dx, e.dy, e.dz], speed: 4, life: 0.3, size: 0.14, gravity: 1, cone: 0.5 });
+          cam.kick += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.5 : CAMERA.fireKick * 0.6; cam.recoil += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.2 : 0.45;
+          break;
+        case 'canBoom':
+          audio.play('raiderBoom', null, 0.08);
+          cam.shake = Math.max(cam.shake, 0.22);
+          fx.emit(e.x, e.y + 0.4, e.z, 36, { color: ['#fff7b0', '#7fe3ff', '#ffd21f', '#ffffff'], speed: 8.5, up: 4, life: 0.85, size: 0.24, gravity: 9 });
+          hud.floater('FIZZ BOOM!', 'crit', e.x, e.y + 1.2, e.z);
+          break;
+        case 'gravySplash':
+          audio.play('splat', null, 0.06);
+          fx.emit(e.x, e.y + 0.2, e.z, 24, { color: ['#6b3a16', '#9a5a24', '#d8a860'], speed: 5, up: 2.5, life: 0.7, size: 0.24, gravity: 11 });
+          hud.floater('GRAVY PUDDLE!', 'trap', e.x, e.y + 1.0, e.z);
+          break;
+        case 'armorHit':
+          fx.emit(e.x, e.y, e.z, 5, { color: ['#d8e2ec', '#ffd21f'], speed: 4, life: 0.3, size: 0.12, gravity: 8 });
+          break;
+        case 'bossWarn': {
+          audio.play('horn');
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, 'UNCONSENTED TRAPS! CEASE & DESIST!');
+          break;
+        }
+        case 'bossShock':
+          audio.play('roar', null, 0.2);
+          cam.shake = Math.max(cam.shake, 0.28);
+          fx.emit(e.x, e.y + 0.6, e.z, 40, { color: ['#ff9a1a', '#ffd21f', '#ffffff'], speed: 9, up: 2, life: 0.7, size: 0.28, gravity: 4 });
+          hud.floater('BYLAW BLAST!', 'yeet', e.x, e.y + 2.2, e.z);
           break;
         case 'hit':
           if (e.src === 'fizz' || e.src === 'pie') hitMark = 0.12;
@@ -467,7 +518,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (e.etype === 'mower') { fx.emit(e.x, e.y + 0.8, e.z, 24, { color: ['#444', '#666', '#888'], speed: 3, life: 1.6, size: 0.6, gravity: -1.5, grow: 1, alpha: 0.7 }); cam.shake = 0.25; }
           audio.play(DIE_SFX[e.etype], null, 0.05);
           killChain++; killChainT = 3; if (killChain === 4 || killChain === 8) bazzaSay(killChain === 8 ? 'UNSTOPPABLE, BRO!' : BAZZA_HYPE, true);
-          if (e.how !== 'pit') hud.floater('+' + e.bounty, 'money', e.x, e.y + 1.4, e.z);
+          if (e.how !== 'pit') hud.floater('+' + e.bounty + (e.mult > 1 ? ` ×${e.mult}` : ''), e.mult > 1 ? 'crit' : 'money', e.x, e.y + 1.4, e.z);
           break;
         }
         case 'yeet':
@@ -597,6 +648,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   function trapEvent(e) {
     const tr = e.trap;
     if (e.act === 'place') { audio.play('place'); fx.emit(tr.x, tr.y + 0.1, tr.z, 14, { color: ['#d8c8a8', '#ffffff'], speed: 2.5, life: 0.5, size: 0.3, gravity: 2, alpha: 0.7 }); return; }
+    if (e.act === 'upgrade') { audio.play('combo', e.tier, 0.05); hud.floater(`TIER ${e.tier}!`, 'crit', tr.x, tr.y + 1.2, tr.z); fx.emit(tr.x, tr.y + 0.6, tr.z, 18, { color: ['#ffd21f', '#ffffff', '#ffaa00'], speed: 3.5, up: 3, life: 0.65, size: 0.2, gravity: 4 }); return; }
+    if (e.act === 'hurt') { fx.emit(tr.x, tr.y + 0.7, tr.z, 8, { color: ['#c49456', '#865b2d'], speed: 3, up: 2, life: 0.45, size: 0.16, gravity: 10 }); return; }
+    if (e.act === 'break') { audio.play('thud', null, 0.1); fx.emit(tr.x, tr.y + 0.6, tr.z, 26, { color: ['#c49456', '#865b2d', '#d8c8a8'], speed: 5, up: 3, life: 0.75, size: 0.22, gravity: 11 }); return; }
     if (e.act === 'sell') { audio.play('sell'); hud.floater('+' + e.value, 'money', tr.x, tr.y + 1, tr.z); return; }
     if (e.act === 'disable') { fx.emit(tr.x, tr.y + 0.3, tr.z, 16, { color: ['#7a4a22', '#4a2a10'], speed: 3, life: 0.7, size: 0.2, gravity: 8 }); return; }
     if (e.act === 'warn') { if (tr.type === 'sizzle') audio.play('sizzleWarn', null, 0.2); return; }
@@ -628,6 +682,19 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     syncEnemies(dt, S);
     syncTraps(dt, S);
     updateGhost(ctl, q);
+    // ground hazards (Steaming Gravy Puddles & Tier 2+ Sizzle Embers)
+    const H = S.hazards || [];
+    for (let i = 0; i < H.length; i++) {
+      const hz = H[i];
+      let m = hazardPool[i];
+      if (!m) { m = hazardPool[i] = new Mesh(hazardGeo, gravyMat); m.renderOrder = 3; scene.add(m); }
+      m.visible = true;
+      m.material = hz.kind === 'ember' ? emberMat : gravyMat;
+      m.position.set(hz.x, hz.y + 0.04, hz.z);
+      const pulse = hz.r * (0.95 + 0.05 * Math.sin(t * 6 + hz.id));
+      m.scale.set(pulse, 1, pulse);
+    }
+    for (let i = H.length; i < hazardPool.length; i++) hazardPool[i].visible = false;
     // the chips themselves
     const C = S.chips, n = Math.min(C.length, MAXCHIPS);
     for (let i = 0; i < n; i++) {

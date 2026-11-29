@@ -59,6 +59,8 @@ button { font-family: inherit; }
 .hp-row { display: flex; align-items: center; gap: 10px; font-weight: 700; }
 .hp-bar { flex: 1; height: 12px; margin: 0; }
 .hp-bar i { background: linear-gradient(90deg, #ff6a3e, #ffd21f); }
+.fizz-bar { flex: 1; height: 9px; margin: 0; }
+.fizz-bar i { background: linear-gradient(90deg, #4dff7a, #7fe3ff); }
 .weapon-row { margin-top: 6px; } .weapon-row b { color: var(--accent2); } .weapon-row small { opacity: .7; }
 .pips { display: flex; gap: 6px; margin-top: 6px; }
 .pip { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(77, 255, 122, .25); border: 1px solid rgba(77, 255, 122, .5); }
@@ -154,8 +156,8 @@ button { font-family: inherit; }
 .commentary.show { animation: slam 1.9s ease-out forwards; }
 @keyframes slam { 0% { opacity: 0; transform: scale(2.6); } 10% { opacity: 1; transform: scale(.95); } 16% { transform: scale(1.04); } 22% { transform: scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(1) translateY(-14px); } }
 .noscript { position: fixed; inset: 0; display: grid; place-content: center; }
-@media (max-width: 1150px) { .hotbar .slot { width: 70px; } .slot .n { font-size: 11px; } .player-panel { min-width: 200px; } }
-@media (max-width: 900px) { .hotbar .slot { width: 62px; } .slot .m { display: none; } .control-hint { display: none; } .callout { font-size: 44px; } }
+@media (max-width: 1420px) { .hotbar .slot { width: 66px; padding: 6px 4px; } .slot .n { font-size: 11px; } .player-panel { min-width: 210px; max-width: 250px; } }
+@media (max-width: 900px) { .hotbar .slot { width: 58px; } .slot .m { display: none; } .control-hint { display: none; } .callout { font-size: 44px; } }
 
 /* ---------- Android / Xbox-style touch overlay ---------- */
 .ui.touch-on, .ui.touch-on #c, .touch-layer { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -271,3 +273,12 @@ button { font-family: inherit; }
   .ui.touch-on .tb-rot { right: 124px; bottom: 70px; width: 76px; height: 38px; }
   .ui.touch-on .hotbar { left: 50%; right: auto; transform: translateX(-50%); bottom: 250px; max-width: calc(100vw - 24px); }
 }
+
+.tinnies-row { font-size: 36px; letter-spacing: 6px; margin: 8px 0 12px; text-shadow: 0 3px 8px rgba(0,0,0,.5); }
+.workbench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; max-width: 740px; width: 92vw; margin: 12px auto; }
+.perk-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; text-align: left; display: grid; gap: 4px; }
+.perk-card h4 { margin: 0; color: var(--accent); font-size: 15px; display: flex; justify-content: space-between; }
+.perk-card p { margin: 0; font-size: 12px; opacity: .85; }
+.perk-card .btn { margin-top: 4px; padding: 6px 10px; font-size: 13px; }
+.tb-alt { right: 18px; bottom: 214px; width: 64px; height: 42px; border-radius: 12px; }
+.tb-upg { right: 92px; bottom: 214px; width: 78px; height: 42px; border-radius: 12px; background: rgba(255, 210, 31, .25); border-color: #ffd21f; }
