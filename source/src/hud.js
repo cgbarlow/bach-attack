@@ -1,7 +1,7 @@
 // Minimal DOM HUD. Reads sim state (never writes it); main.js forwards UI actions through callbacks.
 import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS } from './contracts.js';
 
-const ICON = { gull: '🐦', possum: '🐾', raider: '🚗', mower: '🚜' };
+const ICON = { gull: '🐦', possum: '🐾', raider: '🐏', mower: '🚜' };
 
 export function createHUD(root) {
   const $ = (b) => root.querySelector(`[data-bind="${b}"]`);
@@ -44,24 +44,28 @@ export function createHUD(root) {
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
   function toast(text, cls = '') {
+    if (els.toasts.firstChild && els.toasts.firstChild.textContent === text) return;
     const t = document.createElement('div');
     t.className = 'toast ' + cls; t.textContent = text;
     els.toasts.prepend(t);
-    while (els.toasts.children.length > 5) els.toasts.lastChild.remove();
-    setTimeout(() => t.remove(), 3300);
+    while (els.toasts.children.length > 3) els.toasts.lastChild.remove();
+    setTimeout(() => t.remove(), 3000);
   }
 
-  // floating numbers (screen-space, positioned by main via project())
+  // floating numbers (capped at 20 pooled DOM nodes to stay fast during big waves)
   const floaters = [];
   function floater(text, cls, wx, wy, wz) {
     let f = floaters.find((x) => x.life <= 0);
     if (!f) {
-      if (floaters.length > 60) return;
-      const el = document.createElement('div'); el.className = 'fl'; els.floaters.appendChild(el);
-      f = { el, life: 0 }; floaters.push(f);
+      if (floaters.length >= 20) {
+        f = floaters.reduce((a, b) => (a.life < b.life ? a : b));
+      } else {
+        const el = document.createElement('div'); el.className = 'fl'; els.floaters.appendChild(el);
+        f = { el, life: 0, op: -1 }; floaters.push(f);
+      }
     }
     f.el.textContent = text; f.el.className = 'fl ' + (cls || ''); f.el.style.display = '';
-    f.x = wx; f.y = wy; f.z = wz; f.life = 1.0; f.vy = 1.6; f.jx = (Math.random() - 0.5) * 0.6;
+    f.x = wx; f.y = wy; f.z = wz; f.life = 0.85; f.vy = 1.6; f.jx = (Math.random() - 0.5) * 0.6; f.op = -1;
   }
   function updateFloaters(dt, project) {
     for (const f of floaters) {
@@ -69,17 +73,25 @@ export function createHUD(root) {
       f.life -= dt; f.y += f.vy * dt; f.vy *= 0.96;
       const p = project(f.x + f.jx, f.y, f.z);
       if (f.life <= 0 || !p) { f.el.style.display = 'none'; f.life = 0; continue; }
-      f.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%,-50%) scale(${0.8 + Math.min(1, (1 - f.life) * 6) * 0.3})`;
-      f.el.style.opacity = Math.min(1, f.life * 2.5);
+      f.el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%,-50%) scale(${(0.8 + Math.min(1, (0.85 - f.life) * 6) * 0.3).toFixed(2)})`;
+      const op = Math.min(1, f.life * 2.5);
+      if (Math.abs(op - f.op) > 0.04) { f.op = op; f.el.style.opacity = op.toFixed(2); }
     }
   }
 
-  // speech bubbles that ride above a character (getPos returns a world position or null when it's gone)
+  // speech bubbles (capped at 4 pooled DOM nodes)
   const bubbles = [];
-  function speech(text, getPos, cls = '', life = 2.2) {
+  function speech(text, getPos, cls = '', life = 2.0) {
     let b = bubbles.find((x) => x.life <= 0);
-    if (!b) { if (bubbles.length > 10) return; const el = document.createElement('div'); els.speech.appendChild(el); b = { el, life: 0 }; bubbles.push(b); }
-    b.el.className = 'speech ' + cls; b.el.textContent = text; b.el.style.display = ''; b.getPos = getPos; b.life = life; b.max = life;
+    if (!b) {
+      if (bubbles.length >= 4) {
+        if (cls === 'pest') return; // never drop Bazza or important bubbles for spammy pest chatter
+        b = bubbles.reduce((a, c) => (a.life < c.life ? a : c));
+      } else {
+        const el = document.createElement('div'); els.speech.appendChild(el); b = { el, life: 0, op: -1 }; bubbles.push(b);
+      }
+    }
+    b.el.className = 'speech ' + cls; b.el.textContent = text; b.el.style.display = ''; b.getPos = getPos; b.life = life; b.max = life; b.op = -1;
   }
   function updateBubbles(dt, project) {
     for (const b of bubbles) {
@@ -88,8 +100,9 @@ export function createHUD(root) {
       const w = b.getPos(); const p = w && project(w.x, w.y, w.z);
       if (b.life <= 0 || !p) { b.el.style.display = 'none'; b.life = 0; continue; }
       const pop = Math.min(1, (b.max - b.life) * 8);
-      b.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%) scale(${0.6 + 0.4 * pop})`;
-      b.el.style.opacity = Math.min(1, b.life * 3);
+      b.el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, -100%) scale(${(0.6 + 0.4 * pop).toFixed(2)})`;
+      const op = Math.min(1, b.life * 3);
+      if (Math.abs(op - b.op) > 0.04) { b.op = op; b.el.style.opacity = op.toFixed(2); }
     }
   }
   // commentator call-out: big slammed text across the top centre

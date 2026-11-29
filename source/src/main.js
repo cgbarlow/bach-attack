@@ -35,7 +35,7 @@ const fx = createFX(scene);
 const audio = createAudio();
 const hud = createHUD(uiRoot);
 const commentator = createCommentator({ onCall: (name, text) => hud.commentary(text, name) });
-const view = createView({ scene, camera, fx, audio, hud });
+const view = createView({ scene, camera, fx, audio, hud, onFridgeSteal: () => gfx.openFridge() });
 const input = createInput(canvas);
 const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });

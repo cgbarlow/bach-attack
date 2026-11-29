@@ -172,7 +172,7 @@ export function createScene(canvas) {
   const keep = new Set([...STATIC_MATS, crownG, crownG2, crownR, trunk, flaxMat, bladeMat, laneMat, ringMat, fridgeGlow]);
 
   // ================================================================== level (rebuilt for every generated map)
-  let level = null, lanes = null, ring = null, clothesline = null, current = null;
+  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0;
   const DOOR_SIGNS = [[['GULLS', 'GO HOME'], '#ffffff', '#c22'], [['MIND', 'THE MOWER'], '#ffd21f', '#111'], [['NO', 'POSSUMS'], '#ffffff', '#1d4ea8'], [['BEWARE', 'OF THE', 'GULL'], '#ffd21f', '#111'], [['TRADES', 'ENTRANCE'], '#ffffff', '#333'], [['SHUT THE', 'GATE!'], '#ff5a3c', '#fff']];
 
   function disposeLevel(g) {
@@ -266,14 +266,31 @@ export function createScene(canvas) {
     }
     for (const s of L.signs) sign(s.lines, 1.5, 1.5, s.x, s.y, s.z, s.ry || 0, s.bg || '#ffd21f', s.fg || '#111');
 
-    // ---- objective: Bach Beer Fridge & Pie Warmer
+    // ---- objective: Bach Beer Fridge (with hinged door & stocked glowing interior) & Pie Warmer
     const F = L.fridge;
     const fridge = new Group(); fridge.position.set(F.x, 0, F.z); level.add(fridge);
-    add(new BoxGeometry(2.3, 2.2, 1.3), M.white, 0, 1.1, 0, { parent: fridge });
-    add(new BoxGeometry(2.2, 0.03, 0.02), M.black, 0, 1.45, -0.66, { parent: fridge, cast: false });
-    for (const y of [0.8, 1.8]) add(new BoxGeometry(0.08, 0.5, 0.08), M.steel, 0.95, y, -0.7, { parent: fridge });
-    add(new PlaneGeometry(1.5, 0.75), std({ map: TEX.sign(['BEERS', 'HANDS OFF'], '#ffffff', '#1d4ea8'), roughness: 0.5 }), -0.1, 1.85, -0.67, { parent: fridge, ry: Math.PI, cast: false });
-    add(new BoxGeometry(2.0, 0.08, 0.05), fridgeGlow, 0, 0.18, -0.66, { parent: fridge, cast: false });
+    // hollow fridge cabinet (back, sides, top, bottom) + icy-blue lit interior shelves with beer cans
+    add(new BoxGeometry(2.3, 2.2, 0.2), M.white, 0, 1.1, 0.55, { parent: fridge });
+    add(new BoxGeometry(0.18, 2.2, 1.1), M.white, -1.06, 1.1, -0.05, { parent: fridge });
+    add(new BoxGeometry(0.18, 2.2, 1.1), M.white, 1.06, 1.1, -0.05, { parent: fridge });
+    add(new BoxGeometry(2.3, 0.2, 1.1), M.white, 0, 2.1, -0.05, { parent: fridge });
+    add(new BoxGeometry(2.3, 0.25, 1.1), M.white, 0, 0.125, -0.05, { parent: fridge });
+    add(new PlaneGeometry(1.9, 1.7), std({ color: '#cceeff', emissive: '#6ad8ff', emissiveIntensity: 0.75, roughness: 0.3 }), 0, 1.1, 0.44, { parent: fridge, ry: Math.PI, cast: false });
+    const canMat = std({ map: TEX.canLabel(), roughness: 0.3, metalness: 0.5 });
+    for (const sy of [0.6, 1.15, 1.65]) {
+      add(new BoxGeometry(1.85, 0.04, 0.8), M.steel, 0, sy, 0.02, { parent: fridge, cast: false });
+      for (let i = -3; i <= 3; i++) add(new CylinderGeometry(0.07, 0.07, 0.22, 10), canMat, i * 0.24, sy + 0.13, -0.15, { parent: fridge, cast: false });
+    }
+    fridgeLight = new PointLight('#7fe3ff', 0, 8, 2);
+    fridgeLight.position.set(0, 1.2, -0.2);
+    fridge.add(fridgeLight);
+    // hinged door (pivots on left edge x=-1.15, z=-0.62, swings open toward -Z)
+    fridgeDoor = new Group(); fridgeDoor.position.set(-1.15, 0, -0.6); fridge.add(fridgeDoor);
+    add(new BoxGeometry(2.3, 2.16, 0.12), M.white, 1.15, 1.08, 0, { parent: fridgeDoor });
+    add(new BoxGeometry(2.2, 0.03, 0.02), M.black, 1.15, 1.45, -0.07, { parent: fridgeDoor, cast: false });
+    for (const y of [0.8, 1.8]) add(new BoxGeometry(0.08, 0.5, 0.08), M.steel, 2.1, y, -0.1, { parent: fridgeDoor });
+    add(new PlaneGeometry(1.5, 0.75), std({ map: TEX.sign(['BEERS', 'HANDS OFF'], '#ffffff', '#1d4ea8'), roughness: 0.5 }), 1.05, 1.85, -0.075, { parent: fridgeDoor, ry: Math.PI, cast: false });
+    add(new BoxGeometry(2.0, 0.08, 0.05), fridgeGlow, 1.15, 0.18, -0.07, { parent: fridgeDoor, cast: false });
     ring = add(new TorusGeometry(2.4, 0.07, 6, 48), ringMat, 0, 0.06, -0.3, { parent: fridge, rx: Math.PI / 2, cast: false });
     const warmer = new Group(); warmer.position.set(F.x + 2.1, 0, F.z); level.add(warmer);
     add(new BoxGeometry(1.2, 0.5, 1.0), M.steel, 0, 0.25, 0, { parent: warmer });
@@ -457,9 +474,15 @@ export function createScene(canvas) {
     ringMat.opacity = 0.35 + 0.3 * (0.5 + 0.5 * Math.sin(t * (2 + (1 - f) * 10)));
     ring.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
     fridgeGlow.emissiveIntensity = 0.6 + 1.4 * f;
+    if (fridgeOpenT > 0) fridgeOpenT = Math.max(0, fridgeOpenT - dt);
+    if (fridgeDoor) {
+      const target = fridgeOpenT > 0 ? 1.55 : 0;
+      fridgeDoor.rotation.y += (target - fridgeDoor.rotation.y) * Math.min(1, dt * (fridgeOpenT > 0 ? 14 : 6));
+      if (fridgeLight) fridgeLight.intensity = Math.max(0, fridgeDoor.rotation.y / 1.55) * 14;
+    }
   }
 
-  return { renderer, scene, camera, sun, update, resize, water, buildLevel };
+  return { renderer, scene, camera, sun, update, resize, water, buildLevel, openFridge: () => { fridgeOpenT = 1.5; } };
 }
 
 // box geometry whose UVs are world-space, so tiled textures line up across neighbouring boxes

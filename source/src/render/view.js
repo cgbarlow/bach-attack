@@ -14,7 +14,7 @@ const KILL_FX = {
 };
 const DIE_SFX = { gull: 'gullDie', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie' };
 
-export function createView({ scene, camera, fx, audio, hud }) {
+export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
   player.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   scene.add(player);
@@ -274,17 +274,20 @@ export function createView({ scene, camera, fx, audio, hud }) {
         Pp.cone.visible = e.mode !== 'shoot' || e.shootT < ENEMIES.possum.every - 0.4;
         if (Pp.hook) Pp.hook.rotation.y = t * 9 + e.id; // twirling the grappling hook
       } else if (e.type === 'raider') {
-        for (const w of Pp.wheels) w.rotation.x = -v.roll * 4.5;
-        Pp.body.position.y = Math.sin(t * 50) * 0.025;
-        if (Pp.sign) Pp.sign.rotation.z = -0.12 + Math.sin(t * 16 + e.id) * 0.08;
-        // fuse glows brighter red the closer the raider gets to Bazza, sputtering sparks & smoke
+        const ph = v.roll * 5.2;
+        Pp.legs[0].rotation.x = Math.sin(ph) * 0.95; Pp.legs[1].rotation.x = Math.sin(ph + 0.6) * 0.95;
+        Pp.legs[2].rotation.x = -Math.sin(ph) * 0.95; Pp.legs[3].rotation.x = -Math.sin(ph + 0.6) * 0.95;
+        Pp.body.position.y = Math.abs(Math.sin(ph)) * 0.08;
+        if (e.stealing <= 0 && Pp.head) Pp.head.rotation.x = e.lockedOn ? 0.42 : 0; // lowers curled horns to ram!
+        if (Pp.sign) Pp.sign.rotation.z = -0.14 + Math.sin(t * 16 + e.id) * 0.09;
+        // firework fuse tail glows brighter red the closer it gets to Bazza, sputtering sparks & smoke
         const pd = Math.hypot(S.player.x - e.x, S.player.z - e.z);
         const prox = Math.max(0, Math.min(1, 1 - pd / 24));
-        if (Pp.fuseMat) Pp.fuseMat.emissiveIntensity = 1.5 + prox * 6 + Math.sin(t * 40) * 0.8;
+        if (Pp.fuseMat) Pp.fuseMat.emissiveIntensity = 1.6 + prox * 6 + Math.sin(t * 40) * 0.8;
         const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
-        const fxX = e.x - 0.56 * cy + 1.52 * sy, fxZ = e.z + 0.56 * sy + 1.52 * cy;
-        if (Math.random() < dt * (14 + prox * 24)) fx.emit(fxX, e.y + 0.58, fxZ, 1, { color: ['#ff3a00', '#ffd21f', '#ffffff'], speed: 2.8, up: 1.5, life: 0.35, size: 0.14, gravity: 6 });
-        if (Math.random() < dt * 10) fx.emit(fxX, e.y + 0.58, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
+        const fxX = e.x + 1.04 * sy, fxZ = e.z + 1.04 * cy;
+        if (Math.random() < dt * (14 + prox * 24)) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#ff3a00', '#ffd21f', '#ffffff'], speed: 2.8, up: 1.5, life: 0.35, size: 0.14, gravity: 6 });
+        if (Math.random() < dt * 10) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
       } else {
         for (const w of Pp.wheels) w.rotation.x = -v.roll * 3;
         Pp.blade.rotation.y = t * 40;
@@ -331,7 +334,10 @@ export function createView({ scene, camera, fx, audio, hud }) {
       P.gum.visible = tr.disabledT > 0;
       if (tr.disabledT > 0) P.gum.scale.setScalar(1 + Math.sin(t * 8) * 0.1);
       if (tr.type === 'wet') {
-        P.arrows.position.x = ((t * 0.8) % 0.5) - 0.1;
+        const phase = (t * 1.35) % 0.52;
+        P.arrows.position.x = phase - 0.26;
+      } else if (tr.type === 'marmite' && P.blobs) {
+        P.blobs.forEach((b, i) => { b.scale.y = 0.28 + 0.12 * Math.sin(t * 2.5 + i * 1.1); });
       } else if (tr.type === 'sizzle') {
         const g = P.glow.material;
         if (tr.phase === 'warn') { g.opacity = 0.45 + 0.45 * Math.abs(Math.sin(t * 22)); g.color.set('#ff8a1a'); if (Math.random() < dt * 40) fx.emit(tr.x + (Math.random() - 0.5) * 1.6, tr.y + 0.3, tr.z + (Math.random() - 0.5) * 1.6, 1, { color: ['#ffffff', '#dddddd'], speed: 0.8, up: 2.5, life: 0.8, size: 0.4, gravity: -1, grow: 0.8, alpha: 0.6 }); }
@@ -478,6 +484,7 @@ export function createView({ scene, camera, fx, audio, hud }) {
         case 'pickup': audio.play('coin', null, 0.05); hud.floater('+' + e.v, 'money', e.x, e.y + 0.4, e.z); break;
         case 'trap': trapEvent(e); break;
         case 'fridge': {
+          onFridgeSteal && onFridgeSteal();
           audio.play('fridge', null, 0.1);
           audio.play('laugh', null, 0.14);
           const name = ENEMIES[e.etype].name;
@@ -537,19 +544,19 @@ export function createView({ scene, camera, fx, audio, hud }) {
         case 'raiderShout': {
           audio.play('raiderRev', null, 0.1);
           const m = S.enemies.find((q) => q.id === e.id);
-          const shouts = ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'];
+          const shouts = ['BAAAA-CHUR BRO!', 'BAAAA! PIE RUN!', 'BAAAA-OUTTA THE WAY!', 'BAAAA! BRAKES ARE COOKED!'];
           if (m) pestSay(m, shouts[Math.floor(Math.random() * shouts.length)]);
-          hud.floater('PIE RUN!!', 'yeet', e.x, (e.y || 0) + 2.0, e.z);
+          hud.floater('BAAAA-CHUR BRO!', 'yeet', e.x, (e.y || 0) + 2.0, e.z);
           break;
         }
         case 'raiderBoom': {
           audio.play('raiderBoom', null, 0.08);
           cam.shake = Math.max(cam.shake, 0.35);
           cam.kick += 4;
-          // molten mince-and-cheese pie filling, Pineapple Lumps, green V energy foam, and hubcaps!
-          fx.emit(e.x, e.y + 0.8, e.z, 55, { color: ['#f2c249', '#8a4a1a', '#ffd21f', '#3b2214', '#4dff7a', '#cfd4da'], speed: 9.5, up: 5, life: 1.15, size: 0.28, gravity: 11 });
-          hud.floater(e.trapped ? 'PIE-SPLOSION! +35' : 'PIE-SPLOSION!', 'crit', e.x, e.y + 1.8, e.z);
-          bazzaSay(['MY PIES!!', 'WHOA, BRAKES ARE COOKED!', 'FULL SEND AT 3 AM!'][Math.floor(Math.random() * 3)], true);
+          // cloud of singed wool, molten pie gravy, and flying energy cans!
+          fx.emit(e.x, e.y + 0.8, e.z, 55, { color: ['#dfd5ba', '#2a2622', '#8a4a1a', '#f2c249', '#22dd44', '#cfd4da'], speed: 9.5, up: 5, life: 1.15, size: 0.3, gravity: 11 });
+          hud.floater(e.trapped ? 'WOOL-SPLOSION! +35' : 'WOOL-SPLOSION!', 'crit', e.x, e.y + 1.8, e.z);
+          bazzaSay(['SINGED WOOL EVERYWHERE!', 'MY PIES!!', 'WHOA, ANGRY RAM!'][Math.floor(Math.random() * 3)], true);
           break;
         }
         case 'chipsReady':

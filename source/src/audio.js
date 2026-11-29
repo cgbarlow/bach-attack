@@ -146,12 +146,13 @@ export function createAudio() {
         tone('triangle', f * 1.5, f * 1.1, 0.075, 0.1, t + dt);
       });
     },
-    raiderRev() { // tiny 1.3L hatchback engine revving to redline + cheeky siren chirp
+    raiderRev() { // unhinged, distorted "BAAAA-CHUR BRO!" merino ram bleat
       const t = now();
-      tone('square', 920, 1340, 0.09, 0.12, t);
-      tone('square', 1340, 980, 0.09, 0.1, t + 0.1);
-      tone('sawtooth', 95, 290, 0.45, 0.22, t + 0.05);
-      tone('triangle', 190, 560, 0.45, 0.14, t + 0.05);
+      const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(210, t); o.frequency.linearRampToValueAtTime(165, t + 0.55);
+      lfo.frequency.value = 34; lg.gain.value = 28; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.24, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      o.connect(g); g.connect(master); o.start(t); lfo.start(t); o.stop(t + 0.62); lfo.stop(t + 0.62);
     },
     raiderBoom() { // massive comedic pie-and-hubcap explosion
       const t = now();

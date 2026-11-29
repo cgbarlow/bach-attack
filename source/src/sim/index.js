@@ -202,7 +202,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       stunT: 0, slowT: 0, slowMul: 1, burnT: 0, burnDps: 0, wetX: 0, wetZ: 0, onWet: false, mar: false,
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
-      stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0,
+      stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
     };
     e.start = { x: e.x, z: e.z };
     chooseRoute(e, true);
@@ -518,6 +518,8 @@ export function createSim({ seed = 4207, classic = false } = {}) {
   function chooseRoute(e, fresh) {
     const all = S.layout.routes.filter((r) => r.door === e.door);
     if (all.length < 2) { if (!e.route) { e.route = all[0]; e.path = all[0].pts; } return; }
+    if (!fresh && e.lastTrapN === S.traps.length) return;
+    e.lastTrapN = S.traps.length;
     const cur = e.path, k = fresh ? 0 : e.wp;
     const same = (a, b) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01;
     const cands = fresh ? all : all.filter((r) => { for (let i = 0; i <= k && i < r.pts.length; i++) if (!same(r.pts[i], cur[i])) return false; return true; });
@@ -689,7 +691,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
         e.lockedOn = false;
       }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
-      e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h;
+      e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h; e.avoidCd -= h;
       if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
       const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
@@ -724,7 +726,7 @@ export function createSim({ seed = 4207, classic = false } = {}) {
       let wx = 0, wz = 0;
       if (dist > 0.01) {
         let ux = dx / dist, uz = dz / dist;
-        avoidFloorTraps(e, D, ux, uz, speed);
+        if (e.avoidCd <= 0) { e.avoidCd = 0.1; avoidFloorTraps(e, D, ux, uz, speed); }
         if (e.sideT > 0) { ux += e.sideX * 0.9; uz += e.sideZ * 0.9; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; }
         if (e.stuckT > 0.55) {
           // steer tangentially around whatever wall/corner/crowd is blocking us
