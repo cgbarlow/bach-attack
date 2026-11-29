@@ -57,7 +57,10 @@
       <button class="tb tb-pause" data-tact="pause" aria-label="Pause">⏸</button>
       <button class="tb tb-wave" data-tact="wave" hidden>SEND WAVE</button>
       <div class="touch-stick" data-bind="touchStick">
-        <div class="stick-base"><div class="stick-knob" data-bind="stickKnob"></div></div>
+        <div class="stick-base"><span class="stick-lbl">MOVE</span><div class="stick-knob" data-bind="stickKnob"></div></div>
+      </div>
+      <div class="touch-cam" data-bind="touchCam">
+        <div class="cam-base"><span class="stick-lbl">LOOK</span><div class="cam-knob" data-bind="camKnob"></div></div>
       </div>
       <div class="touch-actions">
         <button class="tb tb-build" data-tact="build">BUILD</button>

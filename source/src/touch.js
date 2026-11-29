@@ -1,8 +1,9 @@
 // Android / touch-screen overlay controls: twin-stick look + movement + action buttons.
-// Uses PointerEvents with pointerId tracking so left thumbstick, right look-drag, and action buttons work simultaneously.
+// Uses PointerEvents with pointerId tracking so left move stick, right camera pad, look-drag, and buttons work simultaneously.
 import { TRAPS } from './contracts.js';
 
 const LOOK_SENS = 1.4;
+const CAM_PAN_SPEED = 11.5; // continuous pan speed when holding the camera pad near its rim
 const DEADZONE = 0.12;
 
 export function createTouchControls({ uiRoot, input, params, getBuild }) {
@@ -11,6 +12,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   const lookEl = q('[data-bind="touchLook"]');
   const stickEl = q('[data-bind="touchStick"]');
   const knobEl = q('[data-bind="stickKnob"]');
+  const camEl = q('[data-bind="touchCam"]');
+  const camKnob = q('[data-bind="camKnob"]');
   const btns = {};
   for (const b of layer.querySelectorAll('[data-tact]')) btns[b.dataset.tact] = b;
 
@@ -19,14 +22,18 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   let enabled = pTouch === '1' ? true : pTouch === '0' ? false : hasTouch;
 
   let stickPtr = null, stickCx = 0, stickCy = 0, stickMax = 44;
+  let camPtr = null, camCx = 0, camCy = 0, camMax = 36, camLastX = 0, camLastY = 0;
+  const camVec = { x: 0, y: 0 };
   let lookPtr = null, lookX = 0, lookY = 0;
-  let firePtr = null;
+  let firePtr = null, fireLastX = 0, fireLastY = 0;
 
   function resetAll() {
-    stickPtr = null; lookPtr = null; firePtr = null;
+    stickPtr = null; camPtr = null; lookPtr = null; firePtr = null;
     input.stick.x = 0; input.stick.y = 0;
+    camVec.x = 0; camVec.y = 0;
     input.touchFire = false;
     knobEl.style.transform = '';
+    camKnob.style.transform = '';
     for (const b of Object.values(btns)) b.classList.remove('active');
   }
 
@@ -45,7 +52,7 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     }
   }
 
-  // ---- virtual left thumbstick ----
+  // ---- virtual left thumbstick (movement) ----
   function updateStick(cx, cy) {
     let dx = cx - stickCx, dy = cy - stickCy;
     const dist = Math.hypot(dx, dy);
@@ -86,7 +93,52 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   stickEl.addEventListener('pointerup', endStick);
   stickEl.addEventListener('pointercancel', endStick);
 
-  // ---- camera look drag zone ----
+  // ---- dedicated right camera control pad (swipe + edge-hold continuous pan) ----
+  function updateCamPad(cx, cy) {
+    let dx = cx - camCx, dy = cy - camCy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > camMax) { dx = (dx / dist) * camMax; dy = (dy / dist) * camMax; }
+    camKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const nx = dx / camMax, ny = dy / camMax;
+    const mag = Math.hypot(nx, ny);
+    if (mag < 0.45) { camVec.x = 0; camVec.y = 0; }
+    else {
+      const s = (mag - 0.45) / 0.55;
+      camVec.x = (nx / mag) * s;
+      camVec.y = (ny / mag) * s;
+    }
+  }
+
+  camEl.addEventListener('pointerdown', (e) => {
+    if (!enabled || !input.enabled || camPtr !== null) return;
+    e.preventDefault(); e.stopPropagation();
+    camPtr = e.pointerId;
+    camLastX = e.clientX; camLastY = e.clientY;
+    try { camEl.setPointerCapture(e.pointerId); } catch {}
+    const r = camEl.getBoundingClientRect();
+    camCx = r.left + r.width / 2;
+    camCy = r.top + r.height / 2;
+    camMax = Math.max(22, r.width * 0.38);
+    updateCamPad(e.clientX, e.clientY);
+  });
+  camEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== camPtr) return;
+    e.preventDefault();
+    const ddx = e.clientX - camLastX, ddy = e.clientY - camLastY;
+    camLastX = e.clientX; camLastY = e.clientY;
+    input.addLook(ddx * LOOK_SENS, ddy * LOOK_SENS);
+    updateCamPad(e.clientX, e.clientY);
+  });
+  const endCam = (e) => {
+    if (e.pointerId !== camPtr) return;
+    camPtr = null;
+    camVec.x = 0; camVec.y = 0;
+    camKnob.style.transform = '';
+  };
+  camEl.addEventListener('pointerup', endCam);
+  camEl.addEventListener('pointercancel', endCam);
+
+  // ---- open-screen camera look drag zone (also works anywhere not hitting buttons/sticks) ----
   lookEl.addEventListener('pointerdown', (e) => {
     if (!enabled || !input.enabled || lookPtr !== null) return;
     e.preventDefault();
@@ -126,6 +178,7 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
       try { btn.setPointerCapture(e.pointerId); } catch {}
       if (act === 'fire') {
         firePtr = e.pointerId;
+        fireLastX = e.clientX; fireLastY = e.clientY;
         if (getBuild()) input.press('Mouse0');
         else input.touchFire = true;
       } else if (act === 'blow') {
@@ -134,6 +187,16 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
         input.press(tapMap[act]);
       }
     });
+    if (act === 'fire') {
+      // drag on the FIRE button to aim while shooting with one thumb
+      btn.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== firePtr || getBuild()) return;
+        e.preventDefault();
+        const ddx = e.clientX - fireLastX, ddy = e.clientY - fireLastY;
+        fireLastX = e.clientX; fireLastY = e.clientY;
+        input.addLook(ddx * LOOK_SENS, ddy * LOOK_SENS);
+      });
+    }
     const releaseBtn = (e) => {
       btn.classList.remove('active');
       if (act === 'fire' && e.pointerId === firePtr) {
@@ -147,6 +210,9 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
 
   function sync(S, ctl) {
     if (!enabled) return;
+    if (camPtr !== null && (camVec.x || camVec.y)) {
+      input.addLook(camVec.x * CAM_PAN_SPEED, camVec.y * CAM_PAN_SPEED);
+    }
     const b = ctl.build;
     btns.fire.textContent = b ? 'PLACE' : 'FIRE';
     btns.fire.classList.toggle('build', b);
