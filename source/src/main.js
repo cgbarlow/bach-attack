@@ -4,7 +4,7 @@
 //                                                                                          └──► hud (DOM) / audio
 // The sim never sees the DOM or three.js; the view never writes sim state. Hooks for tests: window.__game,
 // ?autostart=1 (skip title), ?drag=1 (force drag-orbit mode), ?seed=N.
-import { Vec3 } from 'playcanvas';
+import { Raycaster, Vector2, Vector3 } from 'three';
 import { createSim, blankCmd } from './sim/index.js';
 import { createFixedStep } from './sim/loop.js';
 import { createScene } from './render/scene.js';
@@ -28,14 +28,14 @@ try { gfx = createScene(canvas); } catch (err) {
   document.querySelector('.boot-msg').textContent = 'WebGL is unavailable — this game needs a GPU-enabled browser.';
   throw err;
 }
-const { app, scene, camera, sun } = gfx;
-const post = createPost(app, sun, params);
+const { renderer, scene, camera } = gfx;
+const post = createPost(renderer, scene, camera, params);
 const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)), classic: !!params.get('classic') }); // randomized level 1 on every load
-const fx = createFX(app.root);
+const fx = createFX(scene);
 const audio = createAudio();
 const hud = createHUD(uiRoot);
 const commentator = createCommentator({ onCall: (name, text) => hud.commentary(text, name) });
-const view = createView({ root: app.root, app, camera, fx, audio, hud, onFridgeSteal: () => gfx.openFridge() });
+const view = createView({ scene, camera, fx, audio, hud, onFridgeSteal: () => gfx.openFridge() });
 const input = createInput(canvas);
 const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
@@ -121,8 +121,9 @@ uiRoot.addEventListener('click', (e) => {
 });
 
 // ------------------------------------------------------------------ per-frame controller
-const rayNear = new Vec3(), rayFar = new Vec3(), rayDir = new Vec3();
-const camFwd = new Vec3();
+const raycaster = new Raycaster();
+const ndc = new Vector2();
+const camFwd = new Vector3();
 function handleKeys(inp) {
   const p = inp.pressed;
   if (p.has('KeyM')) { audio.init(); audio.toggleMute(); commentator.setMuted(audio.muted); }
@@ -175,11 +176,11 @@ function frame(dt) {
   // aim ray: screen centre (mouse look) or through the cursor (drag fallback)
   let rx = innerWidth / 2, ry = innerHeight / 2;
   if (input.mode === 'drag') { rx = input.cursorX; ry = input.cursorY; }
-  camera.camera.screenToWorld(rx, ry, camera.camera.nearClip, rayNear);
-  camera.camera.screenToWorld(rx, ry, 50, rayFar);
-  rayDir.sub2(rayFar, rayNear).normalize();
-  cmd.rayO.x = rayNear.x; cmd.rayO.y = rayNear.y; cmd.rayO.z = rayNear.z;
-  cmd.rayD.x = rayDir.x; cmd.rayD.y = rayDir.y; cmd.rayD.z = rayDir.z;
+  ndc.set((rx / innerWidth) * 2 - 1, -(ry / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const ro = raycaster.ray.origin, rd = raycaster.ray.direction;
+  cmd.rayO.x = ro.x; cmd.rayO.y = ro.y; cmd.rayO.z = ro.z;
+  cmd.rayD.x = rd.x; cmd.rayD.y = rd.y; cmd.rayD.z = rd.z;
   if (input.mode === 'drag') {
     const h = sim.raycastAll(cmd.rayO, cmd.rayD, 150);
     cmd.aimYaw = Math.atan2(-(h.x - S.player.x), -(h.z - S.player.z));
@@ -204,7 +205,7 @@ function frame(dt) {
 
   view.update(dt, S, ctl, place);
   if (state === 'title') view.titleCamera(dt); else view.updateCamera(dt, S, ctl);
-  if (params.get('cam')) { const c = params.get('cam').split(',').map(Number); camera.setLocalPosition(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
+  if (params.get('cam')) { const c = params.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
   gfx.update(dt, S);
   fx.update(dt, S, camera);
   if (state !== 'title') {
@@ -218,11 +219,11 @@ function frame(dt) {
   post.render();
 }
 
-const pv = new Vec3(), ps = new Vec3();
+const pv = new Vector3();
 function project(x, y, z) {
-  camera.camera.worldToScreen(pv.set(x, y, z), ps);
-  if (ps.z <= 0) return null;
-  return { x: ps.x, y: ps.y };
+  pv.set(x, y, z).project(camera);
+  if (pv.z > 1) return null;
+  return { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * innerHeight };
 }
 
 let last = performance.now();

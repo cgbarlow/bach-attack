@@ -1,361 +1,454 @@
-// Procedural character / trap models built from PlayCanvas primitives. Each builder returns a pc.Entity whose
-// userData.parts holds the bits the view animates. Meshes and materials are shared between instances.
-import { Vec3 } from 'playcanvas';
+// Procedural character / trap models built from primitives. Each builder returns a Group whose userData.parts holds
+// the bits the view animates. Geometries and materials are shared between instances.
+import {
+  Group, Mesh, BoxGeometry, SphereGeometry, CylinderGeometry, ConeGeometry, CapsuleGeometry, TorusGeometry, PlaneGeometry,
+  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, Shape, ExtrudeGeometry, DoubleSide, CircleGeometry, Color, PointLight,
+  TubeGeometry, CatmullRomCurve3, Vector3,
+} from 'three';
 import { TEX } from './textures.js';
-import { geo, geoTube, geoExtrude, mkMat, ent, addMesh, setEntityMat, R2D } from './pcutil.js';
 
 const mats = new Map();
+// physically based: rough materials (fur, feathers, cloth, rubber) get a soft sheen; smooth non-metals (plastic,
+// paint, enamel) get a clearcoat so they catch the sky environment like the real thing
 const M = (color, o = {}) => {
   const k = color + JSON.stringify(o);
-  if (!mats.has(k)) mats.set(k, mkMat(color, o));
+  if (!mats.has(k)) {
+    const rough = o.roughness ?? 0.7, metal = o.metalness ?? 0;
+    const p = { color, roughness: 0.7, ...o };
+    if (rough >= 0.85) Object.assign(p, { sheen: 0.8, sheenRoughness: 0.6, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.4) });
+    else if (rough <= 0.45 && metal < 0.3 && !o.transparent) Object.assign(p, { clearcoat: 0.6, clearcoatRoughness: 0.15 });
+    mats.set(k, new MeshPhysicalMaterial(p));
+  }
   return mats.get(k);
 };
-const TM = (key, f) => { if (!mats.has(key)) mats.set(key, f()); return mats.get(key); };
 const geos = new Map();
 const G = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
-const part = (parent, mesh, mat, x = 0, y = 0, z = 0, o = {}) => addMesh(parent, mesh, mat, x, y, z, o);
-const pivot = (parent, x = 0, y = 0, z = 0) => ent(parent, x, y, z);
+function part(parent, geo, mat, x = 0, y = 0, z = 0, o = {}) {
+  const m = new Mesh(geo, mat);
+  m.position.set(x, y, z);
+  if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz;
+  if (o.sx || o.sy || o.sz) m.scale.set(o.sx || 1, o.sy || 1, o.sz || 1);
+  m.castShadow = o.cast !== false; m.receiveShadow = false;
+  parent.add(m);
+  return m;
+}
+const pivot = (parent, x, y, z) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
+// ------------------------------------------------------------------ googly eyes (every character gets a pair)
+// root.userData.parts.eyes = [{ pupil, rest }]; the view wobbles the pupils with a damped spring so they rattle
+// around whenever anything moves. Maximum annoyance per polygon.
 export function googly(parent, x, y, z, r, list, spread = 1) {
   for (const s of [-1, 1]) {
     const e = pivot(parent, s * x * spread, y, z);
-    part(e, G('gw' + r, () => geo.sphere(r, 16)), M('#ffffff', { roughness: 0.2 }), 0, 0, 0, { cast: false });
-    const pupil = part(e, G('gp' + r, () => geo.sphere(r * 0.55, 12)), M('#0a0a0a', { roughness: 0.15 }), 0, 0, -r * 0.62, { cast: false, sz: 0.5 });
+    part(e, G('gw' + r, () => new SphereGeometry(r, 20, 14)), M('#ffffff', { roughness: 0.2 }), 0, 0, 0, { cast: false });
+    const pupil = part(e, G('gp' + r, () => new SphereGeometry(r * 0.55, 14, 10)), M('#0a0a0a', { roughness: 0.15 }), 0, 0, -r * 0.62, { cast: false, sz: 0.5 });
     list.push({ pupil, r, ox: 0, oy: 0, vx: 0, vy: 0 });
   }
 }
 
+// textured material cache (concept-art surfaces)
+const TM = (key, f) => { if (!mats.has(key)) mats.set(key, f()); return mats.get(key); };
+
 // ------------------------------------------------------------------ player: BAZZA, Defender of the Bach
+// Rugged sun-browned bloke: long wavy hair and a full beard, laughing eyes, cork hat, sun-faded black "CHUR!"
+// singlet over a barrel chest, fern-tattooed arms, frayed khaki stubbies with a leather tool belt, pounamu on a cord,
+// tall scuffed gumboots, a chunky brass-and-glass L&P Fizz Cannon and a hip-mounted BREEZA 5000 leaf blower.
 export function makePlayer() {
-  const root = ent(), body = pivot(root);
+  const root = new Group(), body = pivot(root, 0, 0, 0);
   const skin = M('#c98a62', { roughness: 0.6 });
-  const tat = TM('tatSkin', () => mkMat('#ffffff', { map: TEX.tattooSkin(), roughness: 0.6 }));
+  const tat = TM('tatSkin', () => new MeshPhysicalMaterial({ map: TEX.tattooSkin(), roughness: 0.6, sheen: 0.3, sheenColor: new Color('#ffd0b0') }));
   const singlet = M('#2b2b2d', { roughness: 0.95 }), khaki = M('#8a7a52', { roughness: 0.92 }), boot = M('#141414', { roughness: 0.42 });
   const leather = M('#5a3a1e', { roughness: 0.7 }), brass = M('#c8a040', { metalness: 0.9, roughness: 0.3 }), hair = M('#3d2a18', { roughness: 1 });
   const legs = [];
   for (const s of [-1, 1]) {
     const hip = pivot(body, s * 0.15, 0.92, 0);
-    part(hip, G('bzThigh', () => geo.cyl(0.1, 0.085, 0.3, 12)), skin, 0, -0.17, 0);
-    part(hip, G('bzKnee', () => geo.sphere(0.085, 12)), skin, 0, -0.33, -0.01);
-    part(hip, G('bzBoot', () => geo.cyl(0.105, 0.095, 0.5, 12)), boot, 0, -0.62, 0);
-    part(hip, G('bzBootRim', () => geo.torus(0.104, 0.018, 8, 16)), boot, 0, -0.37, 0, { rx: Math.PI / 2, cast: false });
-    part(hip, G('bzSole', () => geo.box(0.22, 0.09, 0.36)), M('#0a0a0a', { roughness: 0.6 }), 0, -0.88, -0.05);
-    part(hip, G('bzToe', () => geo.sphere(0.11, 10)), boot, 0, -0.84, -0.17, { sy: 0.55 });
+    part(hip, G('bzThigh', () => new CylinderGeometry(0.1, 0.085, 0.3, 12)), skin, 0, -0.17, 0);
+    part(hip, G('bzKnee', () => new SphereGeometry(0.085, 14, 10)), skin, 0, -0.33, -0.01);
+    part(hip, G('bzBoot', () => new CylinderGeometry(0.105, 0.095, 0.5, 14)), boot, 0, -0.62, 0);
+    part(hip, G('bzBootRim', () => new TorusGeometry(0.104, 0.018, 8, 18)), boot, 0, -0.37, 0, { rx: Math.PI / 2, cast: false });
+    part(hip, G('bzSole', () => new BoxGeometry(0.22, 0.09, 0.36)), M('#0a0a0a', { roughness: 0.6 }), 0, -0.88, -0.05);
+    part(hip, G('bzToe', () => new SphereGeometry(0.11, 12, 8)), boot, 0, -0.84, -0.17, { sy: 0.55 });
     legs.push(hip);
   }
-  part(body, G('bzStub', () => geo.cyl(0.27, 0.3, 0.24, 16)), khaki, 0, 0.93, 0);
-  for (const s of [-1, 1]) part(body, G('bzStubLeg', () => geo.cyl(0.12, 0.135, 0.12, 12)), khaki, s * 0.15, 0.78, 0);
-  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; part(body, G('bzFray', () => geo.cone(0.018, 0.05, 4)), khaki, Math.cos(a) * 0.13 + (i < 7 ? 0.15 : -0.15), 0.71, Math.sin(a) * 0.13, { rx: Math.PI, cast: false }); }
-  part(body, G('bzBelt', () => geo.cyl(0.305, 0.305, 0.07, 16)), leather, 0, 1.06, 0);
-  part(body, G('bzBuckle', () => geo.box(0.1, 0.07, 0.03)), brass, 0, 1.06, -0.31);
-  for (const [x, z, ry] of [[-0.24, -0.16, 0.6], [0.25, -0.12, -0.6], [-0.27, 0.12, 2.2]]) part(body, G('bzPouch', () => geo.box(0.13, 0.15, 0.08)), leather, x, 0.98, z, { ry });
-
+  // frayed khaki stubbies + tool belt
+  part(body, G('bzStub', () => new CylinderGeometry(0.27, 0.3, 0.24, 18)), khaki, 0, 0.93, 0);
+  for (const s of [-1, 1]) part(body, G('bzStubLeg', () => new CylinderGeometry(0.12, 0.135, 0.12, 12)), khaki, s * 0.15, 0.78, 0);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; part(body, G('bzFray', () => new ConeGeometry(0.018, 0.05, 4)), khaki, Math.cos(a) * 0.13 + (i < 7 ? 0.15 : -0.15), 0.71, Math.sin(a) * 0.13, { rx: Math.PI, cast: false }); }
+  part(body, G('bzBelt', () => new CylinderGeometry(0.305, 0.305, 0.07, 20)), leather, 0, 1.06, 0);
+  part(body, G('bzBuckle', () => new BoxGeometry(0.1, 0.07, 0.03)), brass, 0, 1.06, -0.31);
+  for (const [x, z, ry] of [[-0.24, -0.16, 0.6], [0.25, -0.12, -0.6], [-0.27, 0.12, 2.2]]) part(body, G('bzPouch', () => new BoxGeometry(0.13, 0.15, 0.08)), leather, x, 0.98, z, { ry });
+  // torso: barrel chest in a sun-faded singlet
   const torso = pivot(body, 0, 1.05, 0);
   const belly = pivot(torso, 0, 0.12, -0.02);
-  part(belly, G('bzGut', () => geo.sphere(0.29, 16)), singlet, 0, 0.02, -0.03, { sy: 0.85, sz: 0.9 });
-  part(torso, G('bzChest', () => geo.cyl(0.34, 0.28, 0.42, 16)), singlet, 0, 0.36, 0, { sz: 0.78 });
-  part(torso, G('bzPecs', () => geo.sphere(0.3, 16)), singlet, 0, 0.44, -0.04, { sy: 0.6, sz: 0.75 });
-  part(torso, G('bzShoulders', () => geo.sphere(0.31, 16)), skin, 0, 0.55, 0.02, { sy: 0.38, sz: 0.62 });
-  part(torso, G('bzChur', () => geo.plane(0.24, 0.12)), TM('churLbl', () => mkMat('#ffffff', { map: TEX.label('CHUR!', '#2b2b2d', '#e8e2d0'), roughness: 0.95 })), 0.06, 0.4, -0.235, { ry: Math.PI, cast: false });
-  part(torso, G('bzCord', () => geo.torus(0.15, 0.006, 4, 16)), M('#2a1a10'), 0, 0.6, -0.12, { rx: 1.2, rz: Math.PI, cast: false });
-  part(torso, G('bzPounamu', () => geo.capsule(0.025, 0.05)), M('#2f8a4a', { roughness: 0.15, clearcoat: 1 }), 0, 0.44, -0.27, { cast: false });
-
+  part(belly, G('bzGut', () => new SphereGeometry(0.29, 20, 14)), singlet, 0, 0.02, -0.03, { sy: 0.85, sz: 0.9 });
+  part(torso, G('bzChest', () => new CylinderGeometry(0.34, 0.28, 0.42, 20)), singlet, 0, 0.36, 0, { sz: 0.78 });
+  part(torso, G('bzPecs', () => new SphereGeometry(0.3, 20, 14)), singlet, 0, 0.44, -0.04, { sy: 0.6, sz: 0.75 });
+  part(torso, G('bzShoulders', () => new SphereGeometry(0.31, 20, 12)), skin, 0, 0.55, 0.02, { sy: 0.38, sz: 0.62 });
+  part(torso, G('bzChur', () => new PlaneGeometry(0.24, 0.12)), TM('churLbl', () => new MeshStandardMaterial({ map: TEX.label('CHUR!', '#2b2b2d', '#e8e2d0'), roughness: 0.95 })), 0.06, 0.4, -0.235, { ry: Math.PI, cast: false });
+  // pounamu (greenstone) on a cord
+  part(torso, G('bzCord', () => new TorusGeometry(0.15, 0.006, 4, 20, Math.PI)), M('#2a1a10'), 0, 0.6, -0.12, { rx: 1.2, rz: Math.PI, cast: false });
+  part(torso, G('bzPounamu', () => new CapsuleGeometry(0.025, 0.05, 4, 8)), M('#2f8a4a', { roughness: 0.15, clearcoat: 1 }), 0, 0.44, -0.27, { cast: false });
+  // head: laughing eyes, long wavy hair, full beard, cork hat
   const neck = pivot(torso, 0, 0.62, 0);
-  part(neck, G('bzNeck', () => geo.cyl(0.09, 0.11, 0.14, 12)), skin, 0, 0.04, 0);
+  part(neck, G('bzNeck', () => new CylinderGeometry(0.09, 0.11, 0.14, 12)), skin, 0, 0.04, 0);
   const head = pivot(neck, 0, 0.24, 0);
-  part(head, G('bzHead', () => geo.sphere(0.17, 18)), skin, 0, 0, 0, { sy: 1.12, sz: 1.05 });
-  part(head, G('bzNose', () => geo.sphere(0.045, 10)), M('#d4805a', { roughness: 0.5 }), 0, -0.01, -0.175, { sy: 1.2 });
-  for (const s of [-1, 1]) part(head, G('bzCheek', () => geo.sphere(0.05, 8)), M('#d8846a', { roughness: 0.6 }), s * 0.08, -0.035, -0.135, { cast: false });
+  part(head, G('bzHead', () => new SphereGeometry(0.17, 22, 16)), skin, 0, 0, 0, { sy: 1.12, sz: 1.05 });
+  part(head, G('bzNose', () => new SphereGeometry(0.045, 12, 8)), M('#d4805a', { roughness: 0.5 }), 0, -0.01, -0.175, { sy: 1.2 });
+  part(head, G('bzCheek', () => new SphereGeometry(0.05, 10, 8)), M('#d8846a', { roughness: 0.6 }), 0.08, -0.035, -0.135, { cast: false });
+  part(head, G('bzCheek', () => new SphereGeometry(0.05, 10, 8)), M('#d8846a', { roughness: 0.6 }), -0.08, -0.035, -0.135, { cast: false });
   const eyes = [];
   for (const s of [-1, 1]) {
     const e = pivot(head, s * 0.062, 0.035, -0.148);
-    part(e, G('bzEyeW', () => geo.sphere(0.027, 10)), M('#f6f1e6', { roughness: 0.2 }), 0, 0, 0, { cast: false });
-    const pupil = part(e, G('bzIris', () => geo.sphere(0.016, 8)), M('#4a3018', { roughness: 0.2 }), 0, 0, -0.018, { cast: false, sz: 0.5 });
-    part(e, G('bzBrow', () => geo.box(0.07, 0.016, 0.02)), hair, 0, 0.04, -0.01, { rz: s * -0.18, cast: false });
+    part(e, G('bzEyeW', () => new SphereGeometry(0.027, 12, 10)), M('#f6f1e6', { roughness: 0.2 }), 0, 0, 0, { cast: false });
+    const pupil = part(e, G('bzIris', () => new SphereGeometry(0.016, 10, 8)), M('#4a3018', { roughness: 0.2 }), 0, 0, -0.018, { cast: false, sz: 0.5 });
+    part(e, G('bzLid', () => new SphereGeometry(0.03, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)), skin, 0, 0.004, 0, { rx: -0.25, cast: false }); // laughing squint
+    part(e, G('bzBrow', () => new BoxGeometry(0.07, 0.016, 0.02)), hair, 0, 0.04, -0.01, { rz: s * -0.18, cast: false });
+    part(e, G('bzCrow', () => new BoxGeometry(0.025, 0.003, 0.005)), M('#8a5a40'), s * 0.035, -0.012, 0.0, { rz: s * 0.4, cast: false }); // laugh lines
     eyes.push({ pupil, r: 0.03, ox: 0, oy: 0, vx: 0, vy: 0 });
   }
-  part(head, G('bzBeard', () => geo.sphere(0.15, 14)), hair, 0, -0.1, -0.06, { sy: 0.9, sz: 0.95 });
-  part(head, G('bzChin', () => geo.sphere(0.1, 12)), hair, 0, -0.2, -0.08, { sy: 1.1 });
-  part(head, G('bzMo', () => geo.capsule(0.025, 0.1)), hair, 0, -0.055, -0.16, { rz: Math.PI / 2, cast: false });
-  part(head, G('bzGrin', () => geo.box(0.08, 0.022, 0.02)), M('#fff6e0', { roughness: 0.3 }), 0, -0.085, -0.168, { cast: false });
-  for (const s of [-1, 1]) part(head, G('bzEar', () => geo.sphere(0.035, 8)), skin, s * 0.165, 0, 0, { sx: 0.5 });
+  // beard: chunky jaw + chin + moustache, with a grin showing through
+  part(head, G('bzBeard', () => new SphereGeometry(0.15, 18, 12)), hair, 0, -0.1, -0.06, { sy: 0.9, sz: 0.95 });
+  part(head, G('bzChin', () => new SphereGeometry(0.1, 14, 10)), hair, 0, -0.2, -0.08, { sy: 1.1 });
+  part(head, G('bzMo', () => new CapsuleGeometry(0.025, 0.1, 4, 8)), hair, 0, -0.055, -0.16, { rz: Math.PI / 2, cast: false });
+  part(head, G('bzGrin', () => new BoxGeometry(0.08, 0.022, 0.02)), M('#fff6e0', { roughness: 0.3 }), 0, -0.085, -0.168, { cast: false });
+  for (const s of [-1, 1]) part(head, G('bzEar', () => new SphereGeometry(0.035, 10, 8)), skin, s * 0.165, 0.0, 0.0, { sx: 0.5 });
   const mullet = pivot(head, 0, 0.02, 0.06);
-  part(mullet, G('bzHairBack', () => geo.capsule(0.15, 0.22)), hair, 0, -0.12, 0.06, { rx: 0.2 });
-  for (const s of [-1, 1]) part(mullet, G('bzHairSide', () => geo.capsule(0.06, 0.2)), hair, s * 0.15, -0.1, -0.02, { rz: s * 0.25 });
-  for (let i = 0; i < 5; i++) part(mullet, G('bzLock', () => geo.cone(0.045, 0.16, 6)), hair, -0.12 + i * 0.06, -0.33, 0.12 + Math.sin(i) * 0.03, { rx: Math.PI + 0.3, rz: (i - 2) * 0.12, cast: false });
-
+  part(mullet, G('bzHairBack', () => new CapsuleGeometry(0.15, 0.22, 4, 12)), hair, 0, -0.12, 0.06, { rx: 0.2 });
+  for (const s of [-1, 1]) part(mullet, G('bzHairSide', () => new CapsuleGeometry(0.06, 0.2, 4, 8)), hair, s * 0.15, -0.1, -0.02, { rz: s * 0.25 });
+  for (let i = 0; i < 5; i++) part(mullet, G('bzLock', () => new ConeGeometry(0.045, 0.16, 6)), hair, -0.12 + i * 0.06, -0.33, 0.12 + Math.sin(i) * 0.03, { rx: Math.PI + 0.3, rz: (i - 2) * 0.12, cast: false });
+  // cork hat: battered felt crown, wide brim, corks dangling (P.corks swing)
   const felt = M('#9a7448', { roughness: 0.95 });
-  part(head, G('bzCrown', () => geo.cyl(0.15, 0.18, 0.14, 16)), felt, 0, 0.18, 0);
-  part(head, G('bzCrownDent', () => geo.sphere(0.15, 14)), felt, 0, 0.24, 0, { sy: 0.28 });
-  part(head, G('bzBand', () => geo.cyl(0.182, 0.182, 0.03, 16)), M('#4a3018'), 0, 0.125, 0, { cast: false });
-  part(head, G('bzBrim', () => geo.cyl(0.36, 0.37, 0.018, 20)), felt, 0, 0.11, 0);
+  part(head, G('bzCrown', () => new CylinderGeometry(0.15, 0.18, 0.14, 18)), felt, 0, 0.18, 0);
+  part(head, G('bzCrownDent', () => new SphereGeometry(0.15, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2)), felt, 0, 0.24, 0, { sy: 0.35 });
+  part(head, G('bzBand', () => new CylinderGeometry(0.182, 0.182, 0.03, 18)), M('#4a3018'), 0, 0.125, 0, { cast: false });
+  part(head, G('bzBrim', () => new CylinderGeometry(0.36, 0.37, 0.018, 24)), felt, 0, 0.11, 0);
   const corks = [];
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.2, c = pivot(head, Math.cos(a) * 0.33, 0.1, Math.sin(a) * 0.33);
-    part(c, G('bzString', () => geo.cyl(0.003, 0.003, 0.09, 4)), M('#3a2a18'), 0, -0.045, 0, { cast: false });
-    part(c, G('bzCork', () => geo.cyl(0.018, 0.022, 0.06, 8)), M('#b88a52', { roughness: 0.95 }), 0, -0.12, 0, { cast: false });
+    part(c, G('bzString', () => { const g2 = new CylinderGeometry(0.003, 0.003, 0.09, 3); g2.translate(0, -0.045, 0); return g2; }), M('#3a2a18'), 0, 0, 0, { cast: false });
+    part(c, G('bzCork', () => new CylinderGeometry(0.018, 0.022, 0.06, 8)), M('#b88a52', { roughness: 0.95 }), 0, -0.12, 0, { cast: false });
     corks.push(c);
   }
-  const gum = part(head, G('bzGum', () => geo.sphere(0.08, 12)), M('#ff7ac8', { roughness: 0.3, transparent: true, opacity: 0.9 }), 0, -0.09, -0.2, { cast: false });
-  gum.setLocalScale(0.01, 0.01, 0.01);
-
+  const gum = part(head, G('bzGum', () => new SphereGeometry(0.08, 14, 10)), M('#ff7ac8', { roughness: 0.3, transparent: true, opacity: 0.9 }), 0, -0.09, -0.2, { cast: false });
+  gum.scale.setScalar(0.01);
+  // tattooed arms (deltoid, bicep, forearm, fist)
   const armR = pivot(torso, 0.34, 0.5, 0), armL = pivot(torso, -0.34, 0.5, 0);
   for (const a of [armR, armL]) {
-    part(a, G('bzDelt', () => geo.sphere(0.1, 12)), skin, 0, -0.02, 0);
-    part(a, G('bzUpper', () => geo.cyl(0.085, 0.07, 0.3, 12)), tat, 0, -0.17, 0);
-    part(a, G('bzBicep', () => geo.sphere(0.075, 10)), tat, 0, -0.14, -0.04, { sy: 1.4 });
-    part(a, G('bzFore', () => geo.cyl(0.07, 0.055, 0.28, 12)), tat, 0, -0.44, 0);
-    part(a, G('bzFist', () => geo.sphere(0.065, 10)), skin, 0, -0.6, 0, { sy: 0.85 });
+    part(a, G('bzDelt', () => new SphereGeometry(0.1, 14, 10)), skin, 0, -0.02, 0);
+    part(a, G('bzUpper', () => new CylinderGeometry(0.085, 0.07, 0.3, 12)), tat, 0, -0.17, 0);
+    part(a, G('bzBicep', () => new SphereGeometry(0.075, 12, 8)), tat, 0, -0.14, -0.04, { sy: 1.4 });
+    part(a, G('bzFore', () => new CylinderGeometry(0.07, 0.055, 0.28, 12)), tat, 0, -0.44, 0);
+    part(a, G('bzFist', () => new SphereGeometry(0.065, 12, 8)), skin, 0, -0.6, 0, { sy: 0.85 });
   }
-
+  // arm poses are set by the view (two-handed hold aimed at the cannon's grip / fore-end)
+  // the L&P FIZZ CANNON: glass pressure tank of fizzy yellow, brass fittings, gauges, hose, flared nozzle
   const gun = pivot(torso, 0.14, 0.3, -0.4);
-  const fizz = pivot(gun);
-  part(fizz, G('fcTank', () => geo.cyl(0.13, 0.13, 0.42, 16)), TM('fcGlass', () => mkMat('#fff2a0', { roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1 })), 0, 0.03, 0.05, { rx: Math.PI / 2 });
-  part(fizz, G('fcFizz', () => geo.cyl(0.115, 0.115, 0.38, 14)), M('#f2d51a', { roughness: 0.2, emissive: '#5a4a00', emissiveIntensity: 0.6 }), 0, 0, 0.05, { rx: Math.PI / 2, cast: false });
-  for (const z of [-0.17, 0.27]) part(fizz, G('fcCap', () => geo.cyl(0.14, 0.14, 0.05, 16)), brass, 0, 0.03, z, { rx: Math.PI / 2 });
-  part(fizz, G('fcBadge', () => geo.circle(0.075, 16)), TM('lpBadge', () => mkMat('#ffffff', { map: TEX.lpLabel(), roughness: 0.5 })), 0.135, 0.03, 0.05, { ry: Math.PI / 2, cast: false });
-  part(fizz, G('fcBarrel', () => geo.cyl(0.05, 0.06, 0.4, 12)), M('#8a8f94', { metalness: 0.9, roughness: 0.3 }), 0, -0.04, -0.33, { rx: Math.PI / 2 });
-  part(fizz, G('fcNozzle', () => geo.cyl(0.075, 0.045, 0.1, 12)), brass, 0, -0.04, -0.56, { rx: Math.PI / 2 });
+  const fizz = pivot(gun, 0, 0, 0);
+  part(fizz, G('fcTank', () => new CylinderGeometry(0.13, 0.13, 0.42, 18)), TM('fcGlass', () => new MeshPhysicalMaterial({ color: '#fff2a0', roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.55, clearcoat: 1 })), 0, 0.03, 0.05, { rx: Math.PI / 2 });
+  part(fizz, G('fcFizz', () => new CylinderGeometry(0.115, 0.115, 0.38, 16)), M('#f2d51a', { roughness: 0.2, emissive: '#5a4a00', emissiveIntensity: 0.6 }), 0, 0.0, 0.05, { rx: Math.PI / 2, cast: false });
+  for (const z of [-0.17, 0.27]) part(fizz, G('fcCap', () => new CylinderGeometry(0.14, 0.14, 0.05, 18)), brass, 0, 0.03, z, { rx: Math.PI / 2 });
+  part(fizz, G('fcBadge', () => new CircleGeometry(0.075, 20)), TM('lpBadge', () => new MeshStandardMaterial({ map: TEX.lpLabel(), roughness: 0.5 })), 0.135, 0.03, 0.05, { ry: Math.PI / 2, cast: false });
+  part(fizz, G('fcBarrel', () => new CylinderGeometry(0.05, 0.06, 0.4, 12)), M('#8a8f94', { metalness: 0.9, roughness: 0.3 }), 0, -0.04, -0.33, { rx: Math.PI / 2 });
+  part(fizz, G('fcNozzle', () => new CylinderGeometry(0.075, 0.045, 0.1, 14)), brass, 0, -0.04, -0.56, { rx: Math.PI / 2 });
   for (const [x, z] of [[0.09, -0.22], [-0.02, 0.32]]) {
     const gg = pivot(fizz, x, 0.16, z);
-    part(gg, G('fcGauge', () => geo.cyl(0.04, 0.04, 0.025, 12)), brass, 0, 0, 0);
-    part(gg, G('fcFace', () => geo.circle(0.032, 12)), M('#f6f1e6'), 0, 0.014, 0, { rx: -Math.PI / 2, cast: false });
-    part(gg, G('fcNeedle', () => geo.box(0.004, 0.002, 0.026)), M('#d8302a'), 0, 0.016, -0.006, { ry: 0.6, cast: false });
+    part(gg, G('fcGauge', () => new CylinderGeometry(0.04, 0.04, 0.025, 16)), brass, 0, 0, 0);
+    part(gg, G('fcFace', () => new CircleGeometry(0.032, 16)), M('#f6f1e6'), 0, 0.014, 0, { rx: -Math.PI / 2, cast: false });
+    part(gg, G('fcNeedle', () => new BoxGeometry(0.004, 0.002, 0.026)), M('#d8302a'), 0, 0.016, -0.006, { ry: 0.6, cast: false });
   }
-  part(fizz, G('fcGrip', () => geo.box(0.05, 0.14, 0.06)), leather, 0, -0.14, 0.12, { rx: 0.25 });
-  part(fizz, G('fcHose', () => geo.torus(0.16, 0.014, 6, 14)), M('#222222'), 0, -0.14, 0.2, { ry: Math.PI / 2, cast: false });
-
-  const pie = pivot(gun);
-  part(pie, G('tube', () => geo.cyl(0.14, 0.16, 0.7, 12)), M('#59606a', { metalness: 0.6, roughness: 0.35 }), 0, 0, 0, { rx: Math.PI / 2 });
-  part(pie, G('pieTop', () => geo.cyl(0.15, 0.13, 0.07, 12)), M('#d2903d'), 0, 0.17, 0.05);
-  part(pie, G('muzz', () => geo.torus(0.15, 0.03, 6, 12)), M('#d8302a'), 0, 0, -0.36);
-  pie.enabled = false;
-
+  part(fizz, G('fcGrip', () => new BoxGeometry(0.05, 0.14, 0.06)), leather, 0, -0.14, 0.12, { rx: 0.25 });
+  part(fizz, G('fcHose', () => new TorusGeometry(0.16, 0.014, 6, 16, Math.PI)), M('#222'), 0, -0.14, 0.2, { ry: Math.PI / 2, cast: false });
+  const pie = pivot(gun, 0, 0, 0);
+  part(pie, G('tube', () => new CylinderGeometry(0.14, 0.16, 0.7, 14)), M('#59606a', { metalness: 0.6, roughness: 0.35 }), 0, 0, 0, { rx: Math.PI / 2 });
+  part(pie, G('pieTop', () => new CylinderGeometry(0.15, 0.13, 0.07, 14)), M('#d2903d'), 0, 0.17, 0.05);
+  part(pie, G('muzz', () => new TorusGeometry(0.15, 0.03, 6, 14)), M('#d8302a'), 0, 0, -0.36);
+  pie.visible = false;
+  // BREEZA 5000 leaf blower holstered on the right hip
   const blower = pivot(body, 0.36, 0.92, 0.05);
-  part(blower, G('bwBody', () => geo.box(0.2, 0.26, 0.3)), TM('breeza', () => mkMat('#ffffff', { map: TEX.breeza(), roughness: 0.45, clearcoat: 0.6 })), 0, 0, 0);
-  part(blower, G('bwFan', () => geo.cyl(0.11, 0.11, 0.05, 12)), M('#e8641a', { roughness: 0.45, clearcoat: 0.6 }), 0.11, 0, 0.02, { rz: Math.PI / 2 });
-  part(blower, G('bwGrill', () => geo.circle(0.09, 12)), M('#2a2a2a', { metalness: 0.6 }), 0.14, 0, 0.02, { ry: Math.PI / 2, cast: false });
-  part(blower, G('bwHandle', () => geo.torus(0.08, 0.018, 6, 10)), M('#e8641a'), 0, 0.16, 0);
-  part(blower, G('bwTube', () => geo.cyl(0.045, 0.055, 0.55, 10)), M('#3a3a3a', { roughness: 0.6 }), 0.02, -0.04, -0.4, { rx: Math.PI / 2 - 0.25 });
-  part(blower, G('bwTape', () => geo.cyl(0.057, 0.057, 0.06, 10)), M('#b8b8b8', { roughness: 0.4 }), 0.02, -0.08, -0.3, { rx: Math.PI / 2 - 0.25, cast: false });
-
-  root.userData = { parts: { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, blower, eyes, mullet, gum, corks } };
+  part(blower, G('bwBody', () => new BoxGeometry(0.2, 0.26, 0.3)), TM('breeza', () => new MeshPhysicalMaterial({ map: TEX.breeza(), roughness: 0.45, clearcoat: 0.6 })), 0, 0, 0);
+  part(blower, G('bwFan', () => new CylinderGeometry(0.11, 0.11, 0.05, 16)), M('#e8641a', { roughness: 0.45, clearcoat: 0.6 }), 0.11, 0, 0.02, { rz: Math.PI / 2 });
+  part(blower, G('bwGrill', () => new CircleGeometry(0.09, 16)), M('#2a2a2a', { metalness: 0.6 }), 0.14, 0, 0.02, { ry: Math.PI / 2, cast: false });
+  part(blower, G('bwHandle', () => new TorusGeometry(0.08, 0.018, 6, 12, Math.PI)), M('#e8641a'), 0, 0.16, 0);
+  part(blower, G('bwTube', () => new CylinderGeometry(0.045, 0.055, 0.55, 12)), M('#3a3a3a', { roughness: 0.6 }), 0.02, -0.04, -0.4, { rx: Math.PI / 2 - 0.25 });
+  part(blower, G('bwTape', () => new CylinderGeometry(0.057, 0.057, 0.06, 12)), M('#b8b8b8', { roughness: 0.4 }), 0.02, -0.08, -0.3, { rx: Math.PI / 2 - 0.25, cast: false });
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, blower, eyes, mullet, gum, corks };
   return root;
 }
 
 // ------------------------------------------------------------------ SEAGULL BANDIT
+// Shifty coastal menace: ruffled plumage, half-lidded side-eye, smug hooked beak, a bottle-cap monocle on a chain,
+// and a cold tinny clutched to its chest.
 export function makeGull() {
-  const root = ent(), body = pivot(root);
+  const root = new Group(), body = pivot(root, 0, 0, 0);
   const white = M('#f2f1ec', { roughness: 0.95 }), grey = M('#a3abb2', { roughness: 0.92 }), dark = M('#5a6168', { roughness: 0.9 }), orange = M('#f08a24', { roughness: 0.6 }), yellow = M('#f6c02a', { roughness: 0.5 });
   const legs = [];
   for (const s of [-1, 1]) {
     const l = pivot(body, s * 0.11, 0.4, 0.02);
-    part(l, G('sgLeg', () => geo.cyl(0.025, 0.02, 0.4, 6)), orange, 0, -0.2, 0);
-    for (const a of [-0.5, 0, 0.5]) part(l, G('sgToe', () => geo.box(0.025, 0.018, 0.12)), orange, Math.sin(a) * 0.05, -0.4, -0.05, { ry: a });
+    part(l, G('sgLeg', () => new CylinderGeometry(0.025, 0.02, 0.4, 6)), orange, 0, -0.2, 0);
+    for (const a of [-0.5, 0, 0.5]) part(l, G('sgToe', () => new BoxGeometry(0.025, 0.018, 0.12)), orange, Math.sin(a) * 0.05, -0.4, -0.05, { ry: a });
     legs.push(l);
   }
-  part(body, G('sgBody', () => geo.sphere(0.3, 16)), white, 0, 0.62, 0, { sz: 1.4, sy: 0.92 });
-  for (let i = 0; i < 16; i++) {
+  part(body, G('sgBody', () => new SphereGeometry(0.3, 20, 14)), white, 0, 0.62, 0, { sz: 1.4, sy: 0.92 });
+  // ruffled plumage tufts all over the chest, neck and crown
+  for (let i = 0; i < 22; i++) {
     const a = i * 2.39, h = (i % 7) / 7;
-    part(body, G('sgTuft', () => geo.cone(0.045, 0.13, 5)), i % 3 ? white : M('#e2e2dc', { roughness: 1 }), Math.cos(a) * 0.24 * (1 - h * 0.3), 0.5 + h * 0.42, -0.22 + Math.sin(a) * 0.12, { rx: -1.2 - h, rz: Math.cos(a) * 0.8, cast: false });
+    part(body, G('sgTuft', () => new ConeGeometry(0.045, 0.13, 5)), i % 3 ? white : M('#e2e2dc', { roughness: 1 }), Math.cos(a) * 0.24 * (1 - h * 0.3), 0.5 + h * 0.42, -0.22 + Math.sin(a) * 0.12, { rx: -1.2 - h, rz: Math.cos(a) * 0.8, cast: false });
   }
-  part(body, G('sgTail', () => geo.cone(0.16, 0.36, 7)), grey, 0, 0.66, 0.46, { rx: 1.95 });
-  part(body, G('sgTailTip', () => geo.cone(0.1, 0.16, 6)), M('#1a1a1a'), 0, 0.71, 0.62, { rx: 1.95, cast: false });
+  part(body, G('sgTail', () => new ConeGeometry(0.16, 0.36, 7)), grey, 0, 0.66, 0.46, { rx: 1.95 });
+  part(body, G('sgTailTip', () => new ConeGeometry(0.1, 0.16, 6)), M('#1a1a1a'), 0, 0.71, 0.62, { rx: 1.95, cast: false });
   const head = pivot(body, 0, 0.98, -0.3);
-  part(head, G('sgHead', () => geo.sphere(0.17, 16)), white, 0, 0, 0, { sz: 1.1 });
-  for (let i = 0; i < 6; i++) part(head, G('sgCrest', () => geo.cone(0.03, 0.1, 4)), white, -0.06 + i * 0.025, 0.15, 0.03, { rx: 0.4 + (i % 2) * 0.3, rz: (i - 2.5) * 0.25, cast: false });
-  part(head, G('sgBeakU', () => geo.cone(0.06, 0.26, 8)), yellow, 0, -0.01, -0.24, { rx: -Math.PI / 2 - 0.12 });
-  part(head, G('sgBeakHook', () => geo.sphere(0.03, 8)), M('#e8a020'), 0, -0.04, -0.36, { cast: false });
-  part(head, G('sgBeakL', () => geo.cone(0.045, 0.2, 8)), yellow, 0, -0.06, -0.21, { rx: -Math.PI / 2 + 0.2 });
-  part(head, G('sgSpot', () => geo.sphere(0.018, 6)), M('#d8202a'), 0, -0.075, -0.29, { cast: false });
+  part(head, G('sgHead', () => new SphereGeometry(0.17, 20, 14)), white, 0, 0, 0, { sz: 1.1 });
+  for (let i = 0; i < 6; i++) part(head, G('sgCrest', () => new ConeGeometry(0.03, 0.1, 4)), white, -0.06 + i * 0.025, 0.15, 0.03, { rx: 0.4 + (i % 2) * 0.3, rz: (i - 2.5) * 0.25, cast: false });
+  // the hooked beak with its red spot, set in a smug grin
+  part(head, G('sgBeakU', () => new ConeGeometry(0.06, 0.26, 8)), yellow, 0, -0.01, -0.24, { rx: -Math.PI / 2 - 0.12 });
+  part(head, G('sgBeakHook', () => new SphereGeometry(0.03, 8, 6)), M('#e8a020'), 0, -0.04, -0.36, { cast: false });
+  part(head, G('sgBeakL', () => new ConeGeometry(0.045, 0.2, 8)), yellow, 0, -0.06, -0.21, { rx: -Math.PI / 2 + 0.2 });
+  part(head, G('sgSpot', () => new SphereGeometry(0.018, 8, 6)), M('#d8202a'), 0, -0.075, -0.29, { cast: false });
+  part(head, G('sgSmirk', () => new TorusGeometry(0.06, 0.006, 4, 10, Math.PI * 0.6)), M('#7a5a10'), 0.02, -0.05, -0.16, { rz: Math.PI * 1.15, ry: 0.4, cast: false });
+  // shifty half-lidded eyes (yellow iris), one behind a bottle-cap monocle
   const eyes = [];
   for (const s of [-1, 1]) {
     const e = pivot(head, s * 0.09, 0.045, -0.1);
-    part(e, G('sgEyeW', () => geo.sphere(0.042, 12)), M('#fbf6d8', { roughness: 0.2 }), 0, 0, 0, { cast: false });
-    const pupil = part(e, G('sgIris', () => geo.sphere(0.026, 8)), M('#d8c22a', { roughness: 0.2 }), 0, 0, -0.03, { cast: false, sz: 0.5 });
-    part(pupil, G('sgPupil', () => geo.sphere(0.012, 6)), M('#0a0a0a'), 0, 0, -0.012, { cast: false });
-    part(e, G('sgBrow', () => geo.box(0.09, 0.02, 0.03)), dark, 0, 0.05, -0.02, { rz: s * -0.45, cast: false });
+    part(e, G('sgEyeW', () => new SphereGeometry(0.042, 14, 10)), M('#fbf6d8', { roughness: 0.2 }), 0, 0, 0, { cast: false });
+    const pupil = part(e, G('sgIris', () => new SphereGeometry(0.026, 10, 8)), M('#d8c22a', { roughness: 0.2 }), 0, 0, -0.03, { cast: false, sz: 0.5 });
+    part(pupil, G('sgPupil', () => new SphereGeometry(0.012, 8, 6)), M('#0a0a0a'), 0, 0, -0.012, { cast: false });
+    part(e, G('sgLid', () => new SphereGeometry(0.046, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)), M('#8a8f96', { roughness: 0.8 }), 0, 0, 0, { rx: -0.55, cast: false }); // heavy, suspicious lid
+    part(e, G('sgBrow', () => new BoxGeometry(0.09, 0.02, 0.03)), dark, 0, 0.05, -0.02, { rz: s * -0.45, cast: false });
     eyes.push({ pupil, r: 0.04, ox: 0, oy: 0, vx: 0, vy: 0 });
   }
   const mono = pivot(head, -0.09, 0.045, -0.15);
-  part(mono, G('sgCap', () => geo.cyl(0.058, 0.062, 0.018, 16)), M('#1d3f8a', { metalness: 0.8, roughness: 0.3 }), 0, 0, 0, { rx: Math.PI / 2 });
-  part(mono, G('sgCapLens', () => geo.circle(0.044, 14)), TM('monoGlass', () => mkMat('#e8f4ff', { roughness: 0.02, transparent: true, opacity: 0.35, clearcoat: 1 })), 0, 0, -0.011, { ry: Math.PI, cast: false });
+  part(mono, G('sgCap', () => new CylinderGeometry(0.058, 0.062, 0.018, 21)), M('#1d3f8a', { metalness: 0.8, roughness: 0.3 }), 0, 0, 0, { rx: Math.PI / 2 });
+  part(mono, G('sgCapLens', () => new CircleGeometry(0.044, 16)), TM('monoGlass', () => new MeshPhysicalMaterial({ color: '#e8f4ff', roughness: 0.02, transparent: true, opacity: 0.35, clearcoat: 1 })), 0, 0, -0.011, { ry: Math.PI, cast: false });
+  for (let i = 0; i < 6; i++) part(mono, G('sgChain', () => new TorusGeometry(0.01, 0.003, 4, 8)), M('#d8b040', { metalness: 0.9, roughness: 0.3 }), -0.02 + i * 0.012, -0.06 - i * 0.022, 0.0, { ry: i % 2 ? Math.PI / 2 : 0, cast: false });
+  // layered wings with dark tips
   const wings = [];
   for (const s of [-1, 1]) {
     const w = pivot(body, s * 0.25, 0.72, 0);
-    part(w, G('sgWing', () => geo.box(0.52, 0.04, 0.46)), grey, s * 0.25, 0, 0);
-    part(w, G('sgWing2', () => geo.box(0.4, 0.035, 0.34)), M('#b8bec4', { roughness: 0.9 }), s * 0.2, 0.025, -0.04, { cast: false });
-    part(w, G('sgWingTip', () => geo.box(0.2, 0.03, 0.3)), M('#1d1d1d'), s * 0.56, -0.005, 0.08, { cast: false });
+    part(w, G('sgWing', () => new BoxGeometry(0.52, 0.04, 0.46)), grey, s * 0.25, 0, 0);
+    part(w, G('sgWing2', () => new BoxGeometry(0.4, 0.035, 0.34)), M('#b8bec4', { roughness: 0.9 }), s * 0.2, 0.025, -0.04, { cast: false });
+    part(w, G('sgWingTip', () => new BoxGeometry(0.2, 0.03, 0.3)), M('#1d1d1d'), s * 0.56, -0.005, 0.08, { cast: false });
     wings.push(w);
   }
+  // the stolen tinny, held to the chest
   const can = pivot(body, 0.12, 0.6, -0.36);
-  part(can, G('sgCan', () => geo.cyl(0.07, 0.07, 0.24, 12)), TM('canLbl', () => mkMat('#ffffff', { map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0, { rz: 0.25 });
-  part(can, G('sgCanTop', () => geo.cyl(0.066, 0.07, 0.02, 12)), M('#c8ccd0', { metalness: 0.9, roughness: 0.25 }), -0.03, 0.12, 0, { rz: 0.25, cast: false });
-  root.userData = { parts: { body, legs, head, wings, chip: can, eyes } };
+  part(can, G('sgCan', () => new CylinderGeometry(0.07, 0.07, 0.24, 16)), TM('canLbl', () => new MeshPhysicalMaterial({ map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0, { rz: 0.25 });
+  part(can, G('sgCanTop', () => new CylinderGeometry(0.066, 0.07, 0.02, 16)), M('#c8ccd0', { metalness: 0.9, roughness: 0.25 }), -0.03, 0.12, 0, { rz: 0.25, cast: false });
+  root.userData.parts = { body, legs, head, wings, chip: can, eyes };
   return root;
 }
 
 // ------------------------------------------------------------------ POSSUM BURGLAR
+// Wide unhinged eyes and a toothy grin, bushy ringed tail (tied with a scrap of cloth), green bandana, patched leather
+// vest and tool belt, a grappling hook in one paw and a pine cone in the other, and a bulging SWAG sack.
 export function makePossum() {
-  const root = ent(), body = pivot(root);
+  const root = new Group(), body = pivot(root, 0, 0, 0);
   const fur = M('#6e6258', { roughness: 1 }), furL = M('#b0a496', { roughness: 1 }), furD = M('#2e2824', { roughness: 1 }), pink = M('#e7a0a8', { roughness: 0.6 });
-  const leather = M('#4a301a', { roughness: 0.75 }), green = M('#2f7a3e', { roughness: 0.9 });
+  const leather = M('#5a3a22', { roughness: 0.75 }), green = M('#4a6a3a', { roughness: 0.95 });
   const legs = [];
   for (const s of [-1, 1]) {
-    const l = pivot(body, s * 0.18, 0.32, 0);
-    part(l, G('pbLeg', () => geo.cyl(0.08, 0.065, 0.3, 10)), fur, 0, -0.15, 0);
-    part(l, G('pbFoot', () => geo.sphere(0.07, 8)), pink, 0, -0.3, -0.06, { sy: 0.5, sz: 1.5 });
+    const l = pivot(body, s * 0.17, 0.3, 0.04);
+    part(l, G('pbLeg', () => new CylinderGeometry(0.08, 0.065, 0.3, 10)), fur, 0, -0.15, 0);
+    part(l, G('pbFoot', () => new SphereGeometry(0.07, 10, 8)), pink, 0, -0.3, -0.06, { sy: 0.5, sz: 1.5 });
     legs.push(l);
   }
-  part(body, G('pbBody', () => geo.sphere(0.34, 16)), fur, 0, 0.56, 0, { sy: 1.15 });
-  part(body, G('pbBelly', () => geo.sphere(0.24, 14)), furL, 0, 0.5, -0.15);
-  part(body, G('pbVest', () => geo.cyl(0.33, 0.35, 0.36, 14)), M('#5a3a22', { roughness: 0.75 }), 0, 0.62, 0.02, { sz: 0.95 });
-  part(body, G('pbBelt', () => geo.cyl(0.35, 0.35, 0.05, 14)), M('#3a2414', { roughness: 0.7 }), 0, 0.44, 0);
+  part(body, G('pbBody', () => new SphereGeometry(0.34, 20, 14)), fur, 0, 0.56, 0, { sy: 1.15 });
+  part(body, G('pbBelly', () => new SphereGeometry(0.24, 16, 12)), furL, 0, 0.5, -0.15);
+  // patched leather vest + belt with tools
+  part(body, G('pbVest', () => new CylinderGeometry(0.33, 0.35, 0.36, 16, 1, true)), TM('pbVestMat', () => new MeshPhysicalMaterial({ color: '#5a3a22', roughness: 0.75, side: DoubleSide })), 0, 0.62, 0.02, { sz: 0.95 });
+  part(body, G('pbPatch', () => new PlaneGeometry(0.1, 0.09)), M('#7a5a3a', { roughness: 0.9 }), 0.2, 0.66, -0.26, { ry: Math.PI + 0.5, cast: false });
+  part(body, G('pbBelt', () => new CylinderGeometry(0.35, 0.35, 0.05, 16)), M('#3a2414', { roughness: 0.7 }), 0, 0.44, 0);
+  part(body, G('pbPouch', () => new BoxGeometry(0.1, 0.12, 0.07)), leather, -0.27, 0.42, -0.12, { ry: 0.6 });
+  part(body, G('pbWrench', () => new BoxGeometry(0.025, 0.16, 0.012)), M('#9aa0a6', { metalness: 0.9, roughness: 0.3 }), 0.25, 0.42, -0.2, { rz: 0.3, cast: false });
+  // the SWAG sack, bulging with loot
   const sack = pivot(body, 0, 0.78, 0.33);
-  part(sack, G('pbSack', () => geo.sphere(0.3, 14)), TM('swag', () => mkMat('#ffffff', { map: TEX.burlap('SWAG'), roughness: 1 })), 0, 0, 0, { sy: 1.05, ry: Math.PI });
-  part(sack, G('pbNeck', () => geo.cyl(0.08, 0.13, 0.12, 10)), TM('burlapPlain', () => mkMat('#ffffff', { map: TEX.burlap(''), roughness: 1 })), 0, 0.32, 0);
+  part(sack, G('pbSack', () => new SphereGeometry(0.3, 18, 14)), TM('swag', () => new MeshPhysicalMaterial({ map: TEX.burlap('SWAG'), roughness: 1, sheen: 0.5, sheenColor: new Color('#e0c090') })), 0, 0, 0, { sy: 1.05, ry: Math.PI });
+  part(sack, G('pbNeck', () => new CylinderGeometry(0.08, 0.13, 0.12, 12)), TM('burlapPlain', () => new MeshStandardMaterial({ map: TEX.burlap(''), roughness: 1 })), 0, 0.32, 0);
+  part(sack, G('pbRope', () => new TorusGeometry(0.085, 0.015, 6, 14)), M('#c8a870', { roughness: 1 }), 0, 0.3, 0, { rx: Math.PI / 2, cast: false });
+  part(sack, G('pbSpoon', () => new CylinderGeometry(0.008, 0.008, 0.2, 5)), M('#d0d4d8', { metalness: 1, roughness: 0.2 }), 0.03, 0.44, 0, { rz: 0.3, cast: false });
+  part(sack, G('pbClock', () => new CylinderGeometry(0.04, 0.04, 0.015, 14)), M('#d8b040', { metalness: 0.9, roughness: 0.3 }), -0.04, 0.4, 0.02, { rx: 1.2, cast: false });
+  part(sack, G('pbKey', () => new TorusGeometry(0.02, 0.006, 4, 10)), M('#b88a3a', { metalness: 0.9 }), 0.12, 0.1, -0.24, { cast: false });
+  for (const s of [-1, 1]) part(body, G('pbStrap', () => new TorusGeometry(0.3, 0.015, 4, 16, Math.PI * 0.7)), M('#c8a870', { roughness: 1 }), s * 0.18, 0.72, 0.05, { ry: Math.PI / 2, rz: 0.3 * s, cast: false });
+  // head: big round skull, huge unhinged eyes, toothy grin, pink nose, big ears, whiskers, green bandana
   const head = pivot(body, 0, 1.0, -0.06);
-  part(head, G('pbHead', () => geo.sphere(0.25, 16)), fur, 0, 0, 0);
-  part(head, G('pbMuzzle', () => geo.sphere(0.13, 12)), furL, 0, -0.07, -0.19, { sz: 1.1 });
-  part(head, G('pbNose', () => geo.sphere(0.05, 8)), pink, 0, -0.03, -0.32, { sy: 0.8 });
+  part(head, G('pbHead', () => new SphereGeometry(0.25, 20, 16)), fur, 0, 0, 0);
+  part(head, G('pbMuzzle', () => new SphereGeometry(0.13, 14, 10)), furL, 0, -0.07, -0.19, { sz: 1.1 });
+  part(head, G('pbNose', () => new SphereGeometry(0.05, 10, 8)), pink, 0, -0.03, -0.32, { sy: 0.8 });
   for (const s of [-1, 1]) {
-    part(head, G('pbEar', () => geo.sphere(0.1, 10)), fur, s * 0.17, 0.2, 0, { sx: 0.55, sy: 1.25, rz: s * 0.4 });
-    part(head, G('pbEarIn', () => geo.sphere(0.075, 8)), pink, s * 0.17, 0.2, -0.04, { sx: 0.4, sy: 1.1, rz: s * 0.4, cast: false });
+    part(head, G('pbEar', () => new SphereGeometry(0.1, 12, 8)), fur, s * 0.17, 0.2, 0.0, { sx: 0.55, sy: 1.25, rz: s * 0.4 });
+    part(head, G('pbEarIn', () => new SphereGeometry(0.075, 10, 8)), pink, s * 0.17, 0.2, -0.04, { sx: 0.4, sy: 1.1, rz: s * 0.4, cast: false });
+    for (let k = 0; k < 3; k++) part(head, G('pbWhisk', () => new CylinderGeometry(0.0025, 0.0025, 0.22, 3)), M('#f0f0f0'), s * 0.14, -0.06 - k * 0.02, -0.24, { rz: Math.PI / 2 + s * (k - 1) * 0.15, cast: false });
   }
   const eyes = [];
   googly(head, 0.1, 0.07, -0.18, 0.1, eyes);
-  for (const s of [-1, 1]) part(head, G('pbBrow', () => geo.box(0.1, 0.022, 0.03)), furD, s * 0.1, 0.19, -0.2, { rz: s * 0.35, cast: false });
-  part(head, G('pbMouth', () => geo.sphere(0.09, 10)), M('#4a1a14'), 0, -0.11, -0.25, { sx: 1.3, sy: 0.5, sz: 0.5, cast: false });
-  for (let i = 0; i < 6; i++) part(head, G('pbTooth', () => geo.cone(0.012, 0.035, 4)), M('#fffbe6', { roughness: 0.3 }), -0.075 + i * 0.03, -0.115, -0.275, { rx: Math.PI, cast: false });
-  part(head, G('pbBandana', () => geo.torus(0.2, 0.04, 6, 14)), green, 0, -0.17, 0.02, { rx: Math.PI / 2 + 0.2 });
+  for (const s of [-1, 1]) part(head, G('pbBrow', () => new BoxGeometry(0.1, 0.022, 0.03)), furD, s * 0.1, 0.19, -0.2, { rz: s * 0.35, cast: false }); // raised, manic
+  part(head, G('pbMouth', () => new SphereGeometry(0.09, 14, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5)), M('#4a1a14'), 0, -0.11, -0.25, { sx: 1.3, sz: 0.5, cast: false });
+  for (let i = 0; i < 6; i++) part(head, G('pbTooth', () => new ConeGeometry(0.012, 0.035, 4)), M('#fffbe6', { roughness: 0.3 }), -0.075 + i * 0.03, -0.115, -0.275, { rx: Math.PI, cast: false });
+  part(head, G('pbBandana', () => new TorusGeometry(0.2, 0.04, 6, 16)), green, 0, -0.17, 0.02, { rx: Math.PI / 2 + 0.2 });
+  part(head, G('pbBandanaTri', () => new ConeGeometry(0.12, 0.16, 3)), green, 0, -0.26, -0.13, { rx: Math.PI + 0.4, cast: false });
+  // bushy ringed tail: a tapering chain of alternating dark / grey puffs, with a cloth tie
   const tail = pivot(body, 0, 0.36, 0.3);
   for (let i = 0; i < 10; i++) {
     const r = 0.13 - i * 0.006, a = i * 0.22;
-    part(tail, G('pbRing' + i, () => geo.sphere(r, 10)), i % 2 ? furD : fur, 0, Math.sin(a) * 0.55 + i * 0.03, 0.06 + Math.cos(a) * 0.1 + i * 0.07, { cast: i % 3 === 0 });
+    part(tail, G('pbRing' + i, () => new SphereGeometry(r, 12, 10)), i % 2 ? furD : fur, 0, Math.sin(a) * 0.55 + i * 0.03, 0.06 + Math.cos(a) * 0.1 + i * 0.07, { cast: i % 3 === 0 });
   }
+  part(tail, G('pbTie', () => new TorusGeometry(0.11, 0.02, 4, 12)), M('#8a3a2a', { roughness: 0.9 }), 0, 0.48, 0.5, { rx: 1.2, cast: false });
+  // throwing arm (pine cone) and the grappling-hook arm
   const arm = pivot(body, 0.3, 0.75, -0.1);
-  part(arm, G('pbArm', () => geo.cyl(0.05, 0.045, 0.35, 8)), fur, 0, -0.15, 0);
-  part(arm, G('pbGlove', () => geo.sphere(0.055, 8)), leather, 0, -0.32, 0);
-  const cone = part(arm, G('pcone', () => geo.cone(0.1, 0.24, 8)), M('#7a4a22', { roughness: 1 }), 0, -0.4, 0, { rx: Math.PI });
+  part(arm, G('pbArm', () => new CylinderGeometry(0.05, 0.045, 0.35, 8)), fur, 0, -0.15, 0);
+  part(arm, G('pbGlove', () => new SphereGeometry(0.055, 10, 8)), leather, 0, -0.32, 0);
+  const cone = part(arm, G('pcone', () => new ConeGeometry(0.1, 0.24, 8)), M('#7a4a22', { roughness: 1 }), 0, -0.4, 0, { rx: Math.PI });
   const hookArm = pivot(body, -0.3, 0.8, -0.1);
-  hookArm.setLocalEulerAngles(-1.9 * R2D, 0, -0.3 * R2D);
-  part(hookArm, G('pbArm', () => geo.cyl(0.05, 0.045, 0.35, 8)), fur, 0, -0.15, 0);
+  hookArm.rotation.set(-1.9, 0, -0.3);
+  part(hookArm, G('pbArm', () => new CylinderGeometry(0.05, 0.045, 0.35, 8)), fur, 0, -0.15, 0);
+  part(hookArm, G('pbGlove', () => new SphereGeometry(0.055, 10, 8)), leather, 0, -0.32, 0);
   const hook = pivot(hookArm, 0, -0.36, 0);
   const steel = M('#9aa2aa', { metalness: 0.95, roughness: 0.25 });
-  part(hook, G('pbHookShaft', () => geo.cyl(0.012, 0.012, 0.22, 6)), steel, 0, -0.08, 0);
-  for (let i = 0; i < 3; i++) part(hook, G('pbProng', () => geo.torus(0.05, 0.01, 4, 8)), steel, Math.cos(i * 2.09) * 0.03, -0.2, Math.sin(i * 2.09) * 0.03, { ry: i * 2.09, rz: Math.PI * 0.6, cast: false });
-  root.userData = { parts: { body, legs, head, tail, arm, cone, eyes, hook } };
+  part(hook, G('pbHookShaft', () => new CylinderGeometry(0.012, 0.012, 0.22, 6)), steel, 0, -0.08, 0);
+  for (let i = 0; i < 3; i++) part(hook, G('pbProng', () => new TorusGeometry(0.05, 0.01, 4, 8, Math.PI * 0.8)), steel, Math.cos(i * 2.09) * 0.03, -0.2, Math.sin(i * 2.09) * 0.03, { ry: i * 2.09, rz: Math.PI * 0.6, cast: false });
+  part(hook, G('pbRopeCoil', () => new TorusGeometry(0.07, 0.014, 6, 16)), M('#c8a870', { roughness: 1 }), 0, 0.06, 0, { rx: Math.PI / 2, cast: false });
+  root.userData.parts = { body, legs, head, tail, arm, cone, eyes, hook };
   return root;
 }
 
 // ------------------------------------------------------------------ THE GRIM CUTTER (feral ride-on mower)
+// Rune-etched dark iron armour, glowing red headlight eyes, a snarling fanged grille with a spiked bumper, a skull on
+// the hood, spiked mud-caked tyres, horned seat with chains, spinning rusty blades and twin smoking exhausts.
 export function makeMower() {
-  const root = ent(), body = pivot(root);
-  const iron = TM('ironRunes', () => mkMat('#ffffff', { map: TEX.ironRunes(), emissiveMap: TEX.runeGlow(), emissive: '#ff3a1a', emissiveIntensity: 1.4, metalness: 0.75, roughness: 0.55, clearcoat: 0.2 }));
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const iron = TM('ironRunes', () => new MeshPhysicalMaterial({ map: TEX.ironRunes(), emissiveMap: TEX.runeGlow(), emissive: new Color('#ff3a1a'), emissiveIntensity: 1.4, metalness: 0.75, roughness: 0.55, clearcoat: 0.2 }));
   const darkIron = M('#2a2b2e', { metalness: 0.8, roughness: 0.5 }), rust = M('#6b3a1e', { metalness: 0.5, roughness: 0.8 }), black = M('#141414', { roughness: 0.9 });
   const bone = M('#e8dcc0', { roughness: 0.7 }), fang = M('#e8e4d8', { roughness: 0.35 });
-  part(body, G('gcDeck', () => geo.box(1.6, 0.25, 2.0)), darkIron, 0, 0.36, 0);
-  part(body, G('gcBody', () => geo.box(1.25, 0.5, 1.75)), iron, 0, 0.72, 0.05);
-  part(body, G('gcHood', () => geo.box(1.1, 0.5, 0.9)), iron, 0, 1.0, -0.45);
-  part(body, G('gcHoodSlope', () => geo.box(1.08, 0.12, 0.5)), iron, 0, 1.28, -0.62, { rx: 0.35 });
-  part(body, G('gcMaw', () => geo.box(0.9, 0.34, 0.08)), M('#0a0505'), 0, 0.78, -0.9);
+  part(body, G('gcDeck', () => new BoxGeometry(1.6, 0.25, 2.0)), darkIron, 0, 0.36, 0);
+  part(body, G('gcBody', () => new BoxGeometry(1.25, 0.5, 1.75)), iron, 0, 0.72, 0.05);
+  part(body, G('gcHood', () => new BoxGeometry(1.1, 0.5, 0.9)), iron, 0, 1.0, -0.45);
+  part(body, G('gcHoodSlope', () => new BoxGeometry(1.08, 0.12, 0.5)), iron, 0, 1.28, -0.62, { rx: 0.35 });
+  // the snarling face: dark maw, fangs top & bottom, glowing angry eyes under heavy brows
+  part(body, G('gcMaw', () => new BoxGeometry(0.9, 0.34, 0.08)), M('#0a0505'), 0, 0.78, -0.9);
   for (let i = 0; i < 7; i++) {
-    part(body, G('gcFangT', () => geo.cone(0.045, 0.2, 5)), fang, -0.36 + i * 0.12, 0.88, -0.93, { rx: Math.PI, cast: false });
-    part(body, G('gcFangB', () => geo.cone(0.04, 0.15, 5)), fang, -0.3 + i * 0.1, 0.66, -0.93, { cast: false });
+    part(body, G('gcFangT', () => new ConeGeometry(0.045, 0.2, 5)), fang, -0.36 + i * 0.12, 0.88, -0.93, { rx: Math.PI, cast: false });
+    part(body, G('gcFangB', () => new ConeGeometry(0.04, 0.15, 5)), fang, -0.3 + i * 0.1, 0.66, -0.93, { cast: false });
   }
   const eyes = [];
   for (const s of [-1, 1]) {
     const e = pivot(body, s * 0.3, 1.08, -0.9);
-    part(e, G('gcEyeSock', () => geo.cyl(0.15, 0.15, 0.06, 12)), black, 0, 0, 0, { rx: Math.PI / 2, cast: false });
-    const pupil = part(e, G('gcEye', () => geo.sphere(0.11, 12)), M('#ff2a1a', { emissive: '#ff1a0a', emissiveIntensity: 6, roughness: 0.2 }), 0, 0, -0.03, { cast: false, sz: 0.6 });
-    part(e, G('gcBrow', () => geo.box(0.38, 0.08, 0.1)), darkIron, 0, 0.13, -0.03, { rz: s * 0.5, cast: false });
+    part(e, G('gcEyeSock', () => new CylinderGeometry(0.15, 0.15, 0.06, 16)), black, 0, 0, 0, { rx: Math.PI / 2, cast: false });
+    const pupil = part(e, G('gcEye', () => new SphereGeometry(0.11, 16, 12)), M('#ff2a1a', { emissive: '#ff1a0a', emissiveIntensity: 6, roughness: 0.2 }), 0, 0, -0.03, { cast: false, sz: 0.6 });
+    part(e, G('gcBrow', () => new BoxGeometry(0.38, 0.08, 0.1)), darkIron, 0, 0.13, -0.03, { rz: s * 0.5, cast: false });
     eyes.push({ pupil, r: 0.04, ox: 0, oy: 0, vx: 0, vy: 0 });
   }
-  part(body, G('gcBumper', () => geo.box(1.5, 0.16, 0.16)), rust, 0, 0.45, -1.05);
-  for (let i = 0; i < 5; i++) part(body, G('gcSpike', () => geo.cone(0.05, 0.3, 6)), M('#8a8f94', { metalness: 0.9, roughness: 0.4 }), -0.6 + i * 0.3, 0.45, -1.25, { rx: -Math.PI / 2 });
-  part(body, G('gcSkull', () => geo.sphere(0.15, 12)), bone, 0.1, 1.42, -0.55, { sy: 0.9 });
-  part(body, G('gcJaw', () => geo.box(0.16, 0.06, 0.12)), bone, 0.1, 1.31, -0.62);
-  part(body, G('gcSeat', () => geo.box(0.62, 0.12, 0.52)), black, 0, 1.05, 0.48);
-  part(body, G('gcBack', () => geo.box(0.62, 0.62, 0.12)), darkIron, 0, 1.38, 0.74);
-  for (const s of [-1, 1]) part(body, G('gcHorn', () => geo.cone(0.07, 0.42, 8)), bone, s * 0.36, 1.78, 0.74, { rz: -s * 0.6 });
-  part(body, G('gcCol', () => geo.cyl(0.04, 0.04, 0.5, 6)), black, 0, 1.35, -0.05, { rx: 0.4 });
-  part(body, G('gcWheel', () => geo.torus(0.2, 0.035, 6, 14)), black, 0, 1.58, -0.15, { rx: 1.2 });
+  // spiked bumper
+  part(body, G('gcBumper', () => new BoxGeometry(1.5, 0.16, 0.16)), rust, 0, 0.45, -1.05);
+  for (let i = 0; i < 5; i++) part(body, G('gcSpike', () => new ConeGeometry(0.05, 0.3, 6)), M('#8a8f94', { metalness: 0.9, roughness: 0.4 }), -0.6 + i * 0.3, 0.45, -1.25, { rx: -Math.PI / 2 });
+  // skull on the hood, wrapped in vines
+  part(body, G('gcSkull', () => new SphereGeometry(0.15, 14, 12)), bone, 0.1, 1.42, -0.55, { sy: 0.9 });
+  part(body, G('gcJaw', () => new BoxGeometry(0.16, 0.06, 0.12)), bone, 0.1, 1.31, -0.62);
+  for (const s of [-1, 1]) part(body, G('gcSkullEye', () => new SphereGeometry(0.035, 8, 6)), M('#0a0505'), 0.1 + s * 0.055, 1.44, -0.68, { cast: false });
+  for (let i = 0; i < 4; i++) part(body, G('gcVine', () => new TorusGeometry(0.16, 0.012, 4, 12, Math.PI * 1.2)), M('#4a6a2a', { roughness: 0.9 }), 0.1, 1.4, -0.55, { rx: i * 0.8, ry: i * 1.3, cast: false });
+  // seat with horns and chains, steering wheel
+  part(body, G('gcSeat', () => new BoxGeometry(0.62, 0.12, 0.52)), black, 0, 1.05, 0.48);
+  part(body, G('gcBack', () => new BoxGeometry(0.62, 0.62, 0.12)), darkIron, 0, 1.38, 0.74);
+  for (const s of [-1, 1]) part(body, G('gcHorn', () => new ConeGeometry(0.07, 0.42, 8)), bone, s * 0.36, 1.78, 0.74, { rz: -s * 0.6 });
+  part(body, G('gcSeatEye', () => new SphereGeometry(0.06, 10, 8)), M('#ff2a1a', { emissive: '#ff1a0a', emissiveIntensity: 4 }), 0, 1.5, 0.67, { cast: false });
+  for (let i = 0; i < 8; i++) part(body, G('gcLink', () => new TorusGeometry(0.035, 0.01, 4, 8)), M('#6a6e72', { metalness: 0.9, roughness: 0.4 }), -0.4 + i * 0.1, 1.15 - Math.sin(i / 7 * Math.PI) * 0.15, 0.2, { ry: i % 2 ? Math.PI / 2 : 0, cast: false });
+  part(body, G('gcCol', () => new CylinderGeometry(0.04, 0.04, 0.5, 6)), black, 0, 1.35, -0.05, { rx: 0.4 });
+  part(body, G('gcWheel', () => new TorusGeometry(0.2, 0.035, 6, 16)), black, 0, 1.58, -0.15, { rx: 1.2 });
+  // horn (kept for the honk squash) = the left exhaust; twin smoking exhausts
   const horn = pivot(body, -0.45, 1.3, 0.35);
-  part(horn, G('gcExhaust', () => geo.cyl(0.07, 0.08, 0.6, 10)), rust, 0, 0.15, 0);
+  part(horn, G('gcExhaust', () => new CylinderGeometry(0.07, 0.08, 0.6, 12)), rust, 0, 0.15, 0);
+  part(horn, G('gcExRim', () => new TorusGeometry(0.075, 0.015, 6, 12)), M('#3a3a3a', { metalness: 0.8 }), 0, 0.45, 0, { rx: Math.PI / 2, cast: false });
   const exhaust = pivot(body, 0.45, 1.3, 0.35);
-  part(exhaust, G('gcExhaust', () => geo.cyl(0.07, 0.08, 0.6, 10)), rust, 0, 0.15, 0);
+  part(exhaust, G('gcExhaust', () => new CylinderGeometry(0.07, 0.08, 0.6, 12)), rust, 0, 0.15, 0);
+  part(exhaust, G('gcExRim', () => new TorusGeometry(0.075, 0.015, 6, 12)), M('#3a3a3a', { metalness: 0.8 }), 0, 0.45, 0, { rx: Math.PI / 2, cast: false });
+  // spiked, mud-caked tyres
   const wheels = [];
   for (const [x, z, r] of [[-0.72, -0.62, 0.3], [0.72, -0.62, 0.3], [-0.74, 0.62, 0.42], [0.74, 0.62, 0.42]]) {
     const w = pivot(body, x, r, z);
-    part(w, G('gcTyre' + r, () => geo.cyl(r, r, 0.3, 14)), M('#1a1612', { roughness: 0.95 }), 0, 0, 0, { rz: Math.PI / 2 });
-    part(w, G('gcRim' + r, () => geo.cyl(r * 0.55, r * 0.55, 0.32, 10)), rust, 0, 0, 0, { rz: Math.PI / 2, cast: false });
+    part(w, G('gcTyre' + r, () => new CylinderGeometry(r, r, 0.3, 18)), M('#1a1612', { roughness: 0.95 }), 0, 0, 0, { rz: Math.PI / 2 });
+    part(w, G('gcRim' + r, () => new CylinderGeometry(r * 0.55, r * 0.55, 0.32, 12)), rust, 0, 0, 0, { rz: Math.PI / 2, cast: false });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; part(w, G('gcTyreSpike', () => new ConeGeometry(0.03, 0.12, 5)), M('#8a8f94', { metalness: 0.9, roughness: 0.4 }), Math.sign(x) * 0.12, Math.sin(a) * (r + 0.04), Math.cos(a) * (r + 0.04), { rx: a + Math.PI / 2, cast: false }); }
     wheels.push(w);
   }
-  const blade = part(body, G('gcBlade', () => geo.box(1.4, 0.03, 0.14)), M('#8a5a3a', { metalness: 0.7, roughness: 0.5 }), 0, 0.2, 0, { cast: false });
-  root.userData = { parts: { body, wheels, blade, exhaust, eyes, horn } };
+  const blade = part(body, G('gcBlade', () => new BoxGeometry(1.4, 0.03, 0.14)), M('#8a5a3a', { metalness: 0.7, roughness: 0.5 }), 0, 0.2, 0, { cast: false });
+  root.userData.parts = { body, wheels, blade, exhaust, eyes, horn };
   return root;
 }
 
 // ------------------------------------------------------------------ DAIRY RAM RAIDER (Angry Merino Ram)
+// Thick, mud-splattered fleece held together with bungee cords, crooked neon "OPEN" sign strapped across its back,
+// cardboard dairy crate rigged to its chest overflowing with mince-and-cheese pies & green V cans, and a firework fuse tail.
 export function makeRaider() {
-  const root = ent(), body = pivot(root);
-  const wool = M('#dfd5ba', { roughness: 1 }), woolD = M('#b5a789', { roughness: 1 }), mud = M('#6e5438', { roughness: 0.95 });
-  const hoof = M('#1e1a16', { roughness: 0.85 }), hornMat = M('#c8b68c', { roughness: 0.65 }), card = M('#b8925a', { roughness: 0.9 });
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const wool = M('#dfd5ba', { roughness: 1 });
+  const woolD = M('#b5a789', { roughness: 1 });
+  const mud = M('#6e5438', { roughness: 0.95 });
+  const hoof = M('#1e1a16', { roughness: 0.85 });
+  const hornMat = M('#c8b68c', { roughness: 0.65 });
+  const card = M('#b8925a', { roughness: 0.9 });
+
+  // 4 galloping legs with dark hooves
   const legs = [];
   for (const [x, z] of [[-0.28, -0.42], [0.28, -0.42], [-0.3, 0.42], [0.3, 0.42]]) {
     const l = pivot(body, x, 0.42, z);
-    part(l, G('drLeg', () => geo.cyl(0.08, 0.06, 0.36, 8)), woolD, 0, -0.18, 0);
-    part(l, G('drHoof', () => geo.cyl(0.065, 0.075, 0.1, 8)), hoof, 0, -0.37, 0);
+    part(l, G('drLeg', () => new CylinderGeometry(0.08, 0.06, 0.36, 8)), woolD, 0, -0.18, 0);
+    part(l, G('drHoof', () => new CylinderGeometry(0.065, 0.075, 0.1, 8)), hoof, 0, -0.37, 0);
     legs.push(l);
   }
-  part(body, G('drFleece0', () => geo.sphere(0.56, 16)), wool, 0, 0.78, 0, { sz: 1.35, sy: 0.95 });
+
+  // thick, matted, mud-splattered fleece body + crisscrossing bungee cords
+  part(body, G('drFleece0', () => new SphereGeometry(0.56, 18, 14)), wool, 0, 0.78, 0, { sz: 1.35, sy: 0.95 });
   for (let i = 0; i < 14; i++) {
     const a = i * 2.39, z = -0.48 + (i % 5) * 0.24;
-    part(body, G('drPuff', () => geo.sphere(0.24, 10)), i % 4 === 0 ? mud : i % 2 ? wool : woolD, Math.cos(a) * 0.38, 0.78 + Math.sin(a) * 0.28, z, { cast: false });
+    part(body, G('drPuff', () => new SphereGeometry(0.24, 10, 8)), i % 4 === 0 ? mud : i % 2 ? wool : woolD, Math.cos(a) * 0.38, 0.78 + Math.sin(a) * 0.28, z, { cast: false });
   }
   for (const [z, col] of [[-0.2, '#e85a2a'], [0.22, '#2a7fd4']]) {
-    part(body, G('drCord', () => geo.torus(0.54, 0.022, 6, 18)), M(col, { roughness: 0.7 }), 0, 0.78, z, { sx: 1.05, sy: 0.98, cast: false });
+    part(body, G('drCord', () => new TorusGeometry(0.54, 0.022, 6, 20)), M(col, { roughness: 0.7 }), 0, 0.78, z, { sx: 1.05, sy: 0.98, cast: false });
   }
+
+  // fierce merino ram head + red-rimmed manic googly eyes + curled horns (lowers to headbutt!)
   const head = pivot(body, 0, 0.96, -0.68);
-  part(head, G('drSkull', () => geo.sphere(0.27, 14)), wool, 0, 0.04, 0, { sz: 1.1 });
-  part(head, G('drSnout', () => geo.box(0.22, 0.2, 0.28)), M('#d6c6b2', { roughness: 0.9 }), 0, -0.05, -0.22, { rx: 0.22 });
-  part(head, G('drMouth', () => geo.box(0.18, 0.07, 0.14)), M('#3a1010'), 0, -0.14, -0.24, { cast: false });
-  for (let i = 0; i < 4; i++) part(head, G('drTooth', () => geo.cone(0.018, 0.045, 4)), M('#fffbe6'), -0.06 + i * 0.04, -0.11, -0.31, { rx: Math.PI, cast: false });
+  part(head, G('drSkull', () => new SphereGeometry(0.27, 16, 12)), wool, 0, 0.04, 0, { sz: 1.1 });
+  part(head, G('drSnout', () => new BoxGeometry(0.22, 0.2, 0.28)), M('#d6c6b2', { roughness: 0.9 }), 0, -0.05, -0.22, { rx: 0.22 });
+  part(head, G('drMouth', () => new BoxGeometry(0.18, 0.07, 0.14)), M('#3a1010'), 0, -0.14, -0.24, { cast: false });
+  for (let i = 0; i < 4; i++) part(head, G('drTooth', () => new ConeGeometry(0.018, 0.045, 4)), M('#fffbe6'), -0.06 + i * 0.04, -0.11, -0.31, { rx: Math.PI, cast: false });
   const eyes = [];
   for (const s of [-1, 1]) {
-    part(head, G('drEyeRim', () => geo.sphere(0.078, 8)), M('#c83030', { roughness: 0.5 }), s * 0.14, 0.08, -0.18, { cast: false });
+    part(head, G('drEyeRim', () => new SphereGeometry(0.078, 10, 8)), M('#c83030', { roughness: 0.5 }), s * 0.14, 0.08, -0.18, { cast: false });
     googly(head, s * 0.15, 0.08, -0.21, 0.065, eyes);
-    part(head, G('drHornA', () => geo.torus(0.23, 0.075, 8, 14)), hornMat, s * 0.28, 0.08, 0.02, { ry: s * 0.5, rx: 0.4, rz: s * -0.4 });
-    part(head, G('drHornB', () => geo.cone(0.06, 0.22, 7)), hornMat, s * 0.42, -0.06, -0.16, { rx: -1.1, rz: s * 0.6 });
+    part(head, G('drHornA', () => new TorusGeometry(0.23, 0.075, 8, 16, Math.PI * 1.45)), hornMat, s * 0.28, 0.08, 0.02, { ry: s * 0.5, rx: 0.4, rz: s * -0.4 });
+    part(head, G('drHornB', () => new ConeGeometry(0.06, 0.22, 7)), hornMat, s * 0.42, -0.06, -0.16, { rx: -1.1, rz: s * 0.6 });
   }
-  part(body, G('drCrate', () => geo.box(0.76, 0.34, 0.36)), card, 0, 0.56, -0.62, { rx: 0.18 });
-  for (const x of [-0.24, 0.24]) part(body, G('drVCan', () => geo.cyl(0.06, 0.06, 0.22, 10)), M('#22dd44', { metalness: 0.5, roughness: 0.25 }), x, 0.72, -0.68, { rz: x * 0.9 });
-  for (const [x, y] of [[-0.08, 0.7], [0.1, 0.68], [0, 0.76]]) part(body, G('drPie', () => geo.box(0.18, 0.09, 0.15)), M('#d89a3a', { roughness: 0.7 }), x, y, -0.68, { ry: x * 1.4, rz: y * 0.25 });
-  for (const x of [-0.15, 0.16]) part(body, G('drLump', () => geo.box(0.09, 0.07, 0.09)), M('#ffd21f', { roughness: 0.5 }), x, 0.66, -0.78, { ry: 0.5 });
 
+  // cardboard dairy crate rigged to chest overflowing with mince-and-cheese pies, Pineapple Lumps & green V cans
+  part(body, G('drCrate', () => new BoxGeometry(0.76, 0.34, 0.36)), card, 0, 0.56, -0.62, { rx: 0.18 });
+  for (const x of [-0.24, 0.24]) part(body, G('drVCan', () => new CylinderGeometry(0.06, 0.06, 0.22, 10)), M('#22dd44', { metalness: 0.5, roughness: 0.25 }), x, 0.72, -0.68, { rz: x * 0.9 });
+  for (const [x, y] of [[-0.08, 0.7], [0.1, 0.68], [0, 0.76]]) part(body, G('drPie', () => new BoxGeometry(0.18, 0.09, 0.15)), M('#d89a3a', { roughness: 0.7 }), x, y, -0.68, { ry: x * 1.4, rz: y * 0.25 });
+  for (const x of [-0.15, 0.16]) part(body, G('drLump', () => new BoxGeometry(0.09, 0.07, 0.09)), M('#ffd21f', { roughness: 0.5 }), x, 0.66, -0.78, { ry: 0.5 });
+
+  // crooked neon OPEN sign strapped across its back with bungee cords
   const sign = pivot(body, 0, 1.38, 0.05);
-  sign.setLocalEulerAngles(0.08 * R2D, 0.1 * R2D, -0.14 * R2D);
-  part(sign, G('drSignBox', () => geo.box(0.92, 0.4, 0.1)), M('#121826', { roughness: 0.4 }), 0, 0, 0);
-  const openMat = mkMat('#ffffff', { map: TEX.sign(['OPEN'], '#121826', '#ff6a2b'), emissive: '#ff5a1a', emissiveIntensity: 1.5, roughness: 0.3 });
-  part(sign, G('drSignF', () => geo.plane(0.84, 0.32)), openMat, 0, 0, -0.055, { ry: Math.PI, cast: false });
-  part(sign, G('drSignB', () => geo.plane(0.84, 0.32)), openMat, 0, 0, 0.055, { cast: false });
-  for (const [x, col] of [[-0.28, '#e85a2a'], [0.28, '#2a7fd4']]) part(sign, G('drBungee', () => geo.cyl(0.018, 0.018, 0.65, 6)), M(col, { roughness: 0.7 }), x, -0.05, 0, { rz: x * 0.9, cast: false });
+  sign.rotation.set(0.08, 0.1, -0.14);
+  part(sign, G('drSignBox', () => new BoxGeometry(0.92, 0.4, 0.1)), M('#121826', { roughness: 0.4 }), 0, 0, 0);
+  const openMat = new MeshStandardMaterial({ map: TEX.sign(['OPEN'], '#121826', '#ff6a2b'), emissive: '#ff5a1a', emissiveIntensity: 1.5, roughness: 0.3 });
+  part(sign, G('drSignF', () => new PlaneGeometry(0.84, 0.32)), openMat, 0, 0, -0.055, { ry: Math.PI, cast: false });
+  part(sign, G('drSignB', () => new PlaneGeometry(0.84, 0.32)), openMat, 0, 0, 0.055, { cast: false });
+  for (const [x, col] of [[-0.28, '#e85a2a'], [0.28, '#2a7fd4']]) part(sign, G('drBungee', () => new CylinderGeometry(0.018, 0.018, 0.65, 6)), M(col, { roughness: 0.7 }), x, -0.05, 0, { rz: x * 0.9, cast: false });
 
+  // sputtering firework fuse for a tail
   const fuse = pivot(body, 0, 0.76, 0.72);
-  part(fuse, G('drFuseCord', () => geo.cyl(0.03, 0.04, 0.42, 8)), M('#443322', { roughness: 0.9 }), 0, 0.08, 0.14, { rx: -1.0 });
-  const fuseMat = mkMat('#ff4a1a', { emissive: '#ff3a00', emissiveIntensity: 2.2, roughness: 0.3 });
-  const fuseTip = part(fuse, G('drFuseTip', () => geo.sphere(0.08, 8)), fuseMat, 0, 0.18, 0.32, { cast: false });
+  part(fuse, G('drFuseCord', () => new CylinderGeometry(0.03, 0.04, 0.42, 8)), M('#443322', { roughness: 0.9 }), 0, 0.08, 0.14, { rx: -1.0 });
+  const fuseMat = new MeshStandardMaterial({ color: '#ff4a1a', emissive: '#ff3a00', emissiveIntensity: 2.2, roughness: 0.3 });
+  const fuseTip = part(fuse, G('drFuseTip', () => new SphereGeometry(0.08, 10, 8)), fuseMat, 0, 0.18, 0.32, { cast: false });
 
-  root.userData = { parts: { body, head, eyes, legs, sign, fuseTip, fuseMat } };
+  root.userData.parts = { body, head, eyes, legs, sign, fuseTip, fuseMat };
   return root;
 }
 
 function addLootBeer(body, parts, y = 1.25) {
   const loot = pivot(body, 0.2, y, -0.15);
-  part(loot, G('lbCan', () => geo.cyl(0.11, 0.11, 0.34, 12)), TM('canLbl', () => mkMat('#ffffff', { map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0);
-  part(loot, G('lbTop', () => geo.cyl(0.105, 0.11, 0.03, 12)), M('#d0d4d8', { metalness: 0.9, roughness: 0.2 }), 0, 0.18, 0, { cast: false });
-  for (let i = 0; i < 4; i++) part(loot, G('lbFoam', () => geo.sphere(0.055, 8)), M('#ffffff', { roughness: 0.6 }), Math.cos(i * 1.57) * 0.06, 0.22 + (i % 2) * 0.03, Math.sin(i * 1.57) * 0.06, { cast: false });
-  loot.enabled = false;
+  part(loot, G('lbCan', () => new CylinderGeometry(0.11, 0.11, 0.34, 14)), TM('canLbl', () => new MeshPhysicalMaterial({ map: TEX.canLabel(), roughness: 0.25, metalness: 0.6, clearcoat: 1 })), 0, 0, 0);
+  part(loot, G('lbTop', () => new CylinderGeometry(0.105, 0.11, 0.03, 14)), M('#d0d4d8', { metalness: 0.9, roughness: 0.2 }), 0, 0.18, 0, { cast: false });
+  for (let i = 0; i < 4; i++) part(loot, G('lbFoam', () => new SphereGeometry(0.055, 8, 6)), M('#ffffff', { roughness: 0.6 }), Math.cos(i * 1.57) * 0.06, 0.22 + (i % 2) * 0.03, Math.sin(i * 1.57) * 0.06, { cast: false });
+  loot.visible = false;
   parts.loot = loot;
 }
 
@@ -368,180 +461,228 @@ export const ENEMY_MODEL = {
 
 // health bar (billboarded by the view)
 export function makeHealthBar(width = 0.9) {
-  const g = ent();
-  const bgMat = mkMat('#1b1b1b', { unlit: true, transparent: true, opacity: 0.75, depthWrite: false, doubleSide: true });
-  const fgMat = mkMat('#5cff5c', { unlit: true, transparent: true, opacity: 0.95, depthWrite: false, doubleSide: true });
-  part(g, G('hbbg', () => geo.plane(1, 0.11)), bgMat, 0, 0, 0, { cast: false });
-  const fg = part(g, G('hbfg', () => geo.plane(1, 0.07)), fgMat, 0, 0, 0.002, { cast: false });
-  g.setLocalScale(width, 1, 1);
-  g.userData = {
-    fg, fgMat,
-    setHp: (f) => {
-      const s = Math.max(0.001, Math.min(1, f));
-      fg.setLocalScale(s, 1, 1);
-      fg.setLocalPosition(-0.5 + s * 0.5, 0, 0.002);
-      fgMat.emissive.set(f < 0.35 ? 1 : 0.36, f < 0.35 ? 0.25 : 1, 0.2);
-      fgMat.update();
-    },
-  };
+  const g = new Group();
+  const bg = new Mesh(G('hbbg', () => new PlaneGeometry(1, 0.11)), new MeshBasicMaterial({ color: '#1b1b1b', transparent: true, opacity: 0.75, depthWrite: false }));
+  const fg = new Mesh(G('hbfg', () => { const p = new PlaneGeometry(1, 0.07); p.translate(0.5, 0, 0.001); return p; }), new MeshBasicMaterial({ color: '#5cff5c', depthWrite: false, transparent: true }));
+  fg.position.x = -0.5;
+  g.add(bg, fg); g.scale.set(width, 1, 1);
+  g.renderOrder = 10; bg.renderOrder = 10; fg.renderOrder = 11;
+  g.userData.fg = fg;
   return g;
 }
 
-// ------------------------------------------------------------------ TRAPS (8 Kiwi traps)
-const JANDAL_RING = [
-  [0, -0.78], [0.24, -0.74], [0.34, -0.45], [0.31, -0.1], [0.36, 0.28], [0.38, 0.58],
-  [0.24, 0.80], [0.02, 0.86], [-0.22, 0.76], [-0.38, 0.48], [-0.35, 0.1], [-0.35, -0.45], [-0.24, -0.74],
-];
+// ------------------------------------------------------------------ traps
+function jandalShape() {
+  // anatomical Kiwi jandal footprint (wider rounded toe box, sculpted arch, tapered heel)
+  const s = new Shape();
+  s.moveTo(0, -0.78);
+  s.bezierCurveTo(0.34, -0.78, 0.36, -0.45, 0.31, -0.1);
+  s.bezierCurveTo(0.28, 0.15, 0.44, 0.52, 0.32, 0.74);
+  s.bezierCurveTo(0.18, 0.88, -0.14, 0.90, -0.28, 0.72);
+  s.bezierCurveTo(-0.44, 0.50, -0.34, 0.12, -0.34, -0.15);
+  s.bezierCurveTo(-0.36, -0.48, -0.34, -0.78, 0, -0.78);
+  return s;
+}
 
 function buildJandalMesh() {
-  const j = ent();
-  const blue = M('#1b58d6', { roughness: 0.55 }), white = M('#f4f7fb', { roughness: 0.7 }), strapMat = M('#ffffff', { roughness: 0.45 });
-  part(j, G('jsole', () => geoExtrude(JANDAL_RING, 0.08)), blue, 0, 0, 0);
-  part(j, G('jsoleTop', () => geoExtrude(JANDAL_RING, 0.03)), white, 0, 0, 0.08, { sx: 0.94, sy: 0.94 });
-  part(j, G('jbadge', () => geo.box(0.36, 0.16, 0.015)), M('#ff3b2f', { roughness: 0.5 }), 0, -0.48, 0.115, { cast: false });
-  for (let i = 0; i < 4; i++) part(j, G('jrib', () => geo.box(0.46, 0.05, 0.02)), M('#0f2d73', { roughness: 0.8 }), 0, -0.45 + i * 0.32, -0.02, { cast: false });
-  part(j, G('jstrapL', () => geoTube([new Vec3(0.03, 0.42, 0.12), new Vec3(-0.08, 0.34, 0.3), new Vec3(-0.24, 0.16, 0.25), new Vec3(-0.31, -0.04, 0.1)], 0.042, 12, 6)), strapMat, 0, 0, 0);
-  part(j, G('jstrapR', () => geoTube([new Vec3(0.03, 0.42, 0.12), new Vec3(0.14, 0.32, 0.29), new Vec3(0.28, 0.14, 0.24), new Vec3(0.31, -0.08, 0.1)], 0.042, 12, 6)), strapMat, 0, 0, 0);
-  part(j, G('jpost', () => geo.cyl(0.035, 0.04, 0.14, 8)), strapMat, 0.03, 0.42, 0.14, { rx: Math.PI / 2 });
-  for (const [px, py] of [[0.03, 0.42], [-0.31, -0.04], [0.31, -0.08]]) part(j, G('jplug', () => geo.cyl(0.055, 0.055, 0.03, 8)), blue, px, py, 0.105, { rx: Math.PI / 2, cast: false });
+  const j = new Group();
+  const blue = M('#1b58d6', { roughness: 0.55 });
+  const white = M('#f4f7fb', { roughness: 0.7 });
+  const strapMat = M('#ffffff', { roughness: 0.45 });
+  const sole = new Mesh(G('jsole', () => new ExtrudeGeometry(jandalShape(), { depth: 0.08, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 })), blue);
+  const top = new Mesh(G('jsoleTop', () => new ExtrudeGeometry(jandalShape(), { depth: 0.03, bevelEnabled: false })), white);
+  top.position.z = 0.08; top.scale.set(0.94, 0.94, 1);
+  // heel stripe + underside tread ribs
+  const badge = new Mesh(G('jbadge', () => new BoxGeometry(0.36, 0.16, 0.015)), M('#ff3b2f', { roughness: 0.5 }));
+  badge.position.set(0, -0.48, 0.115);
+  j.add(sole, top, badge);
+  for (let i = 0; i < 4; i++) {
+    const rib = new Mesh(G('jrib', () => new BoxGeometry(0.46, 0.05, 0.02)), M('#0f2d73', { roughness: 0.8 }));
+    rib.position.set(0, -0.45 + i * 0.32, -0.02);
+    j.add(rib);
+  }
+  // classic 3-point Y-shaped thong strap + toe post + side plugs
+  const strapL = new Mesh(G('jstrapL', () => new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(0.03, 0.42, 0.12), new Vector3(-0.08, 0.34, 0.30), new Vector3(-0.24, 0.16, 0.25), new Vector3(-0.31, -0.04, 0.10),
+  ]), 14, 0.042, 7, false)), strapMat);
+  const strapR = new Mesh(G('jstrapR', () => new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(0.03, 0.42, 0.12), new Vector3(0.14, 0.32, 0.29), new Vector3(0.28, 0.14, 0.24), new Vector3(0.31, -0.08, 0.10),
+  ]), 14, 0.042, 7, false)), strapMat);
+  const post = new Mesh(G('jpost', () => new CylinderGeometry(0.035, 0.04, 0.14, 8)), strapMat);
+  post.rotation.x = Math.PI / 2; post.position.set(0.03, 0.42, 0.14);
+  j.add(strapL, strapR, post);
+  for (const [px, py] of [[0.03, 0.42], [-0.31, -0.04], [0.31, -0.08]]) {
+    const plug = new Mesh(G('jplug', () => new CylinderGeometry(0.055, 0.055, 0.03, 8)), blue);
+    plug.rotation.x = Math.PI / 2; plug.position.set(px, py, 0.105);
+    j.add(plug);
+  }
   return j;
 }
 
 export function makeTrap(type) {
-  const root = ent(), P = {};
+  const root = new Group(), P = {};
   if (type === 'wet') {
-    part(root, G('wdeck', () => geo.box(1.96, 0.04, 1.96)), M('#8a6a48', { roughness: 0.25 }), 0, 0.02, 0, { cast: false });
-    part(root, G('wpuddle', () => geo.circle(0.88, 22)), M('#5ad1ff', { roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.55, emissive: '#1e6f9a', emissiveIntensity: 0.45 }), 0, 0.05, 0, { rx: -Math.PI / 2, cast: false, sx: 1.05 });
+    part(root, G('wdeck', () => new BoxGeometry(1.96, 0.04, 1.96)), M('#8a6a48', { roughness: 0.25 }), 0, 0.02, 0, { cast: false });
+    part(root, G('wpuddle', () => new CircleGeometry(0.88, 24)), M('#5ad1ff', { roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.55, emissive: '#1e6f9a', emissiveIntensity: 0.45 }), 0, 0.05, 0, { rx: -Math.PI / 2, cast: false, sx: 1.05 });
     const arrows = pivot(root, 0, 0.07, 0);
-    for (const x of [-0.52, 0, 0.52]) part(arrows, G('warrow', () => geo.cone(0.24, 0.42, 3)), M('#ffffff', { emissive: '#9ff2ff', emissiveIntensity: 0.9, transparent: true, opacity: 0.92 }), x, 0, 0, { rz: -Math.PI / 2, sy: 1, sz: 0.15, cast: false });
+    for (const x of [-0.52, 0, 0.52]) part(arrows, G('warrow', () => { const c = new ConeGeometry(0.25, 0.44, 3); c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.06); c.rotateX(Math.PI / 2); return c; }), M('#ffffff', { emissive: '#9ff2ff', emissiveIntensity: 0.9, transparent: true, opacity: 0.92 }), x, 0, 0, { cast: false });
     const sign = pivot(root, 0.72, 0, 0.72);
-    const signMat = mkMat('#ffffff', { map: TEX.sign(['CAUTION', 'WET', 'DECK'], '#ffd21f', '#111'), roughness: 0.6 });
-    part(sign, G('wsign', () => geo.plane(0.4, 0.6)), signMat, 0, 0.3, 0.1, { rx: -0.28 });
-    part(sign, G('wsign', () => geo.plane(0.4, 0.6)), signMat, 0, 0.3, -0.1, { rx: -0.28, ry: Math.PI });
+    const signMat = new MeshStandardMaterial({ map: TEX.sign(['CAUTION', 'WET', 'DECK'], '#ffd21f', '#111'), roughness: 0.6 });
+    part(sign, G('wsign', () => new PlaneGeometry(0.4, 0.6)), signMat, 0, 0.3, 0.1, { rx: -0.28 });
+    part(sign, G('wsign', () => new PlaneGeometry(0.4, 0.6)), signMat, 0, 0.3, -0.1, { rx: -0.28, ry: Math.PI });
     P.arrows = arrows;
   } else if (type === 'marmite') {
-    const goo = mkMat('#180902', { roughness: 0.03, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 });
-    part(root, G('mpool', () => geo.cyl(0.96, 1.02, 0.06, 20)), goo, 0, 0.03, 0, { cast: false, sz: 0.92 });
+    const goo = new MeshPhysicalMaterial({ color: '#180902', roughness: 0.03, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 });
+    // glossy organic Marmite pool + sticky puddles
+    part(root, G('mpool', () => new CylinderGeometry(0.96, 1.02, 0.06, 24)), goo, 0, 0.03, 0, { cast: false, sz: 0.92 });
     const blobs = [];
-    for (let i = 0; i < 8; i++) blobs.push(part(root, G('mblob', () => geo.sphere(0.18 + (i % 3) * 0.06, 12)), goo, Math.cos(i * 0.8) * 0.58, 0.06, Math.sin(i * 0.8) * 0.58, { sy: 0.32, cast: false }));
+    for (let i = 0; i < 8; i++) {
+      const b = part(root, G('mblob', () => new SphereGeometry(0.18 + (i % 3) * 0.06, 14, 10)), goo, Math.cos(i * 0.8) * 0.58, 0.06, Math.sin(i * 0.8) * 0.58, { sy: 0.32, cast: false });
+      blobs.push(b);
+    }
+    // tipped-over iconic Marmite jar pouring glossy goo into the pool
     const jar = pivot(root, 0.74, 0.14, -0.74);
-    jar.setLocalEulerAngles(0.35 * R2D, -0.7 * R2D, 1.25 * R2D);
-    part(jar, G('mjar', () => geo.cyl(0.18, 0.21, 0.42, 12)), M('#1a0a02', { roughness: 0.1, clearcoat: 0.8 }), 0, 0, 0);
-    part(jar, G('mlbl', () => geo.cyl(0.215, 0.215, 0.18, 12)), mkMat('#ffffff', { map: TEX.sign(['MARMITE'], '#f2c21a', '#b81d18'), roughness: 0.4 }), 0, 0, 0, { cast: false });
-    part(root, G('mlid', () => geo.cyl(0.17, 0.17, 0.08, 10)), M('#ffcf1a', { roughness: 0.35 }), 0.88, 0.04, -0.42);
-    part(root, G('mooze', () => geo.cyl(0.08, 0.18, 0.34, 10)), goo, 0.54, 0.09, -0.54, { rz: 0.65, ry: -0.7, cast: false });
+    jar.rotation.set(0.35, -0.7, 1.25);
+    part(jar, G('mjar', () => new CylinderGeometry(0.18, 0.21, 0.42, 14)), M('#1a0a02', { roughness: 0.1, clearcoat: 0.8 }), 0, 0, 0);
+    part(jar, G('mlbl', () => new CylinderGeometry(0.215, 0.215, 0.18, 14, 1, true)), new MeshStandardMaterial({ map: TEX.sign(['MARMITE'], '#f2c21a', '#b81d18'), roughness: 0.4 }), 0, 0, 0, { cast: false });
+    part(root, G('mlid', () => new CylinderGeometry(0.17, 0.17, 0.08, 12)), M('#ffcf1a', { roughness: 0.35 }), 0.88, 0.04, -0.42);
+    part(root, G('mooze', () => new CylinderGeometry(0.08, 0.18, 0.34, 10)), goo, 0.54, 0.09, -0.54, { rz: 0.65, ry: -0.7, cast: false });
     P.blobs = blobs;
   } else if (type === 'sizzle') {
-    part(root, G('sbase', () => geo.box(1.9, 0.18, 1.9)), M('#2a2a2a', { metalness: 0.6, roughness: 0.5 }), 0, 0.09, 0, { cast: false });
-    const glowMat = mkMat('#ff5a1a', { unlit: true, transparent: true, opacity: 0.25 });
-    const glow = part(root, G('sglow', () => geo.plane(1.7, 1.7)), glowMat, 0, 0.185, 0, { rx: -Math.PI / 2, cast: false });
-    for (let i = 0; i < 9; i++) part(root, G('sbar', () => geo.box(0.04, 0.04, 1.8)), M('#777777', { metalness: 0.8, roughness: 0.3 }), -0.8 + i * 0.2, 0.21, 0, { cast: false });
-    for (let i = 0; i < 5; i++) part(root, G('ssnag', () => geo.capsule(0.06, 0.45)), M('#8a3d1a', { roughness: 0.4 }), -0.6 + i * 0.3, 0.27, (i % 2) * 0.4 - 0.2, { rx: Math.PI / 2 });
-    part(root, G('sbread', () => geo.box(0.3, 0.05, 0.3)), M('#f2d6a0'), 0.65, 0.25, 0.6, { ry: 0.3 });
-    part(root, G('ssauce', () => geo.cyl(0.06, 0.07, 0.3, 8)), M('#d81f1f', { roughness: 0.3 }), -0.75, 0.33, 0.7);
-    P.glow = glow; P.glowMat = glowMat;
+    part(root, G('sbase', () => new BoxGeometry(1.9, 0.18, 1.9)), M('#2a2a2a', { metalness: 0.6, roughness: 0.5 }), 0, 0.09, 0, { cast: false });
+    const glow = part(root, G('sglow', () => new PlaneGeometry(1.7, 1.7)), new MeshBasicMaterial({ color: '#ff5a1a', transparent: true, opacity: 0.25 }), 0, 0.185, 0, { rx: -Math.PI / 2, cast: false });
+    for (let i = 0; i < 9; i++) part(root, G('sbar', () => new BoxGeometry(0.04, 0.04, 1.8)), M('#777', { metalness: 0.8, roughness: 0.3 }), -0.8 + i * 0.2, 0.21, 0, { cast: false });
+    for (let i = 0; i < 5; i++) part(root, G('ssnag', () => new CapsuleGeometry(0.06, 0.45, 4, 8)), M('#8a3d1a', { roughness: 0.4 }), -0.6 + i * 0.3, 0.27, (i % 2) * 0.4 - 0.2, { rx: Math.PI / 2 });
+    part(root, G('sbread', () => new BoxGeometry(0.3, 0.05, 0.3)), M('#f2d6a0'), 0.65, 0.25, 0.6, { ry: 0.3 });
+    part(root, G('ssauce', () => new CylinderGeometry(0.06, 0.07, 0.3, 8)), M('#d81f1f', { roughness: 0.3 }), -0.75, 0.33, 0.7);
+    P.glow = glow;
   } else if (type === 'jandal') {
-    part(root, G('jplate', () => geo.box(1.6, 1.4, 0.08)), M('#6d5a48', { roughness: 0.8 }), 0, 0, -0.04);
-    for (let i = 0; i < 4; i++) part(root, G('jspring', () => geo.torus(0.16, 0.025, 6, 10)), M('#c8c8c8', { metalness: 0.9, roughness: 0.25 }), 0, 0, -0.12 - i * 0.07);
-    const arm = pivot(root, 0, -0.6, -0.12);
-    part(arm, G('jpaddle', () => geo.box(0.9, 1.5, 0.06)), M('#8a6a48', { roughness: 0.8 }), 0, 0.7, -0.18);
-    const loaded = pivot(arm);
-    const jm = buildJandalMesh();
-    jm.setLocalPosition(0, 0.65, -0.23);
-    jm.setLocalEulerAngles(0, 180, 0);
-    loaded.addChild(jm);
+    // root sits on the wall face; local -Z points out of the wall (view orients it)
+    part(root, G('jplate', () => new BoxGeometry(1.6, 1.4, 0.08)), M('#6d5a48', { roughness: 0.8 }), 0, 0, -0.04);
+    for (let i = 0; i < 4; i++) part(root, G('jspring', () => new TorusGeometry(0.16, 0.025, 6, 12)), M('#c8c8c8', { metalness: 0.9, roughness: 0.25 }), 0, 0, -0.12 - i * 0.07);
+    const arm = pivot(root, 0, -0.6, -0.12); // hinge at the bottom
+    part(arm, G('jpaddle', () => new BoxGeometry(0.9, 1.5, 0.06)), M('#8a6a48', { roughness: 0.8 }), 0, 0.7, -0.18);
+    const loaded = pivot(arm, 0, 0, 0);
+    const jmesh = buildJandalMesh();
+    jmesh.position.set(0, 0.65, -0.23);
+    jmesh.rotation.y = Math.PI; // sole against paddle, straps facing outward
+    loaded.add(jmesh);
     P.arm = arm; P.loaded = loaded;
   } else if (type === 'gate') {
+    // root at the roof underside; the gate hangs in "drop" child
     const steel = M('#c9d2d8', { metalness: 0.85, roughness: 0.3 });
-    part(root, G('gbr', () => geo.box(1.9, 0.08, 0.2)), M('#555555'), 0, -0.04, 0);
+    part(root, G('gbr', () => new BoxGeometry(1.9, 0.08, 0.2)), M('#555'), 0, -0.04, 0);
     const drop = pivot(root, 0, -0.25, 0);
-    for (const z of [-0.85, 0.85]) part(drop, G('grail', () => geo.cyl(0.04, 0.04, 1.9, 8)), steel, 0, 0, z, { rz: Math.PI / 2 });
-    for (const x of [-0.92, 0.92]) part(drop, G('gstile', () => geo.cyl(0.045, 0.045, 1.75, 8)), steel, x, 0, 0, { rx: Math.PI / 2 });
-    for (let i = 1; i < 5; i++) part(drop, G('gbar', () => geo.cyl(0.025, 0.025, 1.85, 6)), steel, 0, 0, -0.85 + i * 0.34, { rz: Math.PI / 2 });
-    part(drop, G('gdiag', () => geo.cyl(0.03, 0.03, 2.5, 6)), steel, 0, 0, 0, { rz: Math.PI / 2, ry: 0.75 });
-    part(drop, G('gweight', () => geo.box(0.5, 0.3, 0.5)), M('#3a3a3a', { metalness: 0.4 }), 0, 0.1, 0);
+    for (const z of [-0.85, 0.85]) part(drop, G('grail', () => new CylinderGeometry(0.04, 0.04, 1.9, 8)), steel, 0, 0, z, { rz: Math.PI / 2 });
+    for (const x of [-0.92, 0.92]) part(drop, G('gstile', () => new CylinderGeometry(0.045, 0.045, 1.75, 8)), steel, x, 0, 0, { rx: Math.PI / 2 });
+    for (let i = 1; i < 5; i++) part(drop, G('gbar', () => new CylinderGeometry(0.025, 0.025, 1.85, 6)), steel, 0, 0, -0.85 + i * 0.34, { rz: Math.PI / 2 });
+    part(drop, G('gdiag', () => new CylinderGeometry(0.03, 0.03, 2.5, 6)), steel, 0, 0, 0, { rz: Math.PI / 2, ry: 0.75 });
+    part(drop, G('gweight', () => new BoxGeometry(0.5, 0.3, 0.5)), M('#3a3a3a', { metalness: 0.4 }), 0, 0.1, 0);
     const wires = [];
     for (const [x, z] of [[-0.9, -0.85], [0.9, -0.85], [-0.9, 0.85], [0.9, 0.85]]) {
-      const wp = pivot(root, x, 0, z);
-      part(wp, G('gwire', () => geo.cyl(0.008, 0.008, 1, 4)), M('#9a9a9a', { metalness: 0.8 }), 0, -0.5, 0, { cast: false });
-      wires.push(wp);
+      const w = part(root, G('gwire', () => { const c = new CylinderGeometry(0.008, 0.008, 1, 4); c.translate(0, -0.5, 0); return c; }), M('#9a9a9a', { metalness: 0.8 }), x, 0, z, { cast: false });
+      wires.push(w);
     }
     P.drop = drop; P.wires = wires;
   } else if (type === 'catapult') {
-    part(root, G('cbase', () => geo.box(1.9, 0.12, 1.9)), M('#3a3f45', { metalness: 0.5, roughness: 0.5 }), 0, 0.06, 0, { cast: false });
-    const hinge = pivot(root, -0.9, 0.14, 0), lid = pivot(hinge);
-    part(lid, G('clid', () => geo.box(1.8, 0.14, 1.75)), M('#f4f4f2', { roughness: 0.35 }), 0.9, 0.07, 0);
-    part(lid, G('cbin', () => geo.box(1.7, 0.18, 1.65)), M('#2a7fd4', { roughness: 0.4 }), 0.9, -0.06, 0);
-    part(lid, G('chandle', () => geo.box(0.5, 0.06, 0.12)), M('#ffffff'), 0.9, 0.17, 0);
-    const arrows = pivot(root, 0, 0.3, 0);
-    part(arrows, G('carrow', () => geo.cone(0.18, 0.35, 3)), M('#ffd21f', { emissive: '#ffb000', emissiveIntensity: 0.6 }), 0.95, 0, 0, { rz: -Math.PI / 2, sz: 0.15, cast: false });
+    // a chilly bin lid on a sprung hinge: P.lid pivots on its back edge (local +X is the launch direction)
+    part(root, G('cbase', () => new BoxGeometry(1.9, 0.12, 1.9)), M('#3a3f45', { metalness: 0.5, roughness: 0.5 }), 0, 0.06, 0, { cast: false });
+    const hinge = pivot(root, -0.9, 0.14, 0);
+    const lid = pivot(hinge, 0, 0, 0);
+    part(lid, G('clid', () => new BoxGeometry(1.8, 0.14, 1.75)), M('#f4f4f2', { roughness: 0.35 }), 0.9, 0.07, 0);
+    part(lid, G('cbin', () => new BoxGeometry(1.7, 0.18, 1.65)), M('#2a7fd4', { roughness: 0.4 }), 0.9, -0.06, 0);
+    part(lid, G('chandle', () => new BoxGeometry(0.5, 0.06, 0.12)), M('#ffffff'), 0.9, 0.17, 0);
+    for (let i = 0; i < 3; i++) part(root, G('cspring', () => new TorusGeometry(0.22, 0.03, 6, 14)), M('#c8c8c8', { metalness: 0.9, roughness: 0.25 }), 0.2, 0.08 + i * 0.03, 0, { rx: Math.PI / 2, cast: false });
+    const arrows = pivot(root, 0, 0.3, 0); // launch direction marker
+    part(arrows, G('carrow', () => { const c = new ConeGeometry(0.18, 0.35, 3); c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.05); c.rotateX(Math.PI / 2); return c; }), M('#ffd21f', { emissive: '#ffb000', emissiveIntensity: 0.6 }), 0.95, 0.0, 0, { cast: false });
     P.hinge = hinge; P.lid = lid; P.arrows = arrows;
   } else if (type === 'zapper') {
-    part(root, G('zplate', () => geo.box(1.8, 1.2, 0.06)), M('#6d5a48', { roughness: 0.9 }), 0, 0, -0.03);
-    const wireMat = mkMat('#c9d0d4', { metalness: 0.9, roughness: 0.3, emissive: '#66ccff', emissiveIntensity: 0 });
-    for (const x of [-0.8, 0.8]) for (const y of [-0.45, 0, 0.45]) part(root, G('zins', () => geo.cyl(0.04, 0.05, 0.14, 8)), M('#f6f0e0', { roughness: 0.3 }), x, y, -0.1, { rx: Math.PI / 2 });
-    for (const y of [-0.45, 0, 0.45]) part(root, G('zwire', () => geo.cyl(0.012, 0.012, 1.75, 5)), wireMat, 0, y, -0.17, { rz: Math.PI / 2, cast: false });
-    part(root, G('zbox', () => geo.box(0.32, 0.4, 0.16)), M('#e8c21a', { roughness: 0.5 }), 0.62, 0.65, -0.1);
-    part(root, G('zsign', () => geo.plane(0.5, 0.32)), mkMat('#ffffff', { map: TEX.sign(['ELECTRIC', 'FENCE'], '#ffd21f', '#111'), roughness: 0.6 }), -0.4, 0.68, -0.07, { ry: Math.PI, cast: false });
+    // hot-wired No. 8 wire fence on the wall; local -Z points away from the wall
+    part(root, G('zplate', () => new BoxGeometry(1.8, 1.2, 0.06)), M('#6d5a48', { roughness: 0.9 }), 0, 0, -0.03);
+    const wireMat = new MeshStandardMaterial({ color: '#c9d0d4', metalness: 0.9, roughness: 0.3, emissive: '#66ccff', emissiveIntensity: 0 });
+    for (const x of [-0.8, 0.8]) for (const y of [-0.45, 0, 0.45]) part(root, G('zins', () => new CylinderGeometry(0.04, 0.05, 0.14, 8)), M('#f6f0e0', { roughness: 0.3 }), x, y, -0.1, { rx: Math.PI / 2 });
+    for (const y of [-0.45, 0, 0.45]) part(root, G('zwire', () => new CylinderGeometry(0.012, 0.012, 1.75, 5)), wireMat, 0, y, -0.17, { rz: Math.PI / 2, cast: false });
+    part(root, G('zbox', () => new BoxGeometry(0.32, 0.4, 0.16)), M('#e8c21a', { roughness: 0.5 }), 0.62, 0.65, -0.1);
+    part(root, G('zsign', () => new PlaneGeometry(0.5, 0.32)), new MeshStandardMaterial({ map: TEX.sign(['ELECTRIC', 'FENCE'], '#ffd21f', '#111'), roughness: 0.6 }), -0.4, 0.68, -0.07, { ry: Math.PI, cast: false });
     P.wireMat = wireMat;
   } else if (type === 'stomper') {
-    part(root, G('sbr', () => geo.box(0.9, 0.12, 0.9)), M('#555b60', { metalness: 0.7, roughness: 0.4 }), 0, -0.06, 0);
+    // piston-driven giant gumboot under the roof; P.drop is lowered by the view
+    part(root, G('sbr', () => new BoxGeometry(0.9, 0.12, 0.9)), M('#555b60', { metalness: 0.7, roughness: 0.4 }), 0, -0.06, 0);
     const drop = pivot(root, 0, -0.3, 0);
-    const piston = pivot(root, 0, -0.1, 0);
-    part(piston, G('spist', () => geo.cyl(0.09, 0.09, 1, 10)), M('#c9d2d8', { metalness: 0.9, roughness: 0.2 }), 0, -0.5, 0);
+    const piston = part(root, G('spist', () => { const c = new CylinderGeometry(0.09, 0.09, 1, 10); c.translate(0, -0.5, 0); return c; }), M('#c9d2d8', { metalness: 0.9, roughness: 0.2 }), 0, -0.1, 0);
     const rub = M('#141414', { roughness: 0.35 });
-    part(drop, G('sshaft', () => geo.cyl(0.42, 0.46, 1.1, 14)), rub, 0, 0, 0);
-    part(drop, G('sfoot', () => geo.box(0.95, 0.4, 1.5)), rub, 0, -0.6, -0.3);
-    part(drop, G('stoe', () => geo.sphere(0.48, 14)), rub, 0, -0.62, -0.95, { sy: 0.45 });
-    part(drop, G('ssole', () => geo.box(1.0, 0.1, 1.95)), M('#3a2a1a', { roughness: 0.9 }), 0, -0.84, -0.48);
-    part(drop, G('sband', () => geo.cyl(0.47, 0.47, 0.08, 14)), M('#d8302a'), 0, 0.5, 0, { cast: false });
+    part(drop, G('sshaft', () => new CylinderGeometry(0.42, 0.46, 1.1, 18)), rub, 0, 0.0, 0);
+    part(drop, G('sfoot', () => new BoxGeometry(0.95, 0.4, 1.5)), rub, 0, -0.6, -0.3);
+    part(drop, G('stoe', () => new SphereGeometry(0.48, 20, 14)), rub, 0, -0.62, -0.95, { sy: 0.45 });
+    part(drop, G('ssole', () => new BoxGeometry(1.0, 0.1, 1.95)), M('#3a2a1a', { roughness: 0.9 }), 0, -0.84, -0.48);
+    part(drop, G('sband', () => new CylinderGeometry(0.47, 0.47, 0.08, 18)), M('#d8302a'), 0, 0.5, 0, { cast: false });
     P.drop = drop; P.piston = piston;
   }
-
-  const gum = part(root, G('gum', () => geo.sphere(0.25, 14)), M('#5a3a1a', { roughness: 1 }), 0, type === 'jandal' || type === 'zapper' ? 0 : type === 'gate' || type === 'stomper' ? -0.4 : 0.3, type === 'jandal' || type === 'zapper' ? -0.3 : 0, { cast: false });
-  gum.enabled = false; P.gum = gum;
-  root.userData = { parts: P, type };
+  // "disabled" pine-cone sludge marker
+  const gum = part(root, G('gum', () => new SphereGeometry(0.25, 20, 14)), M('#5a3a1a', { roughness: 1 }), 0, type === 'jandal' || type === 'zapper' ? 0 : type === 'gate' || type === 'stomper' ? -0.4 : 0.3, type === 'jandal' || type === 'zapper' ? -0.3 : 0, { cast: false });
+  gum.visible = false; P.gum = gum;
+  root.userData.parts = P;
+  root.userData.type = type;
   return root;
 }
 
+// the projectile the Flying Jandal trap launches
 export function makeFlyingJandal() {
-  const g = ent(), inner = buildJandalMesh();
-  inner.setLocalEulerAngles(-90, 0, 0);
-  g.addChild(inner);
+  const g = new Group();
+  const inner = buildJandalMesh();
+  inner.rotation.x = -Math.PI / 2; // lie flat, sole down, Y-strap up
+  g.add(inner);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 
-const ghostOk = mkMat('#4dff7a', { unlit: true, transparent: true, opacity: 0.42, depthWrite: false });
-const ghostBad = mkMat('#ff3b3b', { unlit: true, transparent: true, opacity: 0.42, depthWrite: false });
-const ghostDirOk = mkMat('#ffd21f', { unlit: true, transparent: true, opacity: 0.95, depthWrite: false, doubleSide: true });
-const ghostDirBad = mkMat('#ff6b5a', { unlit: true, transparent: true, opacity: 0.85, depthWrite: false, doubleSide: true });
-
+// translucent ghost (green = valid, red = invalid) + high-contrast animated rotation indicator
+const ghostOk = new MeshBasicMaterial({ color: '#4dff7a', transparent: true, opacity: 0.42, depthWrite: false });
+const ghostBad = new MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.42, depthWrite: false });
+const ghostDirOk = new MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide });
+const ghostDirBad = new MeshBasicMaterial({ color: '#ff6b5a', transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide });
 export function makeGhost(type) {
   const g = makeTrap(type);
-  setEntityMat(g, ghostOk);
-  for (const r of g.findComponents('render')) r.castShadows = false;
-  g.userData.parts.gum.enabled = false;
-  if (type === 'wet' || type === 'marmite' || type === 'sizzle' || type === 'catapult') {
-    part(g, G('ghostPad', () => geo.plane(2, 2)), ghostOk, 0, 0.03, 0, { rx: -Math.PI / 2, cast: false });
-  }
-  const dirMeshes = [];
+  g.traverse((o) => { if (o.isMesh) { o.material = ghostOk; o.castShadow = false; o.renderOrder = 5; } });
+  g.userData.parts.gum.visible = false;
+  const pad = new Mesh(G('ghostPad', () => new PlaneGeometry(2, 2)), ghostOk);
+  pad.rotation.x = -Math.PI / 2; pad.position.y = 0.03;
+  if (type === 'wet' || type === 'marmite' || type === 'sizzle' || type === 'catapult') g.add(pad);
+
   let dirGroup = null, dirRing = null;
   if (type === 'wet' || type === 'catapult' || type === 'jandal') {
-    dirGroup = pivot(g, 0, type === 'jandal' ? -0.35 : 0.35, type === 'jandal' ? -0.5 : 0);
+    dirGroup = new Group();
     for (let i = 0; i < 3; i++) {
-      const ch = part(dirGroup, G('gchev', () => geo.cone(0.28, 0.52, 3)), ghostDirOk, (i - 1) * 0.55, 0, 0, { rz: -Math.PI / 2, sz: 0.15, cast: false });
-      dirMeshes.push(ch);
+      const ch = new Mesh(G('gchev', () => {
+        const c = new ConeGeometry(0.28, 0.52, 3);
+        c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.08); c.rotateX(Math.PI / 2);
+        return c;
+      }), ghostDirOk);
+      ch.position.x = (i - 1) * 0.55;
+      ch.renderOrder = 6;
+      ch.userData.isDir = true;
+      dirGroup.add(ch);
     }
     if (type === 'catapult') {
-      dirRing = part(g, G('glandring', () => geo.torus(0.75, 0.08, 6, 20)), ghostDirOk, 5.4, 0.08, 0, { rx: Math.PI / 2, cast: false });
-      dirMeshes.push(dirRing);
+      dirRing = new Mesh(G('glandring', () => { const c = new TorusGeometry(0.75, 0.08, 6, 24); c.rotateX(Math.PI / 2); return c; }), ghostDirOk);
+      dirRing.position.set(5.4, 0.08, 0);
+      dirRing.renderOrder = 6;
+      dirRing.userData.isDir = true;
+      g.add(dirRing);
     }
+    if (type === 'jandal') {
+      // jandal's dirGroup is oriented in view.js along (q.nx, q.nz)
+      dirGroup.position.set(0, -0.35, -0.5);
+    } else {
+      dirGroup.position.set(0, 0.35, 0);
+    }
+    g.add(dirGroup);
     g.userData.dirGroup = dirGroup;
     g.userData.dirRing = dirRing;
   }
-  g.userData.setOk = (ok) => {
-    setEntityMat(g, ok ? ghostOk : ghostBad);
-    for (const dm of dirMeshes) setEntityMat(dm, ok ? ghostDirOk : ghostDirBad);
-  };
+
+  g.userData.setOk = (ok) => g.traverse((o) => {
+    if (o.isMesh) o.material = o.userData.isDir ? (ok ? ghostDirOk : ghostDirBad) : (ok ? ghostOk : ghostBad);
+  });
   return g;
 }
