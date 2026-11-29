@@ -1,9 +1,30 @@
-// Procedural canvas textures (generated at load — no image files, no data: blobs).
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, NoColorSpace, LinearMipmapLinearFilter } from 'three';
+// Procedural canvas textures (generated at load — no image files, no data: blobs) using PlayCanvas Texture.
+import { Texture, ADDRESS_REPEAT, FILTER_LINEAR, FILTER_LINEAR_MIPMAP_LINEAR } from 'playcanvas';
+import { getDevice } from './device.js';
 
 let seed = 1337;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const cache = new Map();
+let uid = 1;
+
+function toTex(canvas, { srgb = true, anisotropy = 8 } = {}) {
+  const dev = getDevice();
+  const t = new Texture(dev, {
+    width: canvas.width,
+    height: canvas.height,
+    mipmaps: true,
+    addressU: ADDRESS_REPEAT,
+    addressV: ADDRESS_REPEAT,
+    minFilter: FILTER_LINEAR_MIPMAP_LINEAR,
+    magFilter: FILTER_LINEAR,
+    anisotropy,
+    srgb,
+  });
+  t.setSource(canvas);
+  t._canvas = canvas;
+  t._id = uid++;
+  return t;
+}
 
 function make(name, size, draw, anisotropy = 8) {
   if (cache.has(name)) return cache.get(name);
@@ -11,23 +32,17 @@ function make(name, size, draw, anisotropy = 8) {
   c.width = c.height = size;
   const g = c.getContext('2d');
   draw(g, size);
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.colorSpace = SRGBColorSpace;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.anisotropy = anisotropy;
+  const t = toTex(c, { srgb: true, anisotropy });
   cache.set(name, t);
   return t;
 }
 
-// PBR companions for a colour texture: a tangent-space normal map (Sobel of the luminance height field, wrapped so it
-// tiles) and a roughness map (crevices rougher, raised/polished bits smoother). o.invert flips the height (grooves
-// that are light in the albedo), o.height(x,y) overrides it with an analytic field (corrugated iron).
+// PBR companions for a colour texture: tangent-space normal map + glossiness/roughness map
 const pbrCache = new Map();
 export function pbr(tex, o = {}) {
-  const key = tex.uuid + JSON.stringify(o, (k, v) => (typeof v === 'function' ? String(v) : v));
+  const key = tex._id + JSON.stringify(o, (k, v) => (typeof v === 'function' ? String(v) : v));
   if (pbrCache.has(key)) return pbrCache.get(key);
-  const src = tex.image, w = src.width, h = src.height;
+  const src = tex._canvas, w = src.width, h = src.height;
   const px = src.getContext('2d').getImageData(0, 0, w, h).data;
   const H = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -54,8 +69,10 @@ export function pbr(tex, o = {}) {
     rd.data[i] = rd.data[i + 1] = rd.data[i + 2] = r; rd.data[i + 3] = 255;
   }
   nctx.putImageData(nd, 0, 0); rctx.putImageData(rd, 0, 0);
-  const mk = (c) => { const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = NoColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 8; return t; };
-  const out = { normalMap: mk(nc), roughnessMap: mk(rc) };
+  const out = {
+    normalMap: toTex(nc, { srgb: false }),
+    roughnessMap: toTex(rc, { srgb: false }),
+  };
   pbrCache.set(key, out);
   return out;
 }
@@ -83,7 +100,7 @@ export const TEX = {
       const i = (y * n + x) * 4; d.data[i] = (nx / l * 0.5 + 0.5) * 255; d.data[i + 1] = (ny / l * 0.5 + 0.5) * 255; d.data[i + 2] = (nz / l * 0.5 + 0.5) * 255; d.data[i + 3] = 255;
     }
     g.putImageData(d, 0, 0);
-    const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = NoColorSpace;
+    const t = toTex(c, { srgb: false, anisotropy: 4 });
     cache.set('waterN', t); return t;
   },
   grass: () => make('grass', 256, (g, s) => {
@@ -91,7 +108,7 @@ export const TEX = {
     speckle(g, s, 2600, ['#6fae43', '#4f8a30', '#7dbb4c', '#578f35', '#8cc35a'], 1, 3);
     g.strokeStyle = 'rgba(40,80,20,0.35)';
     for (let i = 0; i < 700; i++) { const x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 5); g.stroke(); }
-    speckle(g, s, 30, ['#f3f1d9', '#ffe36b'], 2, 3); // daisies / buttercups
+    speckle(g, s, 30, ['#f3f1d9', '#ffe36b'], 2, 3);
   }),
   dirt: () => make('dirt', 256, (g, s) => {
     g.fillStyle = '#6b4a2e'; g.fillRect(0, 0, s, s);
@@ -101,7 +118,7 @@ export const TEX = {
   compost: () => make('compost', 256, (g, s) => {
     g.fillStyle = '#3d2a17'; g.fillRect(0, 0, s, s);
     speckle(g, s, 2500, ['#2d1e0f', '#523920', '#4b3a1a', '#6b5a2a'], 2, 6);
-    speckle(g, s, 140, ['#c9a227', '#8a9a3a', '#d77a2a', '#e8e0c8'], 3, 7); // banana peels, grass clippings, eggshell
+    speckle(g, s, 140, ['#c9a227', '#8a9a3a', '#d77a2a', '#e8e0c8'], 3, 7);
   }),
   planks: () => make('planks', 256, (g, s) => {
     const n = 8, w = s / n;
@@ -133,7 +150,7 @@ export const TEX = {
       gr.addColorStop(0, 'rgba(0,0,0,0.28)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0.28)');
       g.fillStyle = gr; g.fillRect(i * w, 0, w, s);
     }
-    speckle(g, s, 260, ['rgba(140,70,30,0.35)', 'rgba(90,50,20,0.3)'], 2, 6); // a bit of rust, it's a bach
+    speckle(g, s, 260, ['rgba(140,70,30,0.35)', 'rgba(90,50,20,0.3)'], 2, 6);
   }),
   palings: () => make('palings', 256, (g, s) => {
     const n = 10, w = s / n;
@@ -161,7 +178,7 @@ export const TEX = {
       g.fillStyle = `rgb(${b + 30},${b * 0.5},${b * 0.38})`; g.fillRect(x + 2, r * bh + 2, bw - 4, bh - 4);
     }
   }),
-  sign: (lines, bg = '#ffd21f', fg = '#111', size = 256) => make('sign' + lines.join('|') + bg, size, (g, s) => {
+  sign: (lines, bg = '#ffd21f', fg = '#111', size = 256) => make('sign' + lines.join('|') + bg + fg, size, (g, s) => {
     g.fillStyle = bg; g.fillRect(0, 0, s, s);
     g.strokeStyle = fg; g.lineWidth = s * 0.04; g.strokeRect(s * 0.05, s * 0.05, s * 0.9, s * 0.9);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -171,12 +188,11 @@ export const TEX = {
       g.fillText(l, s / 2, s * (0.5 + (i - (n - 1) / 2) / (n + 0.8)), s * 0.84);
     });
   }, 4),
-  // sun-tanned skin with ink: a silver fern up the arm and koru swirls
   tattooSkin: () => make('tattoo', 256, (g, sz) => {
     g.fillStyle = '#c98a62'; g.fillRect(0, 0, sz, sz);
     speckle(g, sz, 900, ['rgba(120,60,30,0.10)', 'rgba(255,220,190,0.08)'], 1, 3);
     g.strokeStyle = 'rgba(30,40,45,0.78)'; g.lineWidth = 3; g.lineCap = 'round';
-    for (const cx of [64, 192]) { // fern frond running along the arm (u wraps round, v runs along)
+    for (const cx of [64, 192]) {
       g.beginPath(); g.moveTo(cx, 20); g.quadraticCurveTo(cx + 10, 128, cx - 4, 236); g.stroke();
       for (let i = 0; i < 12; i++) { const y = 30 + i * 17, l = 22 - Math.abs(i - 6) * 1.8; g.beginPath(); g.moveTo(cx + 3, y); g.quadraticCurveTo(cx + l * 0.6, y - 6, cx + l, y - 2); g.stroke(); g.beginPath(); g.moveTo(cx + 3, y); g.quadraticCurveTo(cx - l * 0.6, y - 6, cx - l, y - 2); g.stroke(); }
     }
@@ -186,7 +202,7 @@ export const TEX = {
     g.fillStyle = '#a8865a'; g.fillRect(0, 0, sz, sz);
     for (let i = 0; i < sz; i += 4) { g.fillStyle = i % 8 ? 'rgba(80,55,25,0.25)' : 'rgba(230,200,150,0.18)'; g.fillRect(i, 0, 2, sz); g.fillRect(0, i, sz, 2); }
     speckle(g, sz, 500, ['rgba(60,40,20,0.3)', 'rgba(200,170,120,0.3)'], 1, 4);
-    g.fillStyle = '#7a5a3a'; g.fillRect(150, 30, 60, 50); g.fillStyle = '#8a6a48'; g.fillRect(30, 170, 50, 45); // patches
+    g.fillStyle = '#7a5a3a'; g.fillRect(150, 30, 60, 50); g.fillStyle = '#8a6a48'; g.fillRect(30, 170, 50, 45);
     if (text) { g.fillStyle = 'rgba(40,25,10,0.85)'; g.font = '900 64px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.fillText(text, sz / 2, sz / 2 + 22); }
   }),
   ironRunes: () => make('iron', 256, (g, sz) => {
@@ -219,7 +235,7 @@ export const TEX = {
     g.fillStyle = '#ffffff'; g.font = '900 38px Impact, sans-serif'; g.textAlign = 'center'; g.fillText('BREEZA 5000', sz / 2, sz / 2 + 13);
     speckle(g, sz, 300, ['rgba(0,0,0,0.25)', 'rgba(255,255,255,0.15)'], 1, 4);
   }),
-  label: (text, bg, fg, w = 256, h = 128) => make('lbl' + text + bg + fg, w, (g, s) => {
+  label: (text, bg, fg, w = 256) => make('lbl' + text + bg + fg, w, (g, s) => {
     g.fillStyle = bg; g.fillRect(0, 0, s, s);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `900 ${Math.floor(s / 5)}px Impact, "Arial Black", sans-serif`;

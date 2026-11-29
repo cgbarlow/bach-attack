@@ -14,7 +14,7 @@
     "shots": "node tools/poses.mjs"
   },
   "dependencies": {
-    "three": "0.180.0"
+    "playcanvas": "^2.7.0"
   },
   "devDependencies": {
     "esbuild": "0.25.0",
