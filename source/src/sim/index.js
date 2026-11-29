@@ -1246,9 +1246,15 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         if (e.dead) continue;
         const D = ENEMIES[e.type];
         if (Math.hypot(e.x - c.x, e.z - c.z) < D.radius + 0.45 && c.y > e.y - 0.3 && c.y < e.y + D.height + 0.6) {
-          R.kills++; c.dead = true;
+          c.dead = true;
           ev('chipHit', { id: e.id, etype: e.type, x: e.x, y: e.y + D.height, z: e.z });
-          kill(e, 'chips');
+          if (D.boss) {
+            damage(e, 55, 'chips', { ky: 1 });
+            if (e.dead) R.kills++;
+          } else {
+            R.kills++;
+            kill(e, 'chips');
+          }
           break;
         }
       }
