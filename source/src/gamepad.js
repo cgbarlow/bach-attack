@@ -15,6 +15,7 @@ export function createGamepad({ input, hud, getState, getBuild }) {
   const prev = new Map();
   let padStick = { x: 0, y: 0 };
   let padFire = false;
+  let padAlt = false;
 
   addEventListener('gamepadconnected', (e) => {
     hud.toast(`Controller connected: ${e.gamepad.id.split('(')[0].trim()}`);
@@ -26,7 +27,7 @@ export function createGamepad({ input, hud, getState, getBuild }) {
 
   function poll(dt) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let mx = 0, my = 0, fire = false;
+    let mx = 0, my = 0, fire = false, alt = false;
     const state = getState();
     const build = getBuild();
 
@@ -82,6 +83,7 @@ export function createGamepad({ input, hud, getState, getBuild }) {
         } else {
           if (held(7)) fire = true;
           if (rbHit) input.press('KeyC');
+          if (held(5)) alt = true;
         }
       }
     }
@@ -89,11 +91,13 @@ export function createGamepad({ input, hud, getState, getBuild }) {
     padStick.x = Math.max(-1, Math.min(1, mx));
     padStick.y = Math.max(-1, Math.min(1, my));
     padFire = fire;
+    padAlt = alt;
   }
 
   return {
     poll,
     get stick() { return padStick; },
     get fire() { return padFire; },
+    get altHold() { return padAlt; },
   };
 }

@@ -58,9 +58,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   chipMesh.frustumCulled = false; chipMesh.castShadow = true; chipMesh.count = 0; scene.add(chipMesh);
   const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3(1, 1, 1);
 
-  // ---- Gravy puddle & ember hazard disc pool
+  // ---- Gravy puddle, Sticky L&P Syrup & ember hazard disc pool
   const hazardPool = [];
   const gravyMat = new MeshBasicMaterial({ color: '#6b3a16', transparent: true, opacity: 0.78, depthWrite: false });
+  const syrupMat = new MeshBasicMaterial({ color: '#f2c41f', transparent: true, opacity: 0.65, depthWrite: false });
   const emberMat = new MeshBasicMaterial({ color: '#ff6a1a', transparent: true, opacity: 0.65, depthWrite: false, blending: AdditiveBlending });
   const hazardGeo = new PlaneGeometry(2, 2); hazardGeo.rotateX(-Math.PI / 2);
 
@@ -181,7 +182,17 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const callIn = S.rain.active && S.rain.t < 2.2;
     const antic = callIn ? 0 : anticT > 0 ? Math.floor(anticT / 4) % 3 : -1;
     if (antic !== BZ.antic) { BZ.antic = antic; if (antic >= 0 && !callIn) bazzaSay(BAZZA_IDLE, true); }
-    PP.gun.visible = antic < 0;
+    const shaking = P.shakeT > 0;
+    const throwing = S.t - (P.throwT || -9) < 0.28;
+    PP.gun.visible = antic < 0 && !shaking && !throwing;
+    if (PP.shakeCan) {
+      PP.shakeCan.visible = shaking;
+      if (shaking) {
+        const sp2 = 42 + Math.min(1, P.shakeT / 1.5) * 28;
+        PP.shakeCan.position.y = -0.62 + Math.sin(t * sp2) * 0.08;
+        PP.shakeCan.rotation.z = Math.sin(t * sp2 * 0.7) * 0.35;
+      }
+    }
     let armRx = 0, armRz = 0, armLx = 0, armLz = 0, bodyY = 0;
     if (antic === 0) { // the dance
       const d = t * 9;
@@ -197,7 +208,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       else if (PP.gum.scale.x > 0.5) { PP.gum.scale.setScalar(0.01); audio.play('pop'); fx.emit(player.position.x, player.position.y + 2.3, player.position.z, 8, { color: '#ff7ac8', speed: 2, life: 0.4, size: 0.12, gravity: 4 }); }
     }
     if (antic !== 2) PP.gum.scale.setScalar(0.01);
-    if (antic < 0) { PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L); }
+    if (shaking) {
+      const sh = Math.sin(t * (42 + Math.min(1, P.shakeT / 1.5) * 28));
+      PP.armR.rotation.set(-1.35 + sh * 0.42, 0, -0.25 + sh * 0.15);
+      PP.armL.quaternion.copy(Q_ARM_L);
+    } else if (throwing) {
+      const tp = (S.t - P.throwT) / 0.28;
+      PP.armR.rotation.set(-2.6 + tp * 3.2, 0, -0.2); // backyard cricket bowler overarm hurl!
+      PP.armL.quaternion.copy(Q_ARM_L);
+    } else if (antic < 0) { PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L); }
     else { PP.armR.rotation.set(armRx, 0, armRz); PP.armL.rotation.set(armLx, 0, armLz); }
     PP.body.rotation.y = bodyY;
     PP.body.rotation.x = P.dead ? -Math.PI / 2 : 0;
@@ -504,11 +523,22 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(e.x + e.dx * 0.2, e.y + e.dy * 0.2, e.z + e.dz * 0.2, e.w === 'pie' ? 6 : 4, { color: e.w === 'pie' || e.w === 'gravyShot' ? ['#ffffff', '#d2903d'] : ['#fff7b0', '#e8ffd0', '#ffffff'], dir: [e.dx, e.dy, e.dz], speed: 4, life: 0.3, size: 0.14, gravity: 1, cone: 0.5 });
           cam.kick += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.5 : CAMERA.fireKick * 0.6; cam.recoil += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.2 : 0.45;
           break;
+        case 'canShake':
+          audio.play('fizz', Math.round(e.pct * 10), 0.06);
+          fx.emit(e.x, e.y + 0.35, e.z, 3, { color: e.over ? ['#ff5a1a', '#ffd21f'] : ['#fff7b0', '#ffd21f', '#ffffff'], speed: 2.2, up: 1.5, life: 0.28, size: 0.13, gravity: 2 });
+          break;
+        case 'canOverShake':
+          audio.play('raiderBoom', null, 0.1);
+          cam.shake = Math.max(cam.shake, 0.25);
+          fx.emit(e.x, e.y + 0.2, e.z, 32, { color: ['#fff7b0', '#ffd21f', '#ffffff', '#ff9a1a'], speed: 7, up: 3.5, life: 0.75, size: 0.22, gravity: 8 });
+          bazzaSay('Aw, bugger!', true);
+          hud.floater('OVER-SHAKEN!', 'yeet', e.x, e.y + 0.8, e.z);
+          break;
         case 'canBoom':
           audio.play('raiderBoom', null, 0.08);
-          cam.shake = Math.max(cam.shake, 0.22);
-          fx.emit(e.x, e.y + 0.4, e.z, 36, { color: ['#fff7b0', '#7fe3ff', '#ffd21f', '#ffffff'], speed: 8.5, up: 4, life: 0.85, size: 0.24, gravity: 9 });
-          hud.floater('FIZZ BOOM!', 'crit', e.x, e.y + 1.2, e.z);
+          cam.shake = Math.max(cam.shake, 0.16 + (e.charge || 0) * 0.18);
+          fx.emit(e.x, e.y + 0.4, e.z, Math.round(26 + (e.charge || 0) * 28), { color: ['#fff7b0', '#f2c41f', '#ffd21f', '#ffffff'], speed: 7 + (e.charge || 0) * 4, up: 4, life: 0.85, size: 0.24, gravity: 9 });
+          hud.floater((e.charge || 0) >= 0.9 ? 'MAX FIZZ BOOM!' : 'FIZZ BOOM!', 'crit', e.x, e.y + 1.2, e.z);
           break;
         case 'gravySplash':
           audio.play('splat', null, 0.06);
@@ -748,7 +778,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       let m = hazardPool[i];
       if (!m) { m = hazardPool[i] = new Mesh(hazardGeo, gravyMat); m.renderOrder = 3; scene.add(m); }
       m.visible = true;
-      m.material = hz.kind === 'ember' ? emberMat : gravyMat;
+      m.material = hz.kind === 'ember' ? emberMat : hz.kind === 'syrup' ? syrupMat : gravyMat;
       m.position.set(hz.x, hz.y + 0.04, hz.z);
       const pulse = hz.r * (0.95 + 0.05 * Math.sin(t * 6 + hz.id));
       m.scale.set(pulse, 1, pulse);

@@ -199,8 +199,9 @@ function frame(dt) {
     cmd.mx = -sy * f + cy * r; cmd.mz = -cy * f - sy * r; cmd.strafe = r;
     const canShoot = input.mode === 'drag' || input.mode === 'touch' || input.locked;
     cmd.fire = (canShoot && (input.mouse(0) || input.touchFire) || gamepad.fire) && !ctl.build;
+    cmd.altHold = (canShoot && (input.down('KeyC') || input.mouse(1) || input.touchAlt) || gamepad.altHold) && !ctl.build;
     cmd.build = ctl.build; cmd.trap = ctl.trap; cmd.rot = ctl.rot;
-  } else { cmd.mx = cmd.mz = cmd.strafe = 0; cmd.fire = false; }
+  } else { cmd.mx = cmd.mz = cmd.strafe = 0; cmd.fire = false; cmd.altHold = false; }
 
   // aim ray: screen centre (mouse look) or through the cursor (drag fallback)
   let rx = innerWidth / 2, ry = innerHeight / 2;

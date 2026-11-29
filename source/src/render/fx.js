@@ -4,6 +4,7 @@ import {
   BufferGeometry, BufferAttribute, Points, ShaderMaterial, AdditiveBlending, NormalBlending, Mesh, Group,
   SphereGeometry, CylinderGeometry, ConeGeometry, BoxGeometry, MeshStandardMaterial, MeshBasicMaterial, Color,
 } from 'three';
+import { makeCanBomb } from './models.js';
 
 const N = 2400;
 
@@ -58,6 +59,7 @@ export function createFX(scene) {
   mk('fizz', 60, () => { const m = new Mesh(new SphereGeometry(0.09, 8, 6), fizzMat); m.scale.z = 3; return m; });
   const pieMat = new MeshStandardMaterial({ color: '#d2903d', roughness: 0.6 });
   mk('pie', 16, () => new Mesh(new CylinderGeometry(0.2, 0.17, 0.1, 14), pieMat));
+  mk('canBomb', 10, () => makeCanBomb());
   const coneMat = new MeshStandardMaterial({ color: '#7a4a22', roughness: 1 });
   mk('cone', 30, () => new Mesh(new ConeGeometry(0.11, 0.26, 8), coneMat));
   const poopMat = new MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.4 });
@@ -94,7 +96,8 @@ export function createFX(scene) {
 
     // projectiles (trail particles on the fizz bolts)
     syncPool('fizz', S.shots, (m, s) => { if (s.w !== 'fizz') return false; m.position.set(s.x, s.y, s.z); m.lookAt(s.x + s.vx, s.y + s.vy, s.z + s.vz); if (Math.random() < 0.5) emit(s.x, s.y, s.z, 1, { color: ['#fff7b0', '#ffe066'], speed: 0.4, life: 0.25, size: 0.12, gravity: -1 }); return true; });
-    syncPool('pie', S.shots, (m, s) => { if (s.w !== 'pie' && s.w !== 'canBomb' && s.w !== 'gravyShot') return false; m.position.set(s.x, s.y, s.z); m.rotation.x = t * 12; return true; });
+    syncPool('pie', S.shots, (m, s) => { if (s.w !== 'pie' && s.w !== 'gravyShot') return false; m.position.set(s.x, s.y, s.z); m.rotation.x = t * 12; return true; });
+    syncPool('canBomb', S.shots, (m, s) => { if (s.w !== 'canBomb') return false; m.position.set(s.x, s.y, s.z); m.rotation.set(t * 16, t * 9, t * 6); if (Math.random() < 0.7) emit(s.x, s.y, s.z, 1, { color: ['#fff7b0', '#ffd21f', '#ffffff'], speed: 0.8, life: 0.3, size: 0.16, gravity: -1 }); return true; });
     syncPool('cone', S.cones, (m, c) => { if (c.kind === 'poop' || c.kind === 'ticket') return false; m.position.set(c.x, c.y, c.z); m.rotation.set(t * 9, t * 5, 0); return true; });
     syncPool('poop', S.cones, (m, c) => { if (c.kind !== 'poop') return false; m.position.set(c.x, c.y, c.z); m.lookAt(c.x + c.vx, c.y + c.vy, c.z + c.vz); return true; });
     syncPool('ticket', S.cones, (m, c) => { if (c.kind !== 'ticket') return false; m.position.set(c.x, c.y, c.z); m.rotation.set(Math.sin(t * 18 + c.x) * 0.8, t * 10, Math.cos(t * 16 + c.z) * 0.7); return true; });

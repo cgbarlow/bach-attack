@@ -186,6 +186,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
         else input.touchFire = true;
       } else if (act === 'blow') {
         input.press(getBuild() ? 'KeyX' : 'KeyE');
+      } else if (act === 'alt') {
+        input.touchAlt = true; input.press('KeyC');
       } else if (act === 'hud') {
         setHudMin(!hudMin);
       } else if (tapMap[act]) {
@@ -207,6 +209,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
       if (act === 'fire' && e.pointerId === firePtr) {
         firePtr = null;
         input.touchFire = false;
+      } else if (act === 'alt') {
+        input.touchAlt = false;
       }
     };
     btn.addEventListener('pointerup', releaseBtn);

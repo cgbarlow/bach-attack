@@ -156,6 +156,14 @@ export function createHUD(root) {
     els.fridgeBar.classList.toggle('low', ff < 0.35);
     els.hpBar.style.width = ((P.hp / PLAYER.hp) * 100).toFixed(1) + '%';
     els.fizzBar.style.width = (((P.fizz || 0) / (P.fizzMax || 100)) * 100).toFixed(1) + '%';
+    const sh = P.shakeT > 0;
+    els.shakeGauge.hidden = !sh;
+    if (sh) {
+      const pct = Math.min(1, P.shakeT / 1.5), over = P.shakeT > 2.2;
+      els.shakeBar.style.width = (pct * 100).toFixed(0) + '%';
+      els.shakeGauge.classList.toggle('over', over);
+      set('shakeTxt', over ? 'ABOUT TO BLOW!!' : pct >= 1 ? 'MAX PRESSURE!' : `SHAKING ${Math.round(pct * 100)}%`);
+    }
     set('weapon', WEAPONS[P.weapon].name);
     set('altName', `${WEAPONS[P.weapon].altName} (${WEAPONS[P.weapon].altCost})`);
     els.dashPip.classList.toggle('cd', P.dashCd > 0);

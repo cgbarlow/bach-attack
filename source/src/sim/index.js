@@ -28,7 +28,7 @@ const tagName = (t) => TRAP_TAG[t] || WEAPON_TAG[t] || t;
 export function blankCmd() {
   return {
     mx: 0, mz: 0, strafe: 0, aimYaw: 0, rayO: { x: 0, y: 2, z: 0 }, rayD: { x: 0, y: 0, z: -1 },
-    fire: false, altFire: false, blow: false, jump: false, dash: false, swap: false,
+    fire: false, altFire: false, altHold: false, blow: false, jump: false, dash: false, swap: false,
     build: false, trap: 0, rot: 0, place: false, sell: false, upgrade: false, startWave: false, chips: false, nextLevel: false,
   };
 }
@@ -60,7 +60,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
         yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
-        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0,
+        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
       },
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
@@ -432,7 +432,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     ev('fire', { w: P.weapon, x: mx, y: my, z: mz, dx, dy, dz });
   }
 
-  function altFire(cmd) {
+  function altFire(cmd, charge = 0) {
     const P = S.player, W = WEAPONS[P.weapon];
     if (P.fizz < W.altCost) { ev('deny', { text: `Need ${W.altCost} Fizz for ${W.altName}!` }); return; }
     P.fizz -= W.altCost;
@@ -442,11 +442,12 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     let dx = hit.x - mx, dy = hit.y - my, dz = hit.z - mz;
     let dist = Math.hypot(dx, dy, dz);
     if (dist < 1.2) { dx = cmd.rayD.x; dy = cmd.rayD.y; dz = cmd.rayD.z; dist = 25; } else { dx /= dist; dy /= dist; dz /= dist; }
-    const spd = 23, grav = 16, tf = Math.min(dist, 45) / spd;
+    const spd = 23 + charge * 4, grav = 16, tf = Math.min(dist, 45) / spd;
     const wKind = P.weapon === 'fizz' ? 'canBomb' : 'gravyShot';
-    S.shots.push({ id: S.nextId++, w: wKind, x: mx, y: my, z: mz, vx: dx * spd, vy: dy * spd + 0.5 * grav * tf, vz: dz * spd, life: 3.5 });
+    S.shots.push({ id: S.nextId++, w: wKind, x: mx, y: my, z: mz, vx: dx * spd, vy: dy * spd + 0.5 * grav * tf, vz: dz * spd, life: 3.5, charge });
     P.fireCd = 0.45; P.firedT = S.t; P.faceAimT = 0.7;
-    ev('fire', { w: wKind, x: mx, y: my, z: mz, dx, dy, dz });
+    if (wKind === 'canBomb') P.throwT = S.t;
+    ev('fire', { w: wKind, x: mx, y: my, z: mz, dx, dy, dz, charge });
   }
 
   function blow(cmd) {
@@ -535,8 +536,37 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     if (target !== null) P.yaw += angDiff(P.yaw, target) * Math.min(1, (P.faceAimT > 0 || cmd.fire ? 20 : 11) * h);
 
     if (!cmd.build) {
-      if (cmd.altFire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd); }
-      else if (cmd.fire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd); }
+      if (P.weapon === 'fizz') {
+        if (cmd.altHold && P.fireCd <= 0) {
+          if (P.shakeT === 0 && P.fizz < WEAPONS.fizz.altCost) {
+            if (cmd.altFire) ev('deny', { text: `Need ${WEAPONS.fizz.altCost} Fizz for ${WEAPONS.fizz.altName}!` });
+          } else {
+            P.shakeT += h; P.faceAimT = 0.25; P.shakeSfxT -= h;
+            if (P.shakeSfxT <= 0) { P.shakeSfxT = 0.16; ev('canShake', { pct: Math.min(1, P.shakeT / 1.5), over: P.shakeT > 2.2, x: P.x, y: P.y + 1.5, z: P.z }); }
+            if (P.shakeT >= 3.0) {
+              P.shakeT = 0; P.fizz = Math.max(0, P.fizz - WEAPONS.fizz.altCost); P.fireCd = 0.5;
+              const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+              P.vx -= fx * 8; P.vz -= fz * 8; P.vy = Math.max(P.vy, 5); P.onGround = false;
+              hurtPlayer(8, P.x, P.z);
+              ev('canOverShake', { x: P.x, y: P.y + 1.5, z: P.z });
+            }
+          }
+        } else if (P.shakeT > 0) {
+          const ch = Math.min(1, P.shakeT / 1.5);
+          P.shakeT = 0; P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6;
+          altFire(cmd, ch);
+        } else if (cmd.altFire && P.fireCd <= 0) {
+          P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd, 0);
+        } else if (cmd.fire && P.fireCd <= 0) {
+          P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd);
+        }
+      } else {
+        P.shakeT = 0;
+        if (cmd.altFire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd, 0); }
+        else if (cmd.fire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd); }
+      }
+    } else {
+      P.shakeT = 0;
     }
     P.fizz = Math.min(P.fizzMax, P.fizz + fizzRegen() * h);
     if (cmd.blow && P.blowCd <= 0) blow(cmd);
@@ -1251,6 +1281,9 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           e.slowT = Math.max(e.slowT, 0.35);
           e.slowMul = Math.min(e.slowMul, 0.45);
           e.gravyT = 1.5;
+        } else if (hz.kind === 'syrup') {
+          e.slowT = Math.max(e.slowT, 0.35);
+          e.slowMul = Math.min(e.slowMul, 0.42);
         } else if (hz.kind === 'ember') {
           e.burnT = Math.max(e.burnT, 1.0);
           e.burnDps = Math.max(e.burnDps, hz.dps || 12);
@@ -1279,15 +1312,20 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           }
         }
         if (s.w === 'canBomb') {
-          ev('canBoom', { x: hx, y: hy, z: hz, r: 3.8 });
+          const ch = s.charge ?? 0.5;
+          const blastR = 2.6 + ch * 2.4, knock = 7 + ch * 10, dmg = 24 + ch * 26, stun = 0.8 + ch * 1.4;
+          const sy = Math.max(0, heightAt(hx, hz, hy + 0.5, 0.7));
+          S.hazards.push({ id: S.nextId++, kind: 'syrup', x: hx, y: sy, z: hz, r: 2.2 + ch * 1.6, life: 3.5 + ch * 3.5 });
+          ev('canBoom', { x: hx, y: hy, z: hz, r: blastR, charge: ch });
           for (const e of S.enemies) {
             if (e.dead) continue;
             const D = ENEMIES[e.type];
             const ex = e.x - hx, ey = e.y + D.height * 0.5 - hy, ez = e.z - hz, dd = Math.hypot(ex, ey, ez);
-            if (dd > 3.8 + D.radius) continue;
-            const f = 1 - 0.5 * clamp(dd / 3.8, 0, 1), hd = Math.hypot(ex, ez) || 1;
-            e.stunT = Math.max(e.stunT, 1.4 * f);
-            damage(e, 38 * f, 'canBomb', { kx: (ex / hd) * 12 * f, kz: (ez / hd) * 12 * f, ky: 5.5 * f });
+            if (dd > blastR + D.radius) continue;
+            const f = 1 - 0.45 * clamp(dd / blastR, 0, 1), hd = Math.hypot(ex, ez) || 1;
+            e.stunT = Math.max(e.stunT, stun * f);
+            if (D.boss) ev('shieldBreak', { id: e.id, x: e.x, y: e.y + 1.5, z: e.z });
+            damage(e, dmg * f, 'canBomb', { kx: (ex / hd) * knock * f, kz: (ez / hd) * knock * f, ky: (3.5 + ch * 4) * f });
           }
         } else if (s.w === 'gravyShot') {
           const gy = Math.max(0, heightAt(hx, hz, hy + 0.5, 0.7));

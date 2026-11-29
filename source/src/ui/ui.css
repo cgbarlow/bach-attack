@@ -274,6 +274,11 @@ button { font-family: inherit; }
   .ui.touch-on .hotbar { left: 50%; right: auto; transform: translateX(-50%); bottom: 250px; max-width: calc(100vw - 24px); }
 }
 
+.shake-gauge { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); width: 150px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; text-align: center; font: 800 11px var(--font); color: #ffd21f; }
+.shake-gauge .bar { height: 7px; margin-top: 3px; }
+.shake-gauge .bar i { background: linear-gradient(90deg, #ffd21f, #ff8a1a); }
+.shake-gauge.over { border-color: #ff3b3b; color: #ff5a3c; animation: pulse .25s infinite alternate; }
+.shake-gauge.over .bar i { background: #ff3b3b; }
 .tinnies-row { font-size: 36px; letter-spacing: 6px; margin: 8px 0 12px; text-shadow: 0 3px 8px rgba(0,0,0,.5); }
 .workbench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; max-width: 740px; width: 92vw; margin: 12px auto; }
 .perk-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; text-align: left; display: grid; gap: 4px; }

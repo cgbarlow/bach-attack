@@ -171,8 +171,34 @@ export function makePlayer() {
   part(blower, G('bwHandle', () => new TorusGeometry(0.08, 0.018, 6, 12, Math.PI)), M('#e8641a'), 0, 0.16, 0);
   part(blower, G('bwTube', () => new CylinderGeometry(0.045, 0.055, 0.55, 12)), M('#3a3a3a', { roughness: 0.6 }), 0.02, -0.04, -0.4, { rx: Math.PI / 2 - 0.25 });
   part(blower, G('bwTape', () => new CylinderGeometry(0.057, 0.057, 0.06, 12)), M('#b8b8b8', { roughness: 0.4 }), 0.02, -0.08, -0.3, { rx: Math.PI / 2 - 0.25, cast: false });
-  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, blower, eyes, mullet, gum, corks };
+  const shakeCan = makeCanBomb();
+  shakeCan.position.set(0, -0.62, -0.06);
+  shakeCan.scale.setScalar(0.85);
+  shakeCan.visible = false;
+  armR.add(shakeCan);
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, blower, eyes, mullet, gum, corks, shakeCan };
   return root;
+}
+
+export function makeCanBomb() {
+  const g = new Group();
+  const lpYellow = M('#f2c41f', { metalness: 0.45, roughness: 0.25 });
+  const stoutRed = M('#a8281c', { metalness: 0.5, roughness: 0.28 });
+  const alum = M('#d4d8dc', { metalness: 0.85, roughness: 0.2 });
+  const tape = M('#141414', { roughness: 0.85 });
+  const crack = M('#ffbb22', { emissive: '#ff8800', emissiveIntensity: 2.2, roughness: 0.2 });
+  // oversized 440ml L&P tinny strapped to dented beer tinny
+  part(g, G('cbLP', () => new CylinderGeometry(0.115, 0.105, 0.34, 14)), lpYellow, -0.09, 0, 0, { rz: 0.08 });
+  part(g, G('cbLPBulge', () => new SphereGeometry(0.122, 12, 10)), lpYellow, -0.09, 0, 0, { sy: 1.15, cast: false });
+  part(g, G('cbLPTex', () => new CircleGeometry(0.06, 14)), TM('lpBadge', () => new MeshStandardMaterial({ map: TEX.lpLabel(), roughness: 0.5 })), -0.09, 0.02, -0.12, { cast: false });
+  part(g, G('cbBeer', () => new CylinderGeometry(0.105, 0.1, 0.3, 14)), stoutRed, 0.09, -0.02, 0.02, { rz: -0.1 });
+  // swollen seam stress glow + black electrical tape wrap
+  for (const y of [-0.14, 0.14]) part(g, G('cbSeam', () => new TorusGeometry(0.11, 0.016, 6, 14)), crack, -0.09, y, 0, { rx: Math.PI / 2, cast: false });
+  for (const y of [-0.06, 0.04]) part(g, G('cbTape', () => new BoxGeometry(0.38, 0.07, 0.24)), tape, 0, y, 0.01, { rz: y * 0.6, cast: false });
+  // bent ring-pull pin on wire keyring
+  part(g, G('cbTop', () => new CylinderGeometry(0.102, 0.105, 0.03, 12)), alum, 0.09, 0.14, 0.02, { cast: false });
+  part(g, G('cbPin', () => new TorusGeometry(0.055, 0.012, 6, 12)), alum, 0.22, 0.18, 0.02, { ry: 0.4, cast: false });
+  return g;
 }
 
 // ------------------------------------------------------------------ SEAGULL BANDIT
