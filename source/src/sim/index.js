@@ -871,6 +871,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         continue;
       }
       e.stunT -= h; e.slowT -= h; e.bob += h; e.gravyT = Math.max(0, e.gravyT - h); e.chewCd = Math.max(0, e.chewCd - h);
+      e.swoopRecover = Math.max(0, (e.swoopRecover || 0) - h); e.touchCd = Math.max(0, (e.touchCd || 0) - h);
       if (e.slowT <= 0) e.slowMul = 1;
       if (e.burnT > 0) {
         e.burnT -= h; e.hp -= e.burnDps * h;
@@ -921,8 +922,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           e.lockedOn = false;
         }
       }
-      // ---- Swooping Magpie: flies over floor traps and dives at Bazza's head at breakneck speed!
-      if (D.flyer && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
+      // ---- Swooping Magpie: flies over floor traps and dives at Bazza's head at breakneck speed (never sticky!)
+      if (D.flyer && !P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
         if (!e.diving) { e.diving = true; ev('magpieDive', { id: e.id, x: e.x, y: e.y, z: e.z }); }
         tx = P.x; tz = P.z;
       } else if (D.flyer) {
@@ -982,17 +983,22 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
       if (D.flyer) {
-        // Swooping Magpie: hovers at flyY above floor, dips down near Bazza or the beer fridge
-        const fl = Math.max(0, heightAt(e.x, e.z, 50, 0.7));
-        const dive = (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
-        const targetY = fl + (dive ? 0.6 : (D.flyY || 2.2) + Math.sin(e.bob * 4) * 0.25);
+        // Swooping Magpie: flies under roofs (never over), dips down near Bazza or the fridge, and swoops away after pecking
+        const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
+        const ceil = ceilingAt(e.x, e.z, fl + 0.5);
+        const dive = (!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
+        const maxFlyY = ceil - D.height - 0.12;
+        const targetY = Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 2.2) + Math.sin(e.bob * 4) * 0.25));
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
         e.x += e.vx * h; e.z += e.vz * h;
         collideCylinder(e, D.radius, D.height, 0.7);
         e.y = Math.max(fl + 0.35, e.y + e.vy * h);
+        if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;
         if (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
-          e.chewCd = 1.4;
+          e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
+          const hd = Math.hypot(e.x - P.x, e.z - P.z) || 1;
+          e.vx = ((e.x - P.x) / hd) * D.speed * 1.25; e.vz = ((e.z - P.z) / hd) * D.speed * 1.25; e.vy = 4.2;
           hurtPlayer(D.diveDmg || 10, e.x, e.z);
         }
       } else {
@@ -1049,6 +1055,14 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (e.type === 'raider' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.55 && Math.abs(P.y - e.y) < 2.2) {
         detonateRaider(e);
         continue;
+      }
+      // ---- Any other enemy touching Bazza damages & nudges him
+      if (!D.flyer && e.type !== 'raider' && !P.dead && e.stunT <= 0 && e.touchCd <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.2 && Math.abs(P.y - e.y) < D.height + 0.4) {
+        e.touchCd = 1.0;
+        const cdmg = { gull: 5, possum: 8, mower: 18, boss: 20 }[e.type] || 8;
+        const hd = Math.hypot(P.x - e.x, P.z - e.z) || 1;
+        P.vx += ((P.x - e.x) / hd) * 6; P.vz += ((P.z - e.z) / hd) * 6; P.vy = Math.max(P.vy, 2.5); P.onGround = false;
+        hurtPlayer(cdmg, e.x, e.z);
       }
       // ---- reached the fridge: steal beers & laugh out loud!
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < GOAL.r + D.radius) {
