@@ -1,7 +1,7 @@
 // node tools/smoke.mjs — boots dist/index.html in Chromium, plays scripted inputs, saves screenshots, fails on errors.
 import { chromium } from 'playwright';
 import path from 'node:path';
-const url = 'file://' + path.resolve('dist/index.html') + (process.argv[2] || '?autostart=1');
+const url = 'file://' + path.resolve('dist/index.html') + (process.argv[2] || '?autostart=1&classic=1');
 const out = process.argv[3] || 'shots';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

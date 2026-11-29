@@ -150,7 +150,8 @@ export function createHUD(root) {
     if (v.build && v.place) {
       const q = v.place;
       const T = TRAPS[v.trap];
-      const txt = q.ok ? `${T.name} — ${T.cost}${T.dirs > 1 ? ' · R rotate' : ''}` : (q.reason + (q.sellId && S.phase !== 'wave' ? ' · X to sell' : ''));
+      const dirTxt = T.dirs === 4 ? ['East →', 'South ↓', 'West ←', 'North ↑'][v.rot % 4] : T.dirs === 3 ? ['Straight', 'Angled Right', 'Angled Left'][v.rot % 3] : '';
+      const txt = q.ok ? `${T.name} — ${T.cost}${dirTxt ? ` · ${dirTxt} (R)` : ''}` : (q.reason + (q.sellId && S.phase !== 'wave' ? ' · X to sell' : ''));
       set('placeTip', txt);
       els.placeTip.className = 'place-tip ' + (q.ok ? 'ok' : 'bad');
     } else set('placeTip', '');

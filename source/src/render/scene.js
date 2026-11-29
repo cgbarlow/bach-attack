@@ -131,7 +131,7 @@ export function createScene(canvas) {
   const flaxMat = std({ color: '#3f6b2a', roughness: 0.8, side: DoubleSide });
   const farGrass = (rep) => { const t = TEX.grass().clone(); t.repeat.set(rep, rep); t.needsUpdate = true; const p2 = pbr(TEX.grass(), { strength: 1.2, rough: [0.8, 1] }); const n = p2.normalMap.clone(); n.repeat.set(rep, rep); n.needsUpdate = true; return std({ map: t, normalMap: n, roughness: 1, color: '#d8e8c8' }); };
   const hillGeo = blobGeo(4, 0.12, 3), hillMat = farGrass(40);
-  for (const [x, z, r, h] of [[-110, 40, 60, 28], [-50, 140, 70, 34], [60, 150, 80, 40], [130, 40, 60, 26], [-150, -20, 70, 30], [160, -40, 50, 20]]) {
+  for (const [x, z, r, h] of [[-130, 40, 60, 28], [-65, 250, 70, 34], [75, 260, 80, 40], [150, 40, 60, 26], [-170, -20, 70, 30], [180, -40, 50, 20]]) {
     const m = addTo(world, hillGeo, hillMat, x, -3, z, { cast: false }); m.scale.set(r, h, r); m.rotation.y = x;
   }
   const water = new Water(new PlaneGeometry(1600, 700), {
@@ -142,10 +142,6 @@ export function createScene(canvas) {
   scene.add(water);
   const sandTex = TEX.grass().clone(); sandTex.repeat.set(200, 8); sandTex.needsUpdate = true;
   addTo(world, new PlaneGeometry(1600, 60), std({ color: '#fff4d8', map: sandTex, roughness: 1 }), 0, -1.2, -65, { rx: -Math.PI / 2, cast: false });
-  for (const [x0, x1, z0, z1] of [[-600, -16, -35, 600], [20, 600, -35, 600], [-16, 20, 75, 600]]) {
-    const w = x1 - x0, d = z1 - z0;
-    addTo(world, new PlaneGeometry(w, d), farGrass(Math.max(w, d) / 4), (x0 + x1) / 2, -0.05, (z0 + z1) / 2, { rx: -Math.PI / 2, cast: false });
-  }
   const cloudMat = std({ color: '#ffffff', roughness: 1, emissive: '#dfe8f2', emissiveIntensity: 0.55, fog: false });
   const clouds = new Group(); scene.add(clouds);
   const cloudGeo = blobGeo(2, 0.3, 21);
@@ -362,11 +358,12 @@ export function createScene(canvas) {
     for (let z = A.z0 + 4; z < A.z1 + 6; z += 13 + rand() * 5) for (const x of [A.x0 - 7 - rand() * 3, A.x1 + 7 + rand() * 3]) (k++ % 3 === 2 ? cabbage : pohutukawa)(x, z, 1.2 + rand() * 0.5);
     for (let x = A.x0; x < A.x1; x += 12 + rand() * 4) pohutukawa(x, A.z1 + 8 + rand() * 3, 1.3 + rand() * 0.4);
 
-    // ---- lane guide chevrons (build phase)
+    // ---- lane guide chevrons (build phase) along ALL open routes from every entrance door
     lanes = new Group(); level.add(lanes);
     const seen = new Set();
-    L.paths.forEach((path, di) => {
-      const pts = [L.doors[di], ...path];
+    const allRoutes = L.routes || L.paths.map((pts, door) => ({ door, pts }));
+    allRoutes.forEach((r) => {
+      const pts = [L.doors[r.door], ...r.pts];
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1], key = `${a.x},${a.z}>${b.x},${b.z}`;
         if (seen.has(key)) continue; seen.add(key);
@@ -415,14 +412,17 @@ export function createScene(canvas) {
     mesh.count = n; mesh.receiveShadow = true; mesh.castShadow = false; mesh.frustumCulled = false;
     level.add(mesh);
 
-    // ---- paddock between the back fence and the static farmland (long maps reach past it)
-    add(new PlaneGeometry(A.x1 - A.x0 + 40, 90), farGrass(30), (A.x0 + A.x1) / 2, -0.06, A.z1 + 47, { rx: -Math.PI / 2, cast: false });
+    // ---- surrounding farmland planes (fitted to this arena so gullies/yards are never covered)
+    for (const [x0, x1, z0, z1] of [[-600, A.x0 - 2, A.z0 - 3, 600], [A.x1 + 2, 600, A.z0 - 3, 600], [A.x0 - 2, A.x1 + 2, A.z1 + 2, 600]]) {
+      const fw = x1 - x0, fd = z1 - z0;
+      add(new PlaneGeometry(fw, fd), farGrass(Math.max(fw, fd) / 4), (x0 + x1) / 2, -0.05, (z0 + z1) / 2, { rx: -Math.PI / 2, cast: false });
+    }
 
     // ---- fit the sun's shadow frustum to this map
-    const cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, ext = Math.max(A.x1 - A.x0, A.z1 - A.z0) / 2 + 8;
+    const cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, ext = Math.max(A.x1 - A.x0, A.z1 - A.z0) / 2 + 12;
     sun.target.position.set(cx, 0, cz);
-    sun.position.copy(SUN_DIR).multiplyScalar(90).add(sun.target.position);
-    Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, near: 10, far: 220 });
+    sun.position.copy(SUN_DIR).multiplyScalar(150).add(sun.target.position);
+    Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, near: 10, far: 340 });
     sc.updateProjectionMatrix();
   }
 

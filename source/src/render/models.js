@@ -3,6 +3,7 @@
 import {
   Group, Mesh, BoxGeometry, SphereGeometry, CylinderGeometry, ConeGeometry, CapsuleGeometry, TorusGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, Shape, ExtrudeGeometry, DoubleSide, CircleGeometry, Color, PointLight,
+  TubeGeometry, CatmullRomCurve3, Vector3,
 } from 'three';
 import { TEX } from './textures.js';
 
@@ -388,13 +389,50 @@ export function makeHealthBar(width = 0.9) {
 
 // ------------------------------------------------------------------ traps
 function jandalShape() {
+  // anatomical Kiwi jandal footprint (wider rounded toe box, sculpted arch, tapered heel)
   const s = new Shape();
-  s.moveTo(0, -0.75);
-  s.bezierCurveTo(0.42, -0.75, 0.45, -0.2, 0.36, 0.1);
-  s.bezierCurveTo(0.3, 0.4, 0.5, 0.75, 0.0, 0.8);
-  s.bezierCurveTo(-0.5, 0.75, -0.3, 0.4, -0.36, 0.1);
-  s.bezierCurveTo(-0.45, -0.2, -0.42, -0.75, 0, -0.75);
+  s.moveTo(0, -0.78);
+  s.bezierCurveTo(0.34, -0.78, 0.36, -0.45, 0.31, -0.1);
+  s.bezierCurveTo(0.28, 0.15, 0.44, 0.52, 0.32, 0.74);
+  s.bezierCurveTo(0.18, 0.88, -0.14, 0.90, -0.28, 0.72);
+  s.bezierCurveTo(-0.44, 0.50, -0.34, 0.12, -0.34, -0.15);
+  s.bezierCurveTo(-0.36, -0.48, -0.34, -0.78, 0, -0.78);
   return s;
+}
+
+function buildJandalMesh() {
+  const j = new Group();
+  const blue = M('#1b58d6', { roughness: 0.55 });
+  const white = M('#f4f7fb', { roughness: 0.7 });
+  const strapMat = M('#ffffff', { roughness: 0.45 });
+  const sole = new Mesh(G('jsole', () => new ExtrudeGeometry(jandalShape(), { depth: 0.08, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 })), blue);
+  const top = new Mesh(G('jsoleTop', () => new ExtrudeGeometry(jandalShape(), { depth: 0.03, bevelEnabled: false })), white);
+  top.position.z = 0.08; top.scale.set(0.94, 0.94, 1);
+  // heel stripe + underside tread ribs
+  const badge = new Mesh(G('jbadge', () => new BoxGeometry(0.36, 0.16, 0.015)), M('#ff3b2f', { roughness: 0.5 }));
+  badge.position.set(0, -0.48, 0.115);
+  j.add(sole, top, badge);
+  for (let i = 0; i < 4; i++) {
+    const rib = new Mesh(G('jrib', () => new BoxGeometry(0.46, 0.05, 0.02)), M('#0f2d73', { roughness: 0.8 }));
+    rib.position.set(0, -0.45 + i * 0.32, -0.02);
+    j.add(rib);
+  }
+  // classic 3-point Y-shaped thong strap + toe post + side plugs
+  const strapL = new Mesh(G('jstrapL', () => new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(0.03, 0.42, 0.12), new Vector3(-0.08, 0.34, 0.30), new Vector3(-0.24, 0.16, 0.25), new Vector3(-0.31, -0.04, 0.10),
+  ]), 14, 0.042, 7, false)), strapMat);
+  const strapR = new Mesh(G('jstrapR', () => new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(0.03, 0.42, 0.12), new Vector3(0.14, 0.32, 0.29), new Vector3(0.28, 0.14, 0.24), new Vector3(0.31, -0.08, 0.10),
+  ]), 14, 0.042, 7, false)), strapMat);
+  const post = new Mesh(G('jpost', () => new CylinderGeometry(0.035, 0.04, 0.14, 8)), strapMat);
+  post.rotation.x = Math.PI / 2; post.position.set(0.03, 0.42, 0.14);
+  j.add(strapL, strapR, post);
+  for (const [px, py] of [[0.03, 0.42], [-0.31, -0.04], [0.31, -0.08]]) {
+    const plug = new Mesh(G('jplug', () => new CylinderGeometry(0.055, 0.055, 0.03, 8)), blue);
+    plug.rotation.x = Math.PI / 2; plug.position.set(px, py, 0.105);
+    j.add(plug);
+  }
+  return j;
 }
 
 export function makeTrap(type) {
@@ -427,13 +465,12 @@ export function makeTrap(type) {
     part(root, G('jplate', () => new BoxGeometry(1.6, 1.4, 0.08)), M('#6d5a48', { roughness: 0.8 }), 0, 0, -0.04);
     for (let i = 0; i < 4; i++) part(root, G('jspring', () => new TorusGeometry(0.16, 0.025, 6, 12)), M('#c8c8c8', { metalness: 0.9, roughness: 0.25 }), 0, 0, -0.12 - i * 0.07);
     const arm = pivot(root, 0, -0.6, -0.12); // hinge at the bottom
-    const sole = new ExtrudeGeometry(jandalShape(), { depth: 0.08, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 });
     part(arm, G('jpaddle', () => new BoxGeometry(0.9, 1.5, 0.06)), M('#8a6a48', { roughness: 0.8 }), 0, 0.7, -0.18);
     const loaded = pivot(arm, 0, 0, 0);
-    part(loaded, G('jsole', () => sole), M('#2f6ff0', { roughness: 0.6 }), 0, 0.62, -0.25);
-    part(loaded, G('jsoleTop', () => new ExtrudeGeometry(jandalShape(), { depth: 0.02, bevelEnabled: false })), M('#ffffff', { roughness: 0.8 }), 0, 0.62, -0.35, { sx: 0.92, sy: 0.92 });
-    part(loaded, G('jstrap', () => new TorusGeometry(0.28, 0.035, 6, 16, Math.PI)), M('#ffffff'), 0, 0.68, -0.37, { rz: 0 });
-    part(loaded, G('jtoe', () => new CylinderGeometry(0.03, 0.03, 0.1, 6)), M('#ffffff'), 0, 1.2, -0.38, { rx: Math.PI / 2, cast: false });
+    const jmesh = buildJandalMesh();
+    jmesh.position.set(0, 0.65, -0.23);
+    jmesh.rotation.y = Math.PI; // sole against paddle, straps facing outward
+    loaded.add(jmesh);
     P.arm = arm; P.loaded = loaded;
   } else if (type === 'gate') {
     // root at the roof underside; the gate hangs in "drop" child
@@ -496,20 +533,18 @@ export function makeTrap(type) {
 // the projectile the Flying Jandal trap launches
 export function makeFlyingJandal() {
   const g = new Group();
-  const sole = new Mesh(G('fjsole', () => { const e = new ExtrudeGeometry(jandalShape(), { depth: 0.08, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }); e.center(); return e; }), M('#2f6ff0', { roughness: 0.6 }));
-  const top = new Mesh(G('fjtop', () => { const e = new ExtrudeGeometry(jandalShape(), { depth: 0.02, bevelEnabled: false }); e.center(); return e; }), M('#ffffff', { roughness: 0.8 }));
-  top.position.z = 0.07; top.scale.set(0.92, 0.92, 1);
-  const strap = new Mesh(G('fjstrap', () => new TorusGeometry(0.28, 0.035, 6, 16, Math.PI)), M('#ffffff'));
-  strap.position.set(0, 0.05, 0.08);
-  const inner = new Group(); inner.add(sole, top, strap); inner.rotation.x = -Math.PI / 2; // lie flat, sole down
+  const inner = buildJandalMesh();
+  inner.rotation.x = -Math.PI / 2; // lie flat, sole down, Y-strap up
   g.add(inner);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 
-// translucent ghost (green = valid, red = invalid)
+// translucent ghost (green = valid, red = invalid) + high-contrast animated rotation indicator
 const ghostOk = new MeshBasicMaterial({ color: '#4dff7a', transparent: true, opacity: 0.42, depthWrite: false });
 const ghostBad = new MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.42, depthWrite: false });
+const ghostDirOk = new MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide });
+const ghostDirBad = new MeshBasicMaterial({ color: '#ff6b5a', transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide });
 export function makeGhost(type) {
   const g = makeTrap(type);
   g.traverse((o) => { if (o.isMesh) { o.material = ghostOk; o.castShadow = false; o.renderOrder = 5; } });
@@ -517,6 +552,41 @@ export function makeGhost(type) {
   const pad = new Mesh(G('ghostPad', () => new PlaneGeometry(2, 2)), ghostOk);
   pad.rotation.x = -Math.PI / 2; pad.position.y = 0.03;
   if (type === 'wet' || type === 'marmite' || type === 'sizzle' || type === 'catapult') g.add(pad);
-  g.userData.setOk = (ok) => g.traverse((o) => { if (o.isMesh) o.material = ok ? ghostOk : ghostBad; });
+
+  let dirGroup = null, dirRing = null;
+  if (type === 'wet' || type === 'catapult' || type === 'jandal') {
+    dirGroup = new Group();
+    for (let i = 0; i < 3; i++) {
+      const ch = new Mesh(G('gchev', () => {
+        const c = new ConeGeometry(0.28, 0.52, 3);
+        c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.08); c.rotateX(Math.PI / 2);
+        return c;
+      }), ghostDirOk);
+      ch.position.x = (i - 1) * 0.55;
+      ch.renderOrder = 6;
+      ch.userData.isDir = true;
+      dirGroup.add(ch);
+    }
+    if (type === 'catapult') {
+      dirRing = new Mesh(G('glandring', () => { const c = new TorusGeometry(0.75, 0.08, 6, 24); c.rotateX(Math.PI / 2); return c; }), ghostDirOk);
+      dirRing.position.set(5.4, 0.08, 0);
+      dirRing.renderOrder = 6;
+      dirRing.userData.isDir = true;
+      g.add(dirRing);
+    }
+    if (type === 'jandal') {
+      // jandal's dirGroup is oriented in view.js along (q.nx, q.nz)
+      dirGroup.position.set(0, -0.35, -0.5);
+    } else {
+      dirGroup.position.set(0, 0.35, 0);
+    }
+    g.add(dirGroup);
+    g.userData.dirGroup = dirGroup;
+    g.userData.dirRing = dirRing;
+  }
+
+  g.userData.setOk = (ok) => g.traverse((o) => {
+    if (o.isMesh) o.material = o.userData.isDir ? (ok ? ghostDirOk : ghostDirBad) : (ok ? ghostOk : ghostBad);
+  });
   return g;
 }

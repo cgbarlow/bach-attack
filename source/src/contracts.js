@@ -146,7 +146,7 @@ export const WAVES = [
   { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['mower', 4, 4.5, 'A', 6]] },
   { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['possum', 7, 2.4, 'A', 3], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
 ];
-export const ECONOMY = { start: 800, firstBuild: 60, levelBuild: 45, build: 25, earlyPerSec: 3, waveBonus: 100, waveBonusPer: 25, fridge: 25, restock: 6 };
+export const ECONOMY = { start: 1400, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 3, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6 };
 export const WAVES_PER_LEVEL = 10;
 // difficulty step for a wave: ramps through each 10-wave level, and each new level starts 7 steps harder
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;

@@ -29,7 +29,7 @@ try { gfx = createScene(canvas); } catch (err) {
 }
 const { renderer, scene, camera } = gfx;
 const post = createPost(renderer, scene, camera, params);
-const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)) }); // a different run of random levels every game
+const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)), classic: !!params.get('classic') }); // randomized level 1 on every load
 const fx = createFX(scene);
 const audio = createAudio();
 const hud = createHUD(uiRoot);
@@ -204,7 +204,7 @@ function frame(dt) {
   if (state !== 'title') {
     touch.sync(S, ctl);
     hud.update(dt, S, {
-      build: ctl.build, trap: ctl.trap, place, reticleX: rx, reticleY: ry, hitMark: view.hitMark,
+      build: ctl.build, trap: ctl.trap, rot: ctl.rot, place, reticleX: rx, reticleY: ry, hitMark: view.hitMark,
       mode: input.mode, locked: input.locked, muted: audio.muted, touch: touch.enabled, project,
     });
   }

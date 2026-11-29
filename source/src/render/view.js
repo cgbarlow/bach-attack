@@ -380,13 +380,26 @@ export function createView({ scene, camera, fx, audio, hud }) {
       orientTrap(g, { ...q, wnx: q.wnx || 0, wnz: q.wnz || 0, type: T.id, mount: T.mount });
       const pulse = 1 + Math.sin(t * 8) * 0.02;
       g.scale.setScalar(pulse);
+      if (g.userData.dirGroup) {
+        const dg = g.userData.dirGroup;
+        if (T.id === 'jandal') {
+          // point the ghost chevrons along the actual rotated jandal launch vector (q.nx, q.nz)
+          const ang = Math.atan2(q.wnx * q.nz - q.wnz * q.nx, q.wnx * q.nx + q.wnz * q.nz);
+          dg.rotation.set(0, Math.PI / 2 - ang, 0);
+          dg.position.set(0, -0.35, -0.55 - ((t * 1.4) % 0.45));
+        } else {
+          dg.position.x = ((t * 1.6) % 0.5) - 0.15;
+        }
+      }
       // trigger zone preview for wall / ceiling traps
       if (T.mount === 'wall' && q.floor !== undefined) {
         const reach = T.reach;
+        const dx = T.id === 'jandal' ? q.nx : q.wnx;
+        const dz = T.id === 'jandal' ? q.nz : q.wnz;
         ghostZone.visible = true;
         ghostZone.scale.set(2.6, reach, 1);
-        ghostZone.position.set(q.x + q.wnx * reach / 2, q.floor + 0.04, q.z + q.wnz * reach / 2);
-        ghostZone.rotation.set(-Math.PI / 2, 0, Math.atan2(q.wnx, q.wnz));
+        ghostZone.position.set(q.x + dx * reach / 2, q.floor + 0.04, q.z + dz * reach / 2);
+        ghostZone.rotation.set(-Math.PI / 2, 0, Math.atan2(dx, dz));
       } else if (T.mount === 'ceil' && q.floor !== undefined) {
         ghostZone.visible = true; ghostZone.scale.set(2.8, 2.8, 1); ghostZone.position.set(q.x, q.floor + 0.04, q.z); ghostZone.rotation.set(-Math.PI / 2, 0, 0);
       }

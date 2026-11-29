@@ -33,13 +33,13 @@ export function blankCmd() {
   };
 }
 
-export function createSim({ seed = 4207 } = {}) {
+export function createSim({ seed = 4207, classic = false } = {}) {
   let rng = mulberry32(seed);
   let S;
 
   function reset() {
     rng = mulberry32(seed);
-    const layout = classicLevel();
+    const layout = classic ? classicLevel() : generateLevel(1, seed);
     setLevelBoxes(layout.boxes);
     const PLAYER_SPAWN = layout.playerSpawn;
     S = {
@@ -488,19 +488,23 @@ export function createSim({ seed = 4207 } = {}) {
 
   // ------------------------------------------------------------------ enemies
   // ================================================================== pest brains
-  // IQ rises every wave and every level: level 1 pests are thick as; by level 5 they read your build.
-  const IQ_TYPE = { gull: { route: 0.8, jump: 1.15, dash: 1.1 }, possum: { route: 1.2, jump: 1.0, dash: 0.9 }, mower: { route: 0.6, jump: 0, dash: 0.4 } };
-  const THREAT = { wet: 1, marmite: 1.2, sizzle: 2, jandal: 2.5, zapper: 2, gate: 2.5, catapult: 2.5, stomper: 2 };
+  // IQ rises every wave and every level: level 1 pests are thick as; higher-IQ pests read your build,
+  // dodge single traps, and require multi-trap combos (e.g. slow/skid into a wall/ceiling trap) to catch.
+  const IQ_TYPE = { gull: { route: 0.9, jump: 1.15, dash: 1.15 }, possum: { route: 1.25, jump: 1.05, dash: 0.95 }, mower: { route: 0.7, jump: 0, dash: 0.45 } };
+  const THREAT = { wet: 1.1, marmite: 1.4, sizzle: 2.2, jandal: 2.8, zapper: 2.2, gate: 2.8, catapult: 2.8, stomper: 2.3 };
   const FLOOR = new Set(['wet', 'marmite', 'sizzle', 'catapult']);
-  function iq() { return Math.min(0.9, Math.max(0, (S.level - 1) * 0.16 + S.wave * 0.015 - 0.04)); }
+  function iq() { return Math.min(0.96, Math.max(0, (S.level - 1) * 0.18 + S.wave * 0.025 - 0.02)); }
   function routeDanger(pts, from) {
-    let d = 0;
+    let d = 0, hits = 0;
     for (const tr of S.traps) {
       if (tr.disabledT > 0) continue;
+      const tx = tr.mount === 'wall' ? tr.x + tr.wnx * 1.8 : tr.x;
+      const tz = tr.mount === 'wall' ? tr.z + tr.wnz * 1.8 : tr.z;
+      const rad = tr.mount === 'wall' ? 3.4 : 2.6;
       for (let i = Math.max(0, from); i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1], abx = b.x - a.x, abz = b.z - a.z, l2 = abx * abx + abz * abz || 1;
-        const t = Math.max(0, Math.min(1, ((tr.x - a.x) * abx + (tr.z - a.z) * abz) / l2));
-        if (Math.hypot(a.x + abx * t - tr.x, a.z + abz * t - tr.z) < (tr.mount === 'wall' ? 4.2 : 2.6)) { d += THREAT[tr.type] || 1; break; }
+        const t = Math.max(0, Math.min(1, ((tx - a.x) * abx + (tz - a.z) * abz) / l2));
+        if (Math.hypot(a.x + abx * t - tx, a.z + abz * t - tz) < rad) { hits++; d += (THREAT[tr.type] || 1) * (1 + hits * 0.12); break; }
       }
     }
     return d;
@@ -528,31 +532,63 @@ export function createSim({ seed = 4207 } = {}) {
       if (switched) ev('dodge', { id: e.id, etype: e.type, kind: 'reroute', x: e.x, y: e.y, z: e.z });
     }
   }
-  // look ahead for a floor trap on the way; jump it or side-step it
+  // look ahead for traps and flying jandals; jump, dash, or side-step unless slowed/stunned
   function avoidFloorTraps(e, D, dirx, dirz, speed) {
     if (!e.onGround || e.stunT > 0 || e.jumpCd > 0 || speed < 0.5) return;
+    if (e.slowT > 0 && e.slowMul < 0.7) return; // Marmite / heavy slow pins pests so multi-trap combos land
     const smart = iq();
     if (smart <= 0) return;
-    for (const tr of S.traps) {
-      if (!FLOOR.has(tr.type) || tr.disabledT > 0 || Math.abs(tr.y - e.y) > 0.5) continue;
-      const rx = tr.x - e.x, rz = tr.z - e.z, along = rx * dirx + rz * dirz, lat = -rx * dirz + rz * dirx;
-      if (along < 0.9 || along > 2.6 || Math.abs(lat) > 1.5) continue;
-      if (e.judged === tr.id) return; // already decided about this one
-      e.judged = tr.id;
-      const T = IQ_TYPE[e.type];
-      if (T.jump > 0 && rng() < smart * T.jump * 0.85) {
-        // HOP! clears the 2 m tile: gulls flap higher and further
-        const boost = e.type === 'gull' ? 1.45 : 1.3, up = e.type === 'gull' ? 7.2 : 6.6;
-        e.vx = dirx * speed * boost; e.vz = dirz * speed * boost; e.vy = up; e.onGround = false; e.jumpCd = 1.2;
+    const T = IQ_TYPE[e.type];
+    // dodge incoming flying jandal projectiles
+    for (const f of S.flyers) {
+      const fx = e.x - f.x, fz = e.z - f.z, d = Math.hypot(fx, fz);
+      if (d > 4.2 || d < 0.3) continue;
+      if (fx * f.dx + fz * f.dz <= 0) continue;
+      if (e.judged === -f.id) continue;
+      e.judged = -f.id;
+      if (T.jump > 0 && rng() < smart * T.jump * 0.65) {
+        e.vx = dirx * speed * 1.25; e.vz = dirz * speed * 1.25; e.vy = 6.8; e.onGround = false; e.jumpCd = 1.1;
         ev('dodge', { id: e.id, etype: e.type, kind: 'jump', x: e.x, y: e.y, z: e.z });
         return;
       }
-      if (rng() < smart * 0.6) { // side-step if there is level floor beside the trap
-        const side = lat > 0 ? -1 : 1, off = 1.6 + Math.abs(lat) * 0.2;
-        const sx = tr.x + -dirz * side * (1.1 + off) * 1, sz = tr.z + dirx * side * (1.1 + off);
-        if (Math.abs(heightAt(sx, sz, e.y + 0.3, 0.3) - e.y) < 0.05) { e.sideX = -dirz * side; e.sideZ = dirx * side; e.sideT = 0.9; ev('dodge', { id: e.id, etype: e.type, kind: 'step', x: e.x, y: e.y, z: e.z }); }
+      if (rng() < smart * 0.65) {
+        const side = (-fx * f.dz + fz * f.dx) > 0 ? 1 : -1;
+        const sx = e.x + -dirz * side * 1.8, sz = e.z + dirx * side * 1.8;
+        if (Math.abs(heightAt(sx, sz, e.y + 0.3, 0.3) - e.y) < 0.05) { e.sideX = -dirz * side; e.sideZ = dirx * side; e.sideT = 0.7; e.jumpCd = 0.7; ev('dodge', { id: e.id, etype: e.type, kind: 'step', x: e.x, y: e.y, z: e.z }); }
+        return;
       }
-      return;
+    }
+    for (const tr of S.traps) {
+      if (tr.disabledT > 0 || Math.abs((tr.floor ?? tr.y) - e.y) > 0.6) continue;
+      const rx = tr.x - e.x, rz = tr.z - e.z, along = rx * dirx + rz * dirz, lat = -rx * dirz + rz * dirx;
+      if (along < 0.7 || along > 3.0 || Math.abs(lat) > (tr.mount === 'wall' ? 2.6 : 1.5)) continue;
+      if (e.judged === tr.id) continue;
+      e.judged = tr.id;
+      if (FLOOR.has(tr.type)) {
+        if (tr.type === 'sizzle' && tr.phase === 'warn' && rng() < smart * T.dash * 0.85) {
+          e.dashT = 0.4; e.jumpCd = 0.9;
+          ev('dodge', { id: e.id, etype: e.type, kind: 'dash', x: e.x, y: e.y, z: e.z });
+          return;
+        }
+        if (T.jump > 0 && rng() < smart * T.jump * 0.88) {
+          const boost = e.type === 'gull' ? 1.45 : 1.32, up = e.type === 'gull' ? 7.3 : 6.7;
+          e.vx = dirx * speed * boost; e.vz = dirz * speed * boost; e.vy = up; e.onGround = false; e.jumpCd = 1.05;
+          ev('dodge', { id: e.id, etype: e.type, kind: 'jump', x: e.x, y: e.y, z: e.z });
+          return;
+        }
+        if (rng() < smart * 0.7) {
+          const side = lat > 0 ? -1 : 1, off = 1.6 + Math.abs(lat) * 0.2;
+          const sx = tr.x + -dirz * side * (1.1 + off), sz = tr.z + dirx * side * (1.1 + off);
+          if (Math.abs(heightAt(sx, sz, e.y + 0.3, 0.3) - e.y) < 0.05) { e.sideX = -dirz * side; e.sideZ = dirx * side; e.sideT = 0.9; ev('dodge', { id: e.id, etype: e.type, kind: 'step', x: e.x, y: e.y, z: e.z }); }
+        }
+        return;
+      } else if (rng() < smart * 0.55) {
+        // sidestep away from wall/ceiling traps if there is level floor beside the lane
+        const side = lat > 0 ? -1 : 1;
+        const sx = e.x + -dirz * side * 2.2, sz = e.z + dirx * side * 2.2;
+        if (Math.abs(heightAt(sx, sz, e.y + 0.3, 0.3) - e.y) < 0.05) { e.sideX = -dirz * side; e.sideZ = dirx * side; e.sideT = 0.85; e.jumpCd = 0.8; ev('dodge', { id: e.id, etype: e.type, kind: 'step', x: e.x, y: e.y, z: e.z }); }
+        return;
+      }
     }
   }
   // a gate or stomper is dropping on me: leg it
@@ -590,7 +626,7 @@ export function createSim({ seed = 4207 } = {}) {
       const tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la, tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
       e.jumpCd -= h; e.dashT -= h; e.sideT -= h; e.planT -= h;
-      if (e.planT <= 0) { e.planT = 1.2 + rng() * 0.6; if (iq() > 0) chooseRoute(e, false); }
+      if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
       if (e.dashT > 0) speed *= 2.6;
       if (e.stunT > 0) speed = 0;

@@ -43,19 +43,21 @@ export function generateLevel(n, seed) {
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const even = (v) => Math.round(v / 2) * 2;
 
-  const w = even(R(28, 34));
+  const w = even(R(44, 54));
   const X0 = -Math.round(w / 2) + 2, X1 = X0 + w;
   const porchSide = rnd() < 0.5 ? 1 : -1; // +1: porch along the east edge
   const PW = 6;
   const A = porchSide > 0 ? X0 : X0 + PW, Bx = porchSide > 0 ? X1 - PW : X1; // lane region [A, Bx]
   const Z0 = -32;
 
-  // ---- feature sequence
-  const feats = ['GULLY', 'CARPORT'];
-  const extra = RI(0, 2);
-  for (let i = 0; i < extra; i++) feats.push(pick(['COURTYARD', 'BRIDGE', 'GULLY', 'COURTYARD']));
-  if (rnd() < 0.7) feats.push('SPLIT');            // most maps get a fork: two lanes around a house
-  if (n >= 4 && rnd() < 0.35) feats.push('SPLIT'); // later maps sometimes get two
+  // ---- feature sequence (~3x bigger stage so players can build deep multi-trap killboxes)
+  const feats = ['GULLY', 'CARPORT', 'COURTYARD', 'SPLIT'];
+  const extra = RI(2, 4);
+  for (let i = 0; i < extra; i++) {
+    const splits = feats.filter((f) => f === 'SPLIT').length;
+    const pool = splits < 3 ? ['COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT', 'SPLIT'] : ['COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT'];
+    feats.push(pick(pool));
+  }
   for (let i = feats.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [feats[i], feats[j]] = [feats[j], feats[i]]; }
 
   const boxes = [], pits = [], decorSigns = [], houses = [];
@@ -72,7 +74,7 @@ export function generateLevel(n, seed) {
     let len, lx;
     const f0 = z;
     if (type === 'GULLY') {
-      len = even(R(14, 20));
+      len = even(R(20, 28));
       const s = rnd() < 0.5 ? 1 : -1; // pit on +x side when s = 1
       lx = s > 0 ? R(A + 6.5, Bx - 9.5) : R(A + 9.5, Bx - 6.5);
       lx = Math.round(lx * 2) / 2;
@@ -89,7 +91,7 @@ export function generateLevel(n, seed) {
       bands.push({ z0: f0, z1: f0 + len, pits: [[px0, px1]] });
       decorSigns.push({ lines: ['CAUTION:', 'COMPOST', 'GULLY'], x: (px0 + px1) / 2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
     } else if (type === 'BRIDGE') {
-      len = even(R(10, 14));
+      len = even(R(14, 20));
       lx = Math.round(R(A + 6, Bx - 6) * 2) / 2;
       const d0 = lx - 2, d1 = lx + 2;
       boxes.push(B(d0, 0, f0, d1, 0.6, f0 + len, 'deck', 'deck'));
@@ -101,7 +103,7 @@ export function generateLevel(n, seed) {
       bands.push({ z0: f0, z1: f0 + len, pits: [[A, d0], [d1, Bx]] });
       decorSigns.push({ lines: ['DODGY', 'BRIDGE', '(sorry)'], x: d0 - 1.2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
     } else if (type === 'CARPORT') {
-      len = even(R(8, 12));
+      len = even(R(12, 18));
       lx = Math.round(R(A + 6, Bx - 6) * 2) / 2;
       const look = pick(['carportwall', 'shed', 'bach', 'brick']);
       boxes.push(B(A, 0, f0, lx - 4, 3.4, f0 + len, 'wall', look));
@@ -112,7 +114,7 @@ export function generateLevel(n, seed) {
     } else if (type === 'SPLIT') {
       // a fork: a house in the middle with a lane down each side. One side is a raised deck, the other runs under a
       // pergola (ceiling traps), and the house walls face both lanes (wall traps). Pests pick a side.
-      len = even(R(14, 20));
+      len = even(R(20, 28));
       const cw = R(5, 6.5), c = Math.round(((A + Bx) / 2 + R(-1.2, 1.2)) * 2) / 2;
       const h0 = c - cw / 2, h1 = c + cw / 2;
       const lxL = Math.round(((A + h0) / 2) * 2) / 2, lxR = Math.round(((h1 + Bx) / 2) * 2) / 2;
@@ -128,9 +130,9 @@ export function generateLevel(n, seed) {
       decorSigns.push({ lines: pick([['SHORTCUT', '(maybe)'], ['THIS WAY', 'OR THAT'], ['LEFT?', 'RIGHT?']]), x: c, y: 2.6, z: f0 - 0.08, ry: Math.PI });
       lx = c; lane.push({ lx, lxs: [lxL, lxR], z0: f0, z1: f0 + len, type }); z = f0 + len; continue;
     } else { // COURTYARD
-      len = even(R(8, 12));
+      len = even(R(12, 18));
       lx = Math.round(R(A + 4, Bx - 4) * 2) / 2;
-      const n2 = RI(1, 3);
+      const n2 = RI(2, 4);
       for (let i = 0; i < n2; i++) {
         const side = rnd() < 0.5 ? -1 : 1, sx = R(1.6, 3), sz = R(1.6, 3.5);
         const cx = side > 0 ? R(lx + 3.6 + sx / 2, Math.max(lx + 3.7 + sx / 2, Bx - sx / 2 - 0.2)) : R(Math.min(lx - 3.7 - sx / 2, A + sx / 2 + 0.2), lx - 3.6 - sx / 2);

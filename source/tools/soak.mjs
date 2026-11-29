@@ -2,7 +2,7 @@
 // runs every wave with a passive player, and prints wave results. Exit 1 on exceptions / NaN.
 import { createSim, blankCmd } from '../src/sim/index.js';
 import { TRAPS } from '../src/contracts.js';
-const sim = createSim({ seed: +(process.argv[2] || 4207) });
+const sim = createSim({ seed: +(process.argv[2] || 4207), classic: true });
 const S = sim.state;
 const idx = (id) => TRAPS.findIndex((t) => t.id === id);
 const down = (x, z, y = 10) => ({ o: { x, y, z }, d: { x: 0, y: -1, z: 0 } });
