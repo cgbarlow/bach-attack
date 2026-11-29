@@ -593,8 +593,8 @@ export function makeTrap(type) {
     part(lid, G('cbin', () => new BoxGeometry(1.7, 0.18, 1.65)), M('#2a7fd4', { roughness: 0.4 }), 0.9, -0.06, 0);
     part(lid, G('chandle', () => new BoxGeometry(0.5, 0.06, 0.12)), M('#ffffff'), 0.9, 0.17, 0);
     for (let i = 0; i < 3; i++) part(root, G('cspring', () => new TorusGeometry(0.22, 0.03, 6, 14)), M('#c8c8c8', { metalness: 0.9, roughness: 0.25 }), 0.2, 0.08 + i * 0.03, 0, { rx: Math.PI / 2, cast: false });
-    const arrows = pivot(root, 0, 0.3, 0); // launch direction marker
-    part(arrows, G('carrow', () => { const c = new ConeGeometry(0.18, 0.35, 3); c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.05); c.rotateX(Math.PI / 2); return c; }), M('#ffd21f', { emissive: '#ffb000', emissiveIntensity: 0.6 }), 0.95, 0.0, 0, { cast: false });
+    const arrows = pivot(root, 0, 0.36, 0); // launch direction marker (same 3-chevron style as Wet Decking)
+    for (const x of [-0.52, 0, 0.52]) part(arrows, G('warrow', () => { const c = new ConeGeometry(0.25, 0.44, 3); c.rotateZ(-Math.PI / 2); c.scale(1, 1, 0.06); c.rotateX(Math.PI / 2); return c; }), M('#ffd21f', { emissive: '#ffb000', emissiveIntensity: 0.85, transparent: true, opacity: 0.92 }), x, 0, 0, { cast: false });
     P.hinge = hinge; P.lid = lid; P.arrows = arrows;
   } else if (type === 'zapper') {
     // hot-wired No. 8 wire fence on the wall; local -Z points away from the wall

@@ -334,8 +334,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       P.gum.visible = tr.disabledT > 0;
       if (tr.disabledT > 0) P.gum.scale.setScalar(1 + Math.sin(t * 8) * 0.1);
       if (tr.type === 'wet') {
-        const phase = (t * 1.35) % 0.52;
-        P.arrows.position.x = phase - 0.26;
+        const off = ((t * 1.35) % 0.52) - 0.26;
+        P.arrows.position.set(tr.nx * off, 0.07, tr.nz * off);
       } else if (tr.type === 'marmite' && P.blobs) {
         P.blobs.forEach((b, i) => { b.scale.y = 0.28 + 0.12 * Math.sin(t * 2.5 + i * 1.1); });
       } else if (tr.type === 'sizzle') {
@@ -357,7 +357,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         else if (tr.fired && since < 0.1) a = 1.25 * (since / 0.1);
         else if (tr.fired && since < 1.2) a = 1.25 * (1 - (since - 0.1) / 1.1);
         P.lid.rotation.z = a;
-        P.arrows.position.x = ((t * 0.7) % 0.4) - 0.2;
+        P.arrows.position.x = ((t * 1.35) % 0.52) - 0.26;
       } else if (tr.type === 'zapper') {
         const since = T.cd - tr.cd;
         P.wireMat.emissiveIntensity = tr.fired && since < 0.25 ? 6 * (1 - since / 0.25) : 0.15 + 0.15 * Math.max(0, Math.sin(t * 9 + tr.id));
