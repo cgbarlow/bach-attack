@@ -83,6 +83,9 @@ export function createAudio() {
     swap() { tone('triangle', 600, 900, 0.08, 0.08); },
     twang() { tone('triangle', 220, 520, 0.18, 0.18); noise(0.12, 0.25, 'bandpass', 1200, 3000, 2); },
     thud() { tone('sine', 120, 50, 0.12, 0.25); },
+    shamanChant() { const t = now(); tone('sine', 240, 340, 0.28, 0.12, t); tone('triangle', 360, 230, 0.35, 0.1, t + 0.18); for (let i = 0; i < 3; i++) noise(0.05, 0.18, 'highpass', 3800, 6500, 1.5); },
+    ricochet() { const t = now(); tone('sine', 1950, 3200, 0.09, 0.11, t); tone('triangle', 2600, 1400, 0.11, 0.08, t + 0.03); },
+    shamanBreak() { const t = now(); noise(0.18, 0.35, 'highpass', 2600, 5000, 1.2); [1047, 784, 523].forEach((f, i) => tone('sine', f, f * 0.85, 0.16, 0.12, t + i * 0.06)); },
     zap() { noise(0.25, 0.5, 'highpass', 2500, 6000, 0.6); const t = now(); for (let i = 0; i < 5; i++) tone('square', 1800 + Math.random() * 1500, 300, 0.04, 0.08, t + i * 0.035); tone('sawtooth', 60, 60, 0.25, 0.15, t); },
     boing() { const t = now(); const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(600, t + 0.12); o.frequency.exponentialRampToValueAtTime(240, t + 0.5);
       const v = ctx.createOscillator(), vg = ctx.createGain(); v.frequency.value = 22; vg.gain.value = 60; v.connect(vg); vg.connect(o.frequency); v.start(t); v.stop(t + 0.6);

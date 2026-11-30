@@ -9,12 +9,13 @@ const D2R = Math.PI / 180;
 const KILL_FX = {
   gull: { color: ['#ffffff', '#e8eaec', '#a9b1b8'], n: 26, speed: 5, size: 0.22, gravity: 2.5, drag: 2.5 },
   magpie: { color: ['#15171c', '#f4f6f8', '#99a2aa'], n: 28, speed: 5.5, size: 0.22, gravity: 2.8, drag: 2.5 },
+  shaman: { color: ['#1fc864', '#38ff8c', '#cbb382', '#1b2226'], n: 36, speed: 6.5, size: 0.25, gravity: 4, drag: 2.2 },
   possum: { color: ['#6b5a4a', '#a8988a', '#3d3128'], n: 26, speed: 5, size: 0.24, gravity: 6 },
   raider: { color: ['#f2c249', '#8a4a1a', '#4dff7a', '#cfd4da', '#ffd21f'], n: 45, speed: 8.5, size: 0.28, gravity: 9 },
   mower: { color: ['#d8302a', '#333333', '#ffb43a', '#777777'], n: 50, speed: 8, size: 0.32, gravity: 9 },
   boss: { color: ['#ff6a14', '#4c545e', '#ffd21f', '#ffffff'], n: 75, speed: 10, size: 0.38, gravity: 8 },
 };
-const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie', boss: 'mowerDie' };
+const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', shaman: 'shamanBreak', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie', boss: 'mowerDie' };
 
 export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
@@ -23,7 +24,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const PP = player.userData.parts;
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
-  const enemyPool = { gull: [], magpie: [], possum: [], raider: [], mower: [], boss: [] };
+  const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
   for (const type of Object.keys(enemyPool)) {
     const root = ENEMY_MODEL[type]();
     const bar = makeHealthBar(type === 'boss' ? 1.9 : type === 'mower' ? 1.4 : 0.8);
@@ -253,6 +254,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const PEST_LINES = {
     gull: ['MINE!', 'Indeed. MINE.', 'Cheers for the tinny, old sport', 'Hot chips? Splendid. MINE.', 'One does love a bach fridge', 'Squawk off, bro', 'Monocle says: MINE.'],
     magpie: ['SWOOPING SEASON!', 'SHINY!', 'EYES UP, BRO!', 'CHUR FROM ABOVE!'],
+    shaman: ['KAWHAKI SPIRITS!', 'UNBREAKABLE, BRO!', 'POUNAMU SHIELD!', 'CAN\'T TOUCH THE SQUAD!'],
     possum: ['Heh heh heh', 'Yoink!', 'Into the swag!', 'Nice stuff ya got there', 'Don\'t mind me...', 'Mine now, bro', 'Is that a pie? IN THE SACK'],
     raider: ['CHUR BRO, WATCH OUT!', 'OUTTA THE WAY, PIE RUN!', 'YEAH NAH, BRAKES ARE COOKED!', 'GIZ US A DURRY!'],
     mower: ['I AM THE GRIM CUTTER', 'YOUR LAWN IS MINE', 'MOW... THEM... ALL', 'LAWN AND ORDER!', 'BOW BEFORE THE BLADES', 'NO BLADE OF GRASS IS SAFE'],
@@ -338,6 +340,22 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         Pp.body.rotation.x = e.diving ? 0.48 : 0.14;
         if (Pp.jaw) Pp.jaw.rotation.x = Math.max(0, Math.sin(t * 22 + e.id)) * 0.45;
         Pp.legs[0].rotation.x = 0.55; Pp.legs[1].rotation.x = 0.55;
+      } else if (e.type === 'shaman') {
+        const flap = Math.sin(t * 16 + e.id) * 0.65;
+        Pp.wings[0].rotation.z = 0.1 + flap; Pp.wings[1].rotation.z = -0.1 - flap;
+        Pp.body.rotation.x = 0.08;
+        if (Pp.jaw) Pp.jaw.rotation.x = 0.18 + Math.max(0, Math.sin(t * 14 + e.id)) * 0.42;
+        if (Pp.rattle) Pp.rattle.rotation.z = Math.sin(t * 24 + e.id) * 0.25;
+        if (Pp.talisman) Pp.talisman.rotation.y = t * 3 + e.id;
+        if (Pp.dome) {
+          const active = e.stunT <= 0 && e.gravyRootT <= 0 && e.stealing <= 0 && e.shielding;
+          Pp.dome.visible = !!active;
+          if (active) {
+            Pp.dome.position.y = (e.groundY ?? 0) - e.y;
+            Pp.domeMat.opacity = 0.16 + 0.06 * Math.sin(t * 6 + e.id);
+            Pp.runeRing.rotation.z = t * 1.4;
+          }
+        }
       } else if (e.type === 'boss') {
         const ph = v.roll * 2.8;
         if (Pp.legs) { Pp.legs[0].rotation.x = Math.sin(ph) * 0.65; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.65; }
@@ -752,6 +770,23 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           hud.floater('HEADLIGHTS!', 'crit', e.x, e.y + 0.4, e.z);
           break;
         }
+        case 'shamanChant': {
+          audio.play('shamanChant', null, 0.3);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, ['KAWHAKI SPIRITS!', 'POUNAMU SHIELD!', 'CAN\'T TOUCH US, BRO!'][Math.floor(Math.random() * 3)]);
+          break;
+        }
+        case 'shieldDeflect':
+          audio.play('ricochet', null, 0.08);
+          fx.emit(e.x, e.y, e.z, 8, { color: ['#38ff8c', '#ffffff', '#ffd21f'], speed: 5.5, life: 0.3, size: 0.12, gravity: 7 });
+          hud.floater('PANG! SHIELDED!', 'crit', e.x, e.y + 0.4, e.z);
+          if (Math.random() < 0.22) bazzaSay('SHOOT THE SHAMAN!', true);
+          break;
+        case 'shamanShatter':
+          audio.play('shamanBreak', null, 0.1);
+          hud.floater('SHIELD SHATTERED!', 'crit', e.x, e.y + 0.6, e.z);
+          fx.emit(e.x, e.y, e.z, 36, { color: ['#24ff7a', '#a6ffcb', '#ffffff'], speed: 8.5, up: 3, life: 0.85, size: 0.24, gravity: 7 });
+          break;
         case 'chipsReady':
           audio.play('chipsReady');
           hud.banner('RAIN OF CHIPS READY!', 'Press F (or click the chip box) to call it in', '#ffd21f');

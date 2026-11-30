@@ -638,9 +638,76 @@ function trimShadows(r) {
   return r;
 }
 
+export function makeShaman() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const dark = M('#1b2226', { roughness: 0.9 }), slate = M('#2d383c', { roughness: 0.9 }), throat = M('#d8deda', { roughness: 0.9 });
+  const flax = M('#cbb382', { roughness: 0.95 }), flaxTrim = M('#6b4423', { roughness: 0.9 }), beak = M('#c8a870', { roughness: 0.5 });
+  const tin = M('#aeb6be', { metalness: 0.85, roughness: 0.25 }), jade = M('#1fc864', { emissive: '#18ff72', emissiveIntensity: 1.8, roughness: 0.2 });
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const l = pivot(body, s * 0.12, 0.38, 0.06);
+    part(l, G('ssLeg', () => new CylinderGeometry(0.026, 0.022, 0.36, 6)), M('#222628', { roughness: 0.7 }), 0, -0.18, 0);
+    legs.push(l);
+  }
+  part(body, G('ssBody', () => new SphereGeometry(0.27, 18, 14)), dark, 0, 0.62, 0.04, { sz: 1.55, sy: 0.88 });
+  part(body, G('ssThroat', () => new SphereGeometry(0.18, 12, 10)), throat, 0, 0.66, -0.22, { sz: 1.1, sy: 0.95, cast: false });
+  // woven flax cloak (kakahu)
+  part(body, G('ssCloak', () => new CylinderGeometry(0.24, 0.36, 0.56, 12, 1, false, -Math.PI * 0.55, Math.PI * 1.1)), flax, 0, 0.72, 0.08, { rx: 1.25 });
+  part(body, G('ssCloakTrim', () => new BoxGeometry(0.56, 0.05, 0.12)), flaxTrim, 0, 0.64, 0.42, { cast: false });
+  // long neck + shaggy head + open chanting beak + glowing green eyes
+  const head = pivot(body, 0, 0.84, -0.34);
+  part(head, G('ssNeck', () => new CylinderGeometry(0.075, 0.1, 0.32, 10)), dark, 0, -0.1, 0.1, { rx: 0.5 });
+  part(head, G('ssHead', () => new SphereGeometry(0.145, 16, 12)), slate, 0, 0.04, -0.02);
+  part(head, G('ssCrest', () => new ConeGeometry(0.06, 0.18, 5)), dark, 0, 0.15, 0.08, { rx: -0.9, cast: false });
+  part(head, G('ssBeakU', () => new ConeGeometry(0.036, 0.3, 6)), beak, 0, 0.03, -0.22, { rx: -Math.PI / 2 - 0.18 });
+  const jaw = pivot(head, 0, -0.01, -0.1);
+  part(jaw, G('ssBeakL', () => new ConeGeometry(0.028, 0.26, 6)), beak, 0, 0, -0.12, { rx: -Math.PI / 2 + 0.25, cast: false });
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    const e = pivot(head, s * 0.085, 0.07, -0.09);
+    part(e, G('ssEyeG', () => new SphereGeometry(0.038, 12, 10)), jade, 0, 0, 0, { cast: false });
+    const pupil = part(e, G('ssEyeP', () => new SphereGeometry(0.016, 8, 6)), M('#062010'), 0, 0, -0.028, { cast: false });
+    eyes.push({ pupil, r: 0.035, ox: 0, oy: 0, vx: 0, vy: 0 });
+  }
+  // tin-can spirit rattle necklace + jade beads
+  const rattle = pivot(body, 0, 0.68, -0.22);
+  for (let i = -2; i <= 2; i++) {
+    const x = i * 0.075, y = -0.08 + Math.abs(i) * 0.025, z = -0.14 + Math.abs(i) * 0.04;
+    if (i % 2 === 0) part(rattle, G('ssCan', () => new CylinderGeometry(0.028, 0.028, 0.065, 8)), tin, x, y, z, { rz: i * 0.18, cast: false });
+    else part(rattle, G('ssBead', () => new SphereGeometry(0.026, 8, 6)), jade, x, y, z, { cast: false });
+  }
+  // carved pounamu jade talisman clutched in talons
+  const talisman = pivot(body, 0, 0.22, -0.02);
+  part(talisman, G('ssTalis', () => new TorusGeometry(0.09, 0.032, 8, 14)), jade, 0, 0, 0, { cast: false });
+  part(talisman, G('ssTalisCore', () => new SphereGeometry(0.045, 10, 8)), M('#a6ffcb', { emissive: '#38ff8c', emissiveIntensity: 2.5 }), 0, 0, 0, { cast: false });
+  // wide dark coastal wings
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = pivot(body, s * 0.24, 0.72, 0.02);
+    part(w, G('ssWing', () => new BoxGeometry(0.76, 0.04, 0.42)), dark, s * 0.38, 0, 0.04);
+    part(w, G('ssWingTip', () => new BoxGeometry(0.28, 0.03, 0.28)), slate, s * 0.84, -0.01, 0.1, { cast: false });
+    wings.push(w);
+  }
+  part(body, G('ssTail', () => new BoxGeometry(0.24, 0.03, 0.45)), dark, 0, 0.58, 0.56, { rx: 0.2, cast: false });
+  // translucent emerald Spirit Shield Dome + ground rune ring
+  const dome = new Group();
+  const domeMat = new MeshBasicMaterial({ color: '#24ff7a', transparent: true, opacity: 0.2, side: DoubleSide, depthWrite: false });
+  const domeMesh = new Mesh(G('ssDome', () => new SphereGeometry(4.2, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), domeMat);
+  domeMesh.renderOrder = 5;
+  dome.add(domeMesh);
+  const runeRing = new Mesh(G('ssRune', () => new TorusGeometry(4.15, 0.075, 6, 36)), new MeshBasicMaterial({ color: '#4dff94', transparent: true, opacity: 0.65, depthWrite: false }));
+  runeRing.rotation.x = Math.PI / 2; runeRing.position.y = 0.06; runeRing.renderOrder = 5;
+  dome.add(runeRing);
+  dome.visible = false;
+  root.add(dome);
+  root.userData.parts = { body, legs, head, jaw, wings, eyes, rattle, talisman, dome, domeMat, runeRing };
+  return root;
+}
+
 export const ENEMY_MODEL = {
   gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(r); },
   magpie: () => { const r = makeMagpie(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.15); return trimShadows(r); },
+  shaman: () => { const r = makeShaman(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(r); },
   possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return trimShadows(r); },
   raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return trimShadows(r); },
   mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return trimShadows(r); },

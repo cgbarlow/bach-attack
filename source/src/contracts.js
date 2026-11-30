@@ -133,6 +133,8 @@ export const GRID = 2;
 export const ENEMIES = {
   gull: { name: 'Chip-Thief Seagull', hp: 30, speed: 6.4, radius: 0.42, height: 0.95, mass: 0.7, drain: 1, bounty: 12 },
   magpie: { name: 'Swooping Magpie', hp: 42, speed: 7.4, radius: 0.44, height: 0.95, mass: 0.65, drain: 1, bounty: 20, flyer: true, flyY: 1.75, diveDmg: 10 },
+  shaman: { name: 'Shaggy Shaman', hp: 90, speed: 4.9, radius: 0.55, height: 1.05, mass: 0.9, drain: 2, bounty: 45,
+    flyer: true, flyY: 2.9, shieldR: 4.2, support: true },
   possum: { name: 'Pine-Cone Possum', hp: 75, speed: 5.6, radius: 0.5, height: 1.0, mass: 1.2, drain: 2, bounty: 28,
     range: 15, keep: 6, every: 2.1, coneDmg: 6, disable: 4 },
   raider: { name: 'Dairy Ram Raider', hp: 115, speed: 9.4, radius: 0.9, height: 1.45, mass: 2.2, drain: 3, bounty: 55,
@@ -148,18 +150,18 @@ export const WAVES = [
   { name: 'Smoko Snatchers', groups: [['gull', 8, 1.3, 'A', 0]] },
   { name: 'Hot Chip Heist', groups: [['gull', 12, 0.9, 'A', 0], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
   { name: 'Swooping Season', groups: [['gull', 10, 1.0, 'A', 0], ['magpie', 4, 2.2, 'A', 2], ['raider', 2, 7, 'A', 5], ['mower', 1, 1, 'L', 7]] },
-  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['magpie', 5, 2.0, 'A', 3], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
-  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['magpie', 5, 2.2, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
-  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['magpie', 6, 1.8, 'A', 2], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
-  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['magpie', 8, 1.5, 'A', 3], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
-  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['magpie', 8, 1.6, 'A', 2], ['possum', 7, 2.4, 'A', 3], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
+  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['magpie', 5, 2.0, 'A', 3], ['shaman', 1, 1, 'A', 5], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
+  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['magpie', 5, 2.2, 'A', 4], ['shaman', 2, 7, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
+  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['magpie', 6, 1.8, 'A', 2], ['shaman', 2, 6, 'A', 3], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
+  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['magpie', 8, 1.5, 'A', 3], ['shaman', 2, 6, 'A', 4], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
+  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['magpie', 8, 1.6, 'A', 2], ['possum', 7, 2.4, 'A', 3], ['shaman', 3, 5.5, 'A', 4], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
 ];
 export const ECONOMY = { start: 1100, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 5, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6, parWaveSec: 42 };
 export const WAVES_PER_LEVEL = 10;
 // difficulty step for a wave: ramps through each 10-wave level, and each new level starts 7 steps harder
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;
 // RAIN OF CHIPS super: kill points needed to charge it (chip kills don't count), and how long it pours
-export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, possum: 2, raider: 3, mower: 5, boss: 10 }, windup: 1.2, duration: 4.5 };
+export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, shaman: 4, possum: 2, raider: 3, mower: 5, boss: 10 }, windup: 1.2, duration: 4.5 };
 
 export const WORKBENCH_PERKS = [
   { id: 'shrapnel', name: 'Bulk Shrapnel', desc: '+100 starting shrapnel per rank', max: 3, costs: [1, 2, 3] },
@@ -181,10 +183,10 @@ export function waveFor(d, rnd, bossWave) {
   }
   while (left > 0) {
     const r = rnd();
-    const type = r < 0.36 ? 'gull' : r < 0.54 ? 'magpie' : r < 0.72 ? 'possum' : r < 0.87 ? 'raider' : 'mower';
-    const cost = { gull: 1, magpie: 2, possum: 3, raider: 5, mower: 8 }[type];
-    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'magpie' ? 6 + Math.floor(d / 3) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
-    groups.push([type, count, type === 'gull' ? 0.45 : type === 'magpie' ? 1.5 : type === 'possum' ? 2.2 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
+    const type = r < 0.34 ? 'gull' : r < 0.50 ? 'magpie' : r < 0.66 ? 'possum' : r < 0.77 ? 'shaman' : r < 0.89 ? 'raider' : 'mower';
+    const cost = { gull: 1, magpie: 2, possum: 3, shaman: 4, raider: 5, mower: 8 }[type];
+    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'magpie' ? 6 + Math.floor(d / 3) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'shaman' ? 2 + Math.floor(d / 6) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
+    groups.push([type, count, type === 'gull' ? 0.45 : type === 'magpie' ? 1.5 : type === 'possum' ? 2.2 : type === 'shaman' ? 4.5 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
     left -= count * cost; t += 2 + rnd() * 4;
   }
   return { name: isBossWave ? 'COUNCIL INSPECTION!' : (names[d % names.length] + (d >= 16 ? ' (Hard Out)' : '')), groups };

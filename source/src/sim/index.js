@@ -352,6 +352,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function damage(e, dmg, src, o) {
     if (e.dead || e.stealing > 0) return;
     const D = ENEMIES[e.type];
+    if (e.shielded && src !== 'shamanBreak' && src !== 'pit' && src !== 'chips') {
+      ev('shieldDeflect', { x: e.x, y: e.y + D.height * 0.7, z: e.z, shamanId: e.shieldShamanId });
+      return;
+    }
     let mult = 1;
     if (e.gravyT > 0 && (src === 'sizzle' || src === 'zapper' || src === 'pie' || src === 'canBomb')) mult *= 1.25;
     if (D.boss && dmg > 0) {
@@ -397,6 +401,17 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     if (e.chain.length >= 3) dropPickup(e.x, e.y + 0.8, e.z, 12 * e.chain.length);
     if (D.boss) {
       for (let i = 0; i < 6; i++) dropPickup(e.x + (rng() - 0.5) * 2, e.y + 1.2, e.z + (rng() - 0.5) * 2, 35);
+    } else if (e.type === 'shaman') {
+      const r2 = (D.shieldR + 0.9) * (D.shieldR + 0.9);
+      for (const g of S.enemies) {
+        if (g.dead || g.id === e.id) continue;
+        const dx = g.x - e.x, dz = g.z - e.z;
+        if (g.shieldShamanId === e.id || dx * dx + dz * dz <= r2) {
+          g.shielded = false; g.shieldShamanId = 0;
+          g.stunT = Math.max(g.stunT, 2.2); g.vx *= 0.2; g.vz *= 0.2;
+        }
+      }
+      ev('shamanShatter', { x: e.x, y: e.y + 0.6, z: e.z, r: D.shieldR });
     } else if (e.type === 'possum' && e.loot > 0) {
       const pinata = Math.round(e.loot * 2);
       const chunks = Math.min(5, Math.max(2, Math.ceil(pinata / 12)));
@@ -705,6 +720,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   const IQ_TYPE = {
     gull: { route: 0.9, jump: 1.15, dash: 1.15 },
     magpie: { route: 0.9, jump: 0, dash: 0.9 },
+    shaman: { route: 0.95, jump: 0, dash: 0.5 },
     possum: { route: 1.25, jump: 1.05, dash: 0.95 },
     raider: { route: 0.75, jump: 0, dash: 0.35 },
     mower: { route: 0.7, jump: 0, dash: 0.45 },
@@ -854,6 +870,24 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
 
   function stepEnemies(h, cmd) {
     const P = S.player;
+    // Shaggy Shaman spirit shield aura pass
+    for (const e of S.enemies) { e.shielded = false; e.shieldShamanId = 0; }
+    for (const s of S.enemies) {
+      if (s.dead || s.type !== 'shaman' || s.stealing > 0 || s.stunT > 0 || s.gravyRootT > 0) { s.shielding = false; continue; }
+      const r2 = ENEMIES.shaman.shieldR * ENEMIES.shaman.shieldR;
+      let cnt = 0;
+      for (const g of S.enemies) {
+        if (g.dead || g.id === s.id || ENEMIES[g.type].flyer || g.stealing > 0) continue;
+        const dx = g.x - s.x, dz = g.z - s.z;
+        if (dx * dx + dz * dz <= r2) { g.shielded = true; g.shieldShamanId = s.id; cnt++; }
+      }
+      s.shielding = cnt > 0;
+      s.chantCd = Math.max(0, (s.chantCd || 0) - h);
+      if (s.shielding && s.chantCd <= 0) {
+        s.chantCd = 5.5;
+        ev('shamanChant', { id: s.id, x: s.x, y: s.y, z: s.z });
+      }
+    }
     for (const e of S.enemies) {
       if (e.dead) continue;
       const D = ENEMIES[e.type];
@@ -921,6 +955,16 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         }
         const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
         tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la; tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
+      }
+      // ---- Shaggy Shaman: escort nearest ground squad from above
+      if (e.type === 'shaman') {
+        let escort = null, bd = 26;
+        for (const g of S.enemies) {
+          if (g.dead || g.id === e.id || ENEMIES[g.type].flyer || g.stealing > 0) continue;
+          const gd = Math.hypot(g.x - e.x, g.z - e.z) - (g.type === 'boss' || g.type === 'raider' ? 3 : 0);
+          if (gd < bd) { bd = gd; escort = g; }
+        }
+        if (escort) { tx = escort.x; tz = escort.z; }
       }
       // ---- Dairy Ram Raider: smashes barricades in its path OR locks onto Bazza
       let targetBarricade = null;
@@ -1034,10 +1078,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
       if (D.flyer) {
-        // Swooping Magpie: flies under carport roofs (never over), unsticks from garage/walls, and swoops away after pecking
+        // Swooping Magpie & Shaggy Shaman: fly under carport roofs (never over), unstick from garage/walls
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
+        e.groundY = fl;
         const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
-        const dive = (!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
+        const dive = e.type === 'magpie' && ((!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5);
         const maxFlyY = ceil < 1e8 ? ceil - D.height - 0.12 : 1e8;
         const targetY = e.gravyRootT > 0 ? fl + 0.35 : Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
@@ -1054,7 +1099,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         e.y = Math.max(fl + 0.35, e.y + e.vy * h);
         if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;
-        if (!P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
+        if (e.type === 'magpie' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
           e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
           const hd = Math.hypot(e.x - P.x, e.z - P.z) || 1;
           e.vx = ((e.x - P.x) / hd) * D.speed * 1.25; e.vz = ((e.z - P.z) / hd) * D.speed * 1.25; e.vy = 4.2;
@@ -1304,6 +1349,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function stickInGravy(e, dur = 3.0, direct = false) {
     if (e.dead || e.stealing > 0 || e.gravyImmT > 0) return;
     const D = ENEMIES[e.type];
+    if (e.shielded) { ev('shieldDeflect', { x: e.x, y: e.y + D.height * 0.7, z: e.z, shamanId: e.shieldShamanId }); return; }
     if (D.flyer) {
       const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
       if (!direct && e.y > fl + 1.35) return;
