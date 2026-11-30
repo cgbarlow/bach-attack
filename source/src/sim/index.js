@@ -314,7 +314,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
       stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
-      gravyT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd || 0,
+      gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd || 0,
     };
     if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -906,6 +906,16 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       }
       e.stunT -= h; e.slowT -= h; e.bob += h; e.gravyT = Math.max(0, e.gravyT - h); e.chewCd = Math.max(0, e.chewCd - h);
       e.swoopRecover = Math.max(0, (e.swoopRecover || 0) - h); e.touchCd = Math.max(0, (e.touchCd || 0) - h);
+      e.gravyImmT = Math.max(0, (e.gravyImmT || 0) - h);
+      if (e.gravyRootT > 0) {
+        e.gravyRootT = Math.max(0, e.gravyRootT - h);
+        if (e.gravyRootT === 0) e.gravyImmT = 1.5;
+        e.gravyT = Math.max(e.gravyT, 0.5);
+        e.hp -= 8 * h;
+        e.gravyTickT = (e.gravyTickT || 0) - h;
+        if (e.gravyTickT <= 0) { e.gravyTickT = 0.75; ev('gravySizzle', { id: e.id, x: e.x, y: e.y + D.height * 0.7, z: e.z }); }
+        if (e.hp <= 0) { kill(e, 'gravy'); continue; }
+      }
       if (e.slowT <= 0) e.slowMul = 1;
       if (e.burnT > 0) {
         e.burnT -= h; e.hp -= e.burnDps * h;
@@ -971,7 +981,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (e.diving) speed *= 1.45;
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
-      if (e.stunT > 0) speed = 0;
+      if (e.stunT > 0 || e.gravyRootT > 0) speed = 0;
       // ---- possum: lob pine cones on the move — never stop advancing toward the fridge
       if (D.range && e.stunT <= 0) {
         const pd = Math.hypot(P.x - e.x, P.z - e.z);
@@ -1022,7 +1032,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
         const dive = (!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5;
         const maxFlyY = ceil < 1e8 ? ceil - D.height - 0.12 : 1e8;
-        const targetY = Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
+        const targetY = e.gravyRootT > 0 ? fl + 0.35 : Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
         e.x += e.vx * h; e.z += e.vz * h;
         const bonk = collideCylinder(e, D.radius, D.height, 0.7);
@@ -1284,21 +1294,38 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     S.flyers = S.flyers.filter((f) => !f.dead);
   }
 
+  function stickInGravy(e, dur = 3.0, direct = false) {
+    if (e.dead || e.stealing > 0 || e.gravyImmT > 0) return;
+    const D = ENEMIES[e.type];
+    if (D.flyer) {
+      const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
+      if (!direct && e.y > fl + 1.35) return;
+      e.gravyRootT = Math.max(e.gravyRootT || 0, 1.5);
+      e.diving = false; e.vx *= 0.2; e.vz *= 0.2; e.vy = -4;
+    } else {
+      e.gravyRootT = Math.max(e.gravyRootT || 0, dur);
+      e.lockedOn = false; e.dashT = 0; e.vx *= 0.15; e.vz *= 0.15;
+    }
+    e.gravyT = Math.max(e.gravyT || 0, dur);
+    tag(e, 'gravy');
+  }
+
   function stepHazards(h) {
     for (const hz of S.hazards) {
       hz.life -= h;
       if (hz.life <= 0) continue;
       for (const e of S.enemies) {
-        if (e.dead || ENEMIES[e.type].flyer) continue;
-        if (Math.hypot(e.x - hz.x, e.z - hz.z) > hz.r || Math.abs(e.y - hz.y) > 1.2) continue;
+        if (e.dead) continue;
+        if (Math.hypot(e.x - hz.x, e.z - hz.z) > hz.r || Math.abs(e.y - hz.y) > 1.5) continue;
         if (hz.kind === 'gravy') {
+          stickInGravy(e, 3.0, false);
           e.slowT = Math.max(e.slowT, 0.35);
           e.slowMul = Math.min(e.slowMul, 0.45);
-          e.gravyT = 1.5;
-        } else if (hz.kind === 'syrup') {
+          e.gravyT = Math.max(e.gravyT, 1.5);
+        } else if (hz.kind === 'syrup' && !ENEMIES[e.type].flyer) {
           e.slowT = Math.max(e.slowT, 0.35);
           e.slowMul = Math.min(e.slowMul, 0.42);
-        } else if (hz.kind === 'ember') {
+        } else if (hz.kind === 'ember' && !ENEMIES[e.type].flyer) {
           e.burnT = Math.max(e.burnT, 1.0);
           e.burnDps = Math.max(e.burnDps, hz.dps || 12);
         }
@@ -1343,7 +1370,12 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           }
         } else if (s.w === 'gravyShot') {
           const gy = Math.max(0, heightAt(hx, hz, hy + 0.5, 0.7));
-          S.hazards.push({ id: S.nextId++, kind: 'gravy', x: hx, y: gy, z: hz, r: 3.0, life: 6.0 });
+          S.hazards.push({ id: S.nextId++, kind: 'gravy', x: hx, y: gy, z: hz, r: 3.2, life: 6.5 });
+          for (const e of S.enemies) {
+            if (e.dead) continue;
+            const D = ENEMIES[e.type];
+            if (Math.hypot(e.x - hx, e.z - hz) <= 3.2 + D.radius) stickInGravy(e, 3.0, true);
+          }
           ev('gravySplash', { x: hx, y: gy, z: hz });
         } else if (s.w === 'pie') {
           ev('splash', { x: hx, y: hy, z: hz, r: W.splash });

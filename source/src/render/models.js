@@ -159,9 +159,16 @@ export function makePlayer() {
   part(fizz, G('fcGrip', () => new BoxGeometry(0.05, 0.14, 0.06)), leather, 0, -0.14, 0.12, { rx: 0.25 });
   part(fizz, G('fcHose', () => new TorusGeometry(0.16, 0.014, 6, 16, Math.PI)), M('#222'), 0, -0.14, 0.2, { ry: Math.PI / 2, cast: false });
   const pie = pivot(gun, 0, 0, 0);
-  part(pie, G('tube', () => new CylinderGeometry(0.14, 0.16, 0.7, 14)), M('#59606a', { metalness: 0.6, roughness: 0.35 }), 0, 0, 0, { rx: Math.PI / 2 });
-  part(pie, G('pieTop', () => new CylinderGeometry(0.15, 0.13, 0.07, 14)), M('#d2903d'), 0, 0.17, 0.05);
-  part(pie, G('muzz', () => new TorusGeometry(0.15, 0.03, 6, 14)), M('#d8302a'), 0, 0, -0.36);
+  const kettle = M('#7d8690', { metalness: 0.78, roughness: 0.35 });
+  const rust = M('#7a3e20', { roughness: 0.85 });
+  const timber = M('#6e4e2e', { roughness: 0.9 });
+  part(pie, G('tube', () => new CylinderGeometry(0.145, 0.165, 0.68, 14)), kettle, 0, 0, 0, { rx: Math.PI / 2 });
+  part(pie, G('grKettle', () => new CylinderGeometry(0.18, 0.17, 0.28, 14)), kettle, 0, 0.02, 0.12, { rx: Math.PI / 2 });
+  part(pie, G('grSpout', () => new CylinderGeometry(0.19, 0.13, 0.18, 14)), M('#a8b2bc', { metalness: 0.85, roughness: 0.25 }), 0, 0.02, -0.38, { rx: Math.PI / 2 });
+  for (const z of [-0.14, 0.04, 0.24]) part(pie, G('grClamp', () => new TorusGeometry(0.168, 0.016, 6, 14)), rust, 0, 0.01, z, { cast: false });
+  part(pie, G('grStock', () => new BoxGeometry(0.08, 0.11, 0.36)), timber, 0, -0.14, 0.12, { rx: 0.15 });
+  part(pie, G('pieTop', () => new CylinderGeometry(0.15, 0.13, 0.07, 14)), M('#d2903d'), 0, 0.19, 0.08);
+  part(pie, G('grGlug', () => new CylinderGeometry(0.14, 0.14, 0.04, 14)), M('#4a240c', { roughness: 0.15 }), 0, 0.02, -0.45, { rx: Math.PI / 2, cast: false });
   pie.visible = false;
   // BREEZA 5000 leaf blower holstered on the right hip
   const blower = pivot(body, 0.36, 0.92, 0.05);

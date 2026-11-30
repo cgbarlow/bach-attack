@@ -126,6 +126,25 @@ export function createHUD(root) {
   let splatT = 0;
   function splat() { splatT = 3.2; for (const i of els.splat.querySelectorAll('i')) i.style.transform = `rotate(${Math.random() * 360}deg) scale(${0.8 + Math.random() * 0.5})`; }
 
+  // pooled 3-second gravy root countdown badges (zero-GC, textContent only)
+  const gravyTimers = [];
+  function updateGravyTimers(S, project) {
+    let j = 0;
+    for (let i = 0; i < S.enemies.length && j < 8; i++) {
+      const e = S.enemies[i];
+      if (!e.gravyRootT || e.gravyRootT <= 0) continue;
+      const p = project(e.x, e.y + ENEMIES[e.type].height + 0.9, e.z);
+      if (!p) continue;
+      let el = gravyTimers[j];
+      if (!el) { el = document.createElement('div'); el.className = 'fl gravy-tm'; els.floaters.appendChild(el); gravyTimers[j] = el; }
+      el.style.display = '';
+      el.textContent = `STUCK ${e.gravyRootT.toFixed(1)}s`;
+      el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%,-50%)`;
+      j++;
+    }
+    for (; j < gravyTimers.length; j++) gravyTimers[j].style.display = 'none';
+  }
+
   let dmgFlash = 0;
   function hurt() { dmgFlash = 1; }
 
@@ -206,6 +225,7 @@ export function createHUD(root) {
     els.damage.style.opacity = Math.max(dmgFlash, P.hp < 35 && !P.dead ? 0.35 + 0.15 * Math.sin(S.t * 6) : 0).toFixed(2);
     updateFloaters(dt, v.project);
     updateBubbles(dt, v.project);
+    updateGravyTimers(S, v.project);
     const cf = Math.min(1, S.chipMeter / CHIPS.need), ready = cf >= 1 && !S.rain.active;
     els.chipFill.style.height = (cf * 56).toFixed(1) + 'px';
     els.chipGauge.classList.toggle('ready', ready);

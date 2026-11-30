@@ -1,6 +1,6 @@
 // View: mirrors sim.state into three.js objects every frame, runs the third-person camera rig (sphere-swept so walls
 // and beams push it in), and turns sim events into particles, sounds and HUD pops. Never mutates the sim.
-import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, MeshBasicMaterial, Group, ConeGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending } from 'three';
+import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending } from 'three';
 import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal } from './models.js';
 import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID } from '../contracts.js';
 import { sweepSphere } from '../sim/world.js';
@@ -60,10 +60,24 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
 
   // ---- Gravy puddle, Sticky L&P Syrup & ember hazard disc pool
   const hazardPool = [];
-  const gravyMat = new MeshBasicMaterial({ color: '#6b3a16', transparent: true, opacity: 0.78, depthWrite: false });
+  const gravyMat = new MeshStandardMaterial({ color: '#4d260b', roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.9, depthWrite: false });
+  const onionMat = new MeshStandardMaterial({ color: '#d8b46a', roughness: 0.5 });
   const syrupMat = new MeshBasicMaterial({ color: '#f2c41f', transparent: true, opacity: 0.65, depthWrite: false });
   const emberMat = new MeshBasicMaterial({ color: '#ff6a1a', transparent: true, opacity: 0.65, depthWrite: false, blending: AdditiveBlending });
-  const hazardGeo = new PlaneGeometry(2, 2); hazardGeo.rotateX(-Math.PI / 2);
+  const hazardGeo = new CircleGeometry(1, 24); hazardGeo.rotateX(-Math.PI / 2);
+  const onionGeo = new SphereGeometry(0.08, 6, 5);
+  function makeHazardDisc() {
+    const g = new Group();
+    const disc = new Mesh(hazardGeo, gravyMat); disc.renderOrder = 3; g.add(disc);
+    const bits = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4, r = 0.35 + (i % 3) * 0.18;
+      const b = new Mesh(onionGeo, onionMat); b.position.set(Math.cos(a) * r, 0.02, Math.sin(a) * r); b.scale.set(1.2, 0.45, 0.8); b.renderOrder = 4;
+      g.add(b); bits.push(b);
+    }
+    g.userData = { disc, bits };
+    return g;
+  }
 
   const cam = { pivot: new Vector3(14, 4, 2), dist: CAMERA.dist, kick: 0, recoil: 0, shake: 0, fwd: new Vector3(), right: new Vector3() };
   let t = 0, hitMark = 0, lastSquawk = 0;
@@ -292,8 +306,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       } else {
         if (Pp.loot) Pp.loot.visible = false;
         if (Pp.head) Pp.head.rotation.x = 0;
-        Pp.body.rotation.z = e.stunT > 0 ? Math.sin(t * 18) * 0.25 : !e.onGround ? Math.sin(t * 14 + e.id) * 0.5 : 0;
-        Pp.body.rotation.x = !e.onGround && e.vy < -3 ? -0.6 : 0;
+        if (e.gravyRootT > 0) {
+          Pp.body.rotation.z = Math.sin(t * 28 + e.id) * 0.28;
+          Pp.body.rotation.x = Math.sin(t * 20 + e.id) * 0.12;
+          Pp.body.position.y = Math.abs(Math.sin(t * 18 + e.id)) * 0.05;
+          if (Pp.legs && Pp.legs.length >= 2) { Pp.legs[0].rotation.x = Math.sin(t * 26) * 0.55; Pp.legs[1].rotation.x = -Math.sin(t * 26) * 0.55; }
+        } else {
+          Pp.body.rotation.z = e.stunT > 0 ? Math.sin(t * 18) * 0.25 : !e.onGround ? Math.sin(t * 14 + e.id) * 0.5 : 0;
+          Pp.body.rotation.x = !e.onGround && e.vy < -3 ? -0.6 : 0;
+        }
       }
       const dyawE = Math.atan2(Math.sin(e.yaw - (v.lastYaw ?? e.yaw)), Math.cos(e.yaw - (v.lastYaw ?? e.yaw))); v.lastYaw = e.yaw;
       if (Pp.eyes && (nEnemies <= 20 || Math.hypot(e.x - camX, e.z - camZ) < 24)) {
@@ -364,7 +385,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (Math.random() < dt * 4 * fxScale) fx.emit(e.x + (Math.random() - 0.5), e.y + 0.15, e.z + (Math.random() - 0.5), 2, { color: ['#ffb43a', '#ff7a1a'], speed: 2.5, up: 1, life: 0.25, size: 0.08, gravity: 6 }); // blade sparks
       }
       if (e.burnT > 0 && Math.random() < dt * 25 * fxScale) fx.emit(e.x, e.y + D.height * 0.6, e.z, 1, { color: ['#ff7a1a', '#ffd23a', '#ff3a1a'], speed: 1, life: 0.5, size: 0.25, gravity: -3 });
-      if (e.mar && Math.random() < dt * 8 * fxScale) fx.emit(e.x, e.y + 0.1, e.z, 1, { color: '#2c1606', speed: 0.6, life: 0.6, size: 0.18, gravity: 4 });
+      if ((e.mar || e.gravyRootT > 0) && Math.random() < dt * 10 * fxScale) fx.emit(e.x, e.y + 0.15, e.z, 1, { color: e.gravyRootT > 0 ? ['#4d260b', '#8a4a1a', '#ffffff'] : '#2c1606', speed: 0.6, up: e.gravyRootT > 0 ? 1.5 : 0, life: 0.6, size: 0.18, gravity: e.gravyRootT > 0 ? -1 : 4 });
       if (e.stunT > 0 && Math.random() < dt * 10 * fxScale) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
       // health bar
       const bar = v.bar;
@@ -542,8 +563,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           break;
         case 'gravySplash':
           audio.play('splat', null, 0.06);
-          fx.emit(e.x, e.y + 0.2, e.z, 24, { color: ['#6b3a16', '#9a5a24', '#d8a860'], speed: 5, up: 2.5, life: 0.7, size: 0.24, gravity: 11 });
-          hud.floater('GRAVY PUDDLE!', 'trap', e.x, e.y + 1.0, e.z);
+          fx.emit(e.x, e.y + 0.2, e.z, 28, { color: ['#4d260b', '#8a4a1a', '#d8b46a', '#ffffff'], speed: 5.5, up: 2.8, life: 0.8, size: 0.25, gravity: 10 });
+          hud.floater('GRAVY ROOT 3s!', 'trap', e.x, e.y + 1.0, e.z);
+          break;
+        case 'gravySizzle':
+          fx.emit(e.x, e.y, e.z, 4, { color: ['#ffffff', '#ffaa3a', '#6b3a16'], speed: 1.8, up: 2, life: 0.45, size: 0.16, gravity: -1.5 });
           break;
         case 'armorHit':
           fx.emit(e.x, e.y, e.z, 5, { color: ['#d8e2ec', '#ffd21f'], speed: 4, life: 0.3, size: 0.12, gravity: 8 });
@@ -771,17 +795,20 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     syncEnemies(dt, S);
     syncTraps(dt, S);
     updateGhost(ctl, q);
-    // ground hazards (Steaming Gravy Puddles & Tier 2+ Sizzle Embers)
+    // ground hazards (Steaming Gravy Puddles, Sticky L&P Syrup & Tier 2+ Sizzle Embers)
     const H = S.hazards || [];
     for (let i = 0; i < H.length; i++) {
       const hz = H[i];
       let m = hazardPool[i];
-      if (!m) { m = hazardPool[i] = new Mesh(hazardGeo, gravyMat); m.renderOrder = 3; scene.add(m); }
+      if (!m) { m = hazardPool[i] = makeHazardDisc(); scene.add(m); }
       m.visible = true;
-      m.material = hz.kind === 'ember' ? emberMat : hz.kind === 'syrup' ? syrupMat : gravyMat;
+      m.userData.disc.material = hz.kind === 'ember' ? emberMat : hz.kind === 'syrup' ? syrupMat : gravyMat;
+      const isGravy = hz.kind === 'gravy';
+      for (const b of m.userData.bits) { b.visible = isGravy; if (isGravy) b.position.y = 0.02 + Math.sin(t * 7 + b.position.x * 9) * 0.015; }
       m.position.set(hz.x, hz.y + 0.04, hz.z);
       const pulse = hz.r * (0.95 + 0.05 * Math.sin(t * 6 + hz.id));
       m.scale.set(pulse, 1, pulse);
+      if (isGravy && Math.random() < dt * 12) fx.emit(hz.x + (Math.random() - 0.5) * hz.r * 1.4, hz.y + 0.15, hz.z + (Math.random() - 0.5) * hz.r * 1.4, 1, { color: ['#ffffff', '#e8e8e8'], speed: 0.4, up: 1.8, life: 0.7, size: 0.35, gravity: -1.2, grow: 0.5, alpha: 0.45 });
     }
     for (let i = H.length; i < hazardPool.length; i++) hazardPool[i].visible = false;
     // the chips themselves

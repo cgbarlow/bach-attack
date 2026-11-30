@@ -115,6 +115,7 @@ button { font-family: inherit; }
 .floaters { position: absolute; inset: 0; overflow: hidden; }
 .fl { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 15px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 4px #000; white-space: nowrap; will-change: transform; }
 .fl.crit { color: #ffd21f; font-size: 21px; } .fl.money { color: #ffd21f; } .fl.trap { color: #7fe3ff; } .fl.yeet { color: #ff9a3c; font-size: 22px; }
+.fl.gravy-tm { background: rgba(77, 38, 11, .9); border: 1px solid #d8b46a; color: #ffe29a; padding: 1px 6px; border-radius: 6px; font-size: 13px; }
 .splat { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .splat i { position: absolute; border-radius: 47% 53% 42% 58% / 55% 45% 55% 45%; background: radial-gradient(circle at 40% 35%, #ffffff 0%, #f1efe4 45%, #d9d6c4 70%, rgba(200,196,170,0.0) 72%); filter: drop-shadow(0 3px 2px rgba(0,0,0,.35)); }
 .splat i:nth-child(1) { left: 18%; top: 12%; width: 34vmin; height: 30vmin; }
