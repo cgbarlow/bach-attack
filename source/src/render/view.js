@@ -24,6 +24,13 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
   const enemyPool = { gull: [], magpie: [], possum: [], raider: [], mower: [], boss: [] };
+  for (const type of Object.keys(enemyPool)) {
+    const root = ENEMY_MODEL[type]();
+    const bar = makeHealthBar(type === 'boss' ? 1.9 : type === 'mower' ? 1.4 : 0.8);
+    root.visible = false; bar.visible = false;
+    scene.add(root, bar);
+    enemyPool[type].push({ root, bar });
+  }
   const traps = new Map();   // id → root
   const seen = new Set();
   const trapSeen = new Set();
@@ -351,9 +358,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           Pp.arm.rotation.x = -2.8;
           if (Pp.hookArm) Pp.hookArm.rotation.x = -2.8;
           if (Pp.head) Pp.head.rotation.x = -0.25;
-          for (const ey of Pp.eyes) ey.eye.scale.setScalar(1.75);
+          for (const ey of Pp.eyes) ey.pupil.parent.scale.setScalar(1.75);
         } else {
-          for (const ey of Pp.eyes) ey.eye.scale.setScalar(1);
+          for (const ey of Pp.eyes) ey.pupil.parent.scale.setScalar(1);
           if (Pp.head) Pp.head.rotation.x = 0;
           if (Pp.hookArm) Pp.hookArm.rotation.set(-1.9, 0, -0.3);
           Pp.legs[0].rotation.x = Math.sin(ph) * 0.7; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.7;
