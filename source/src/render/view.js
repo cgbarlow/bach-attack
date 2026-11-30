@@ -1,9 +1,10 @@
 // View: mirrors sim.state into three.js objects every frame, runs the third-person camera rig (sphere-swept so walls
 // and beams push it in), and turns sim events into particles, sounds and HUD pops. Never mutates the sim.
-import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending } from 'three';
+import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, RingGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending, DoubleSide } from 'three';
 import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal } from './models.js';
 import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID } from '../contracts.js';
-import { sweepSphere } from '../sim/world.js';
+import { sweepSphere, heightAt } from '../sim/world.js';
+import { TEX } from './textures.js';
 
 const D2R = Math.PI / 180;
 const KILL_FX = {
@@ -92,7 +93,31 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   const cam = { pivot: new Vector3(14, 4, 2), dist: CAMERA.dist, kick: 0, recoil: 0, shake: 0, fwd: new Vector3(), right: new Vector3() };
-  let t = 0, hitMark = 0, lastSquawk = 0;
+  let t = 0, hitMark = 0, lastSquawk = 0, muzzleT = 0, muzzleKind = 'fizz';
+
+  // ---- 1-draw-call instanced contact shadows under Bazza and all pests
+  const MAX_BLOBS = 96;
+  const blobGeo = new PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
+  const blobMesh = new InstancedMesh(blobGeo, new MeshBasicMaterial({ map: TEX.blobShadow(), transparent: true, depthWrite: false, opacity: 0.72 }), MAX_BLOBS);
+  blobMesh.frustumCulled = false; blobMesh.renderOrder = 2; blobMesh.count = 0;
+  scene.add(blobMesh);
+  const _bq = new Quaternion(), _bp = new Vector3(), _bs = new Vector3(), _bm = new Matrix4();
+
+  // ---- pooled expanding ground shockwave rings
+  const ringGeo = new RingGeometry(0.75, 1.0, 28); ringGeo.rotateX(-Math.PI / 2);
+  const rings = [];
+  for (let i = 0; i < 6; i++) {
+    const m = new Mesh(ringGeo, new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+    m.visible = false; m.renderOrder = 6; scene.add(m);
+    rings.push({ m, t: 0, dur: 0.45, maxR: 3 });
+  }
+  function spawnRing(x, y, z, maxR, color, dur = 0.45) {
+    const r = rings.find((q) => !q.m.visible) || rings[0];
+    r.m.visible = true; r.m.position.set(x, y + 0.06, z);
+    r.m.material.color.set(color); r.m.material.opacity = 0.85;
+    r.m.scale.setScalar(0.35);
+    r.t = 0; r.dur = dur; r.maxR = maxR;
+  }
 
   function reset() {
     for (const [, e] of enemies) { e.root.visible = false; e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
@@ -211,6 +236,17 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const shaking = P.shakeT > 0;
     const throwing = S.t - (P.throwT || -9) < 0.28;
     PP.gun.visible = antic < 0 && !shaking && !throwing;
+    if (PP.muzzleFlash) {
+      muzzleT = Math.max(0, muzzleT - dt);
+      const mfOn = muzzleT > 0 && PP.gun.visible;
+      PP.muzzleFlash.visible = mfOn;
+      if (mfOn) {
+        const s = 0.75 + (muzzleT / 0.065) * 0.85;
+        PP.muzzleFlash.scale.setScalar(s);
+        PP.muzzleFlash.rotation.z = t * 40;
+        PP.muzzleFlash.material.color.set(muzzleKind === 'fizz' ? '#fff7a8' : '#ff9a38');
+      }
+    }
     if (PP.shakeCan) {
       PP.shakeCan.visible = shaking;
       if (shaking) {
@@ -591,6 +627,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     for (const e of events) {
       switch (e.type) {
         case 'fire':
+          muzzleT = 0.065; muzzleKind = e.w;
           audio.play(e.w === 'pie' || e.w === 'gravyShot' ? 'pie' : 'fizz', null, 0.05);
           fx.emit(e.x + e.dx * 0.2, e.y + e.dy * 0.2, e.z + e.dz * 0.2, e.w === 'pie' ? 6 : 4, { color: e.w === 'pie' || e.w === 'gravyShot' ? ['#ffffff', '#d2903d'] : ['#fff7b0', '#e8ffd0', '#ffffff'], dir: [e.dx, e.dy, e.dz], speed: 4, life: 0.3, size: 0.14, gravity: 1, cone: 0.5 });
           cam.kick += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.5 : CAMERA.fireKick * 0.6; cam.recoil += e.w === 'pie' || e.w === 'canBomb' || e.w === 'gravyShot' ? 2.2 : 0.45;
@@ -610,11 +647,13 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('raiderBoom', null, 0.08);
           cam.shake = Math.max(cam.shake, 0.16 + (e.charge || 0) * 0.18);
           fx.emit(e.x, e.y + 0.4, e.z, Math.round(26 + (e.charge || 0) * 28), { color: ['#fff7b0', '#f2c41f', '#ffd21f', '#ffffff'], speed: 7 + (e.charge || 0) * 4, up: 4, life: 0.85, size: 0.24, gravity: 9 });
+          spawnRing(e.x, Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2)), e.z, e.r || 3.5, '#ffd21f', 0.42);
           hud.floater((e.charge || 0) >= 0.9 ? 'MAX FIZZ BOOM!' : 'FIZZ BOOM!', 'crit', e.x, e.y + 1.2, e.z);
           break;
         case 'gravySplash':
           audio.play('splat', null, 0.06);
           fx.emit(e.x, e.y + 0.2, e.z, 28, { color: ['#4d260b', '#8a4a1a', '#d8b46a', '#ffffff'], speed: 5.5, up: 2.8, life: 0.8, size: 0.25, gravity: 10 });
+          spawnRing(e.x, e.y, e.z, 3.4, '#8a4a1a', 0.48);
           hud.floater('GRAVY ROOT 3s!', 'trap', e.x, e.y + 1.0, e.z);
           break;
         case 'gravySizzle':
@@ -633,6 +672,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('thud', null, 0.15);
           cam.shake = Math.max(cam.shake, 0.25);
           fx.emit(e.x, e.y + 0.4, e.z, 36, { color: ['#d82020', '#ffffff', '#ffd21f'], speed: 8.5, up: 2.5, life: 0.7, size: 0.26, gravity: 5 });
+          spawnRing(e.x, Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2)), e.z, e.r || 6.5, '#ff2e2e', 0.52);
           hud.floater('STOP WORK!', 'yeet', e.x, e.y + 2.4, e.z);
           break;
         case 'shieldBlock':
@@ -763,6 +803,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           cam.kick += 4;
           // cloud of singed wool, molten pie gravy, and flying energy cans!
           fx.emit(e.x, e.y + 0.8, e.z, 55, { color: ['#dfd5ba', '#2a2622', '#8a4a1a', '#f2c249', '#22dd44', '#cfd4da'], speed: 9.5, up: 5, life: 1.15, size: 0.3, gravity: 11 });
+          spawnRing(e.x, Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2)), e.z, 4.8, '#ff5a1a', 0.48);
           hud.floater(e.trapped ? 'WOOL-SPLOSION! +35' : 'WOOL-SPLOSION!', 'crit', e.x, e.y + 1.8, e.z);
           bazzaSay(['SINGED WOOL EVERYWHERE!', 'MY PIES!!', 'WHOA, ANGRY RAM!'][Math.floor(Math.random() * 3)], true);
           break;
@@ -802,6 +843,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('shamanBreak', null, 0.1);
           hud.floater('SHIELD SHATTERED!', 'crit', e.x, e.y + 0.6, e.z);
           fx.emit(e.x, e.y, e.z, 36, { color: ['#24ff7a', '#a6ffcb', '#ffffff'], speed: 8.5, up: 3, life: 0.85, size: 0.24, gravity: 7 });
+          spawnRing(e.x, Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2)), e.z, e.r || 4.5, '#24ff7a', 0.5);
           break;
         case 'chipsReady':
           audio.play('chipsReady');
@@ -885,13 +927,50 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       m.visible = true;
       m.userData.disc.material = hz.kind === 'ember' ? emberMat : hz.kind === 'syrup' ? syrupMat : gravyMat;
       const isGravy = hz.kind === 'gravy';
-      for (const b of m.userData.bits) { b.visible = isGravy; if (isGravy) b.position.y = 0.02 + Math.sin(t * 7 + b.position.x * 9) * 0.015; }
+      if (m.userData.disc) {
+        const dp = 1 + 0.025 * Math.sin(t * 5 + hz.id);
+        m.userData.disc.scale.set(dp, 1, dp);
+      }
+      for (let bi = 0; bi < m.userData.bits.length; bi++) {
+        const b = m.userData.bits[bi];
+        b.visible = isGravy;
+        if (isGravy) b.position.y = 0.02 + Math.abs(Math.sin(t * 4.5 + bi + hz.id)) * 0.045;
+      }
       m.position.set(hz.x, hz.y + 0.04, hz.z);
       const pulse = hz.r * (0.95 + 0.05 * Math.sin(t * 6 + hz.id));
       m.scale.set(pulse, 1, pulse);
       if (isGravy && Math.random() < dt * 12) fx.emit(hz.x + (Math.random() - 0.5) * hz.r * 1.4, hz.y + 0.15, hz.z + (Math.random() - 0.5) * hz.r * 1.4, 1, { color: ['#ffffff', '#e8e8e8'], speed: 0.4, up: 1.8, life: 0.7, size: 0.35, gravity: -1.2, grow: 0.5, alpha: 0.45 });
     }
     for (let i = H.length; i < hazardPool.length; i++) hazardPool[i].visible = false;
+    // grounded instanced contact shadows under Bazza + all living enemies
+    let bn = 0;
+    const P = S.player;
+    if (!P.dead && bn < MAX_BLOBS) {
+      const pgy = Math.max(0, heightAt(P.x, P.z, P.y + 0.5, 0.2));
+      const psc = 1.45 * Math.max(0.35, 1 - Math.max(0, P.y - pgy) * 0.14);
+      _bp.set(P.x, pgy + 0.03, P.z); _bs.set(psc, psc, psc); _bm.compose(_bp, _bq, _bs);
+      blobMesh.setMatrixAt(bn++, _bm);
+    }
+    for (let i = 0; i < S.enemies.length && bn < MAX_BLOBS; i++) {
+      const e = S.enemies[i];
+      if (e.dead || e.y < -1) continue;
+      const D = ENEMIES[e.type];
+      const gy = D.flyer ? (e.groundY ?? 0) : Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2));
+      const sc = D.radius * 2.4 * Math.max(0.35, 1 - Math.max(0, e.y - gy) * 0.14);
+      _bp.set(e.x, gy + 0.03, e.z); _bs.set(sc, sc, sc); _bm.compose(_bp, _bq, _bs);
+      blobMesh.setMatrixAt(bn++, _bm);
+    }
+    blobMesh.count = bn; blobMesh.instanceMatrix.needsUpdate = true;
+    // pooled shockwave rings
+    for (const r of rings) {
+      if (!r.m.visible) continue;
+      r.t += dt;
+      const k = r.t / r.dur;
+      if (k >= 1) { r.m.visible = false; continue; }
+      const ease = 1 - (1 - k) * (1 - k);
+      r.m.scale.setScalar(0.35 + ease * (r.maxR - 0.35));
+      r.m.material.opacity = 0.85 * (1 - k);
+    }
     // the chips themselves
     const C = S.chips, n = Math.min(C.length, MAXCHIPS);
     for (let i = 0; i < n; i++) {

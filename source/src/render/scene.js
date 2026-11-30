@@ -172,6 +172,31 @@ export function createScene(canvas) {
   const fridgeGlow = std({ color: '#ffffff', emissive: '#7fe3ff', emissiveIntensity: 1.6 });
   const keep = new Set([...STATIC_MATS, crownG, crownG2, crownR, trunk, flaxMat, bladeMat, laneMat, ringMat, fridgeGlow]);
 
+  // dynamic coastal time-of-day moods (indexed per level) & drifting pohutukawa petals
+  const MOODS = [
+    { sunDir: [0.52, 0.72, 0.46], sunCol: '#fff0d8', sunInt: 3.6, hemiSky: '#cfe4ff', hemiGnd: '#4a5e30', fog: '#a9c9e2', turbidity: 2.2, rayleigh: 2.6 },
+    { sunDir: [0.72, 0.34, 0.54], sunCol: '#ffcf94', sunInt: 3.4, hemiSky: '#ffd9b0', hemiGnd: '#594a28', fog: '#e4be9c', turbidity: 4.5, rayleigh: 3.4 },
+    { sunDir: [-0.56, 0.62, 0.52], sunCol: '#fff7e8', sunInt: 3.5, hemiSky: '#d8eeff', hemiGnd: '#466238', fog: '#b9ddf0', turbidity: 1.8, rayleigh: 2.1 },
+    { sunDir: [-0.74, 0.22, 0.48], sunCol: '#ff9658', sunInt: 2.9, hemiSky: '#8c9ed8', hemiGnd: '#3c3230', fog: '#c98d84', turbidity: 7.5, rayleigh: 4.0 },
+  ];
+  const baseSunDir = SUN_DIR.clone();
+  const FOG0 = scene.fog.color.clone(), FOG_GOLD = new Color('#ffcf6a'), HEMI0 = hemi.color.clone(), HEMI_GOLD = new Color('#ffd27a'), SUN0 = sun.color.clone(), SUN_GOLD = new Color('#ffb84a');
+  const PETAL_N = 90;
+  const petalMat = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
+  const petalGeo = new PlaneGeometry(0.11, 0.06);
+  const petalMesh = new InstancedMesh(petalGeo, petalMat, PETAL_N);
+  petalMesh.castShadow = false; petalMesh.frustumCulled = false; petalMesh.renderOrder = 15;
+  scene.add(petalMesh);
+  const petals = [];
+  const pCol = new Color();
+  for (let i = 0; i < PETAL_N; i++) {
+    petals.push({ x: (Math.random() - 0.5) * 32, y: 0.5 + Math.random() * 8, z: (Math.random() - 0.5) * 32, vx: 0.4 + Math.random() * 0.6, vy: -(0.35 + Math.random() * 0.45), ph: Math.random() * 6.28 });
+    pCol.set(i % 5 === 0 ? '#fff0a0' : i % 2 ? '#ff2a3a' : '#d81b2a');
+    petalMesh.setColorAt(i, pCol);
+  }
+  const petalObj = new Object3D();
+  let petalBounds = { x0: -20, x1: 20, z0: -20, z1: 20 };
+
   // ================================================================== level (rebuilt for every generated map)
   let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0;
   const DOOR_SIGNS = [[['GULLS', 'GO HOME'], '#ffffff', '#c22'], [['MIND', 'THE MOWER'], '#ffd21f', '#111'], [['NO', 'POSSUMS'], '#ffffff', '#1d4ea8'], [['BEWARE', 'OF THE', 'GULL'], '#ffd21f', '#111'], [['TRADES', 'ENTRANCE'], '#ffffff', '#333'], [['SHUT THE', 'GATE!'], '#ff5a3c', '#fff']];
@@ -405,7 +430,7 @@ export function createScene(canvas) {
       }
       return false;
     };
-    const N = 30000, mesh = new InstancedMesh(blade, bladeMat, N);
+    const N = isMobile ? 10000 : 22000, mesh = new InstancedMesh(blade, bladeMat, N);
     const o = new Object3D(), col = new Color();
     const lawn = L.boxes.filter((b) => b.look === 'grass' && b.max[1] === 0);
     const solids = L.boxes.filter((b) => b.kind !== 'ground' && b.min[1] < 0.5);
@@ -436,10 +461,23 @@ export function createScene(canvas) {
       add(new PlaneGeometry(fw, fd), farGrass(Math.max(fw, fd) / 4), (x0 + x1) / 2, -0.05, (z0 + z1) / 2, { rx: -Math.PI / 2, cast: false });
     }
 
-    // ---- fit the sun's shadow frustum to this map
+    // ---- apply dynamic coastal mood per level & fit sun's shadow frustum
+    const mood = MOODS[((L.n || 1) - 1) % MOODS.length];
+    baseSunDir.set(mood.sunDir[0], mood.sunDir[1], mood.sunDir[2]).normalize();
+    su.turbidity.value = mood.turbidity; su.rayleigh.value = mood.rayleigh;
+    su.sunPosition.value.copy(baseSunDir).multiplyScalar(1000);
+    envSky.material.uniforms.turbidity.value = mood.turbidity; envSky.material.uniforms.rayleigh.value = mood.rayleigh;
+    water.material.uniforms.sunDirection.value.copy(baseSunDir);
+    water.material.uniforms.sunColor.value.set(mood.sunCol);
+    SUN0.set(mood.sunCol); HEMI0.set(mood.hemiSky); FOG0.set(mood.fog);
+    sun.color.copy(SUN0); sun.intensity = mood.sunInt;
+    hemi.color.copy(HEMI0); hemi.groundColor.set(mood.hemiGnd);
+    scene.fog.color.copy(FOG0);
+    petalBounds = { x0: A.x0 - 2, x1: A.x1 + 2, z0: A.z0 - 2, z1: A.z1 + 2 };
+
     const cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, ext = Math.max(A.x1 - A.x0, A.z1 - A.z0) / 2 + 12;
     sun.target.position.set(cx, 0, cz);
-    sun.position.copy(SUN_DIR).multiplyScalar(150).add(sun.target.position);
+    sun.position.copy(baseSunDir).multiplyScalar(150).add(sun.target.position);
     Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, near: 10, far: 340 });
     sc.updateProjectionMatrix();
   }
@@ -453,7 +491,6 @@ export function createScene(canvas) {
   resize();
 
   let t = 0, goldK = 0;
-  const FOG0 = scene.fog.color.clone(), FOG_GOLD = new Color('#ffcf6a'), HEMI0 = hemi.color.clone(), HEMI_GOLD = new Color('#ffd27a'), SUN0 = sun.color.clone(), SUN_GOLD = new Color('#ffb84a');
   function update(dt, S) {
     t += dt;
     clouds.position.x = (t * 1.2) % 140;
@@ -466,6 +503,21 @@ export function createScene(canvas) {
     hemi.color.copy(HEMI0).lerp(HEMI_GOLD, goldK); hemi.intensity = 0.35 + goldK * 0.6;
     sun.color.copy(SUN0).lerp(SUN_GOLD, goldK);
     scene.fog.density = 0.0016 + goldK * 0.004;
+    // drifting pohutukawa petals across the active arena
+    const pw = petalBounds.x1 - petalBounds.x0, pd = petalBounds.z1 - petalBounds.z0;
+    for (let i = 0; i < PETAL_N; i++) {
+      const p = petals[i];
+      p.x += (p.vx + Math.sin(t * 1.3 + p.ph) * 0.35) * dt;
+      p.y += p.vy * dt;
+      p.z += Math.cos(t * 1.1 + p.ph) * 0.3 * dt;
+      if (p.y < 0.05) { p.y = 7 + (i % 4); p.x = petalBounds.x0 + ((i * 73) % 100) * 0.01 * pw; p.z = petalBounds.z0 + ((i * 37) % 100) * 0.01 * pd; }
+      if (p.x > petalBounds.x1) p.x = petalBounds.x0;
+      petalObj.position.set(p.x, p.y, p.z);
+      petalObj.rotation.set(t * 2.1 + p.ph, t * 1.7 + p.ph, Math.sin(t * 3 + p.ph) * 0.8);
+      petalObj.updateMatrix();
+      petalMesh.setMatrixAt(i, petalObj.matrix);
+    }
+    petalMesh.instanceMatrix.needsUpdate = true;
     if (clothesline) clothesline.rotation.y += dt * 0.25;
     lanes.visible = S.phase === 'build';
     if (lanes.visible) laneMat.opacity = 0.35 + 0.25 * Math.sin(t * 4);

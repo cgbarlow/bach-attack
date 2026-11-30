@@ -1,5 +1,5 @@
 // Procedural canvas textures (generated at load — no image files, no data: blobs).
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, NoColorSpace, LinearMipmapLinearFilter } from 'three';
+import { CanvasTexture, RepeatWrapping, ClampToEdgeWrapping, SRGBColorSpace, NoColorSpace, LinearMipmapLinearFilter } from 'three';
 
 let seed = 1337;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -88,10 +88,15 @@ export const TEX = {
   },
   grass: () => make('grass', 256, (g, s) => {
     g.fillStyle = '#5f9a3a'; g.fillRect(0, 0, s, s);
+    // subtle mown backyard lawn stripes
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,220,0.06)' : 'rgba(20,55,15,0.07)';
+      g.fillRect(i * (s / 4), 0, s / 4, s);
+    }
     speckle(g, s, 2600, ['#6fae43', '#4f8a30', '#7dbb4c', '#578f35', '#8cc35a'], 1, 3);
-    g.strokeStyle = 'rgba(40,80,20,0.35)';
-    for (let i = 0; i < 700; i++) { const x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 5); g.stroke(); }
-    speckle(g, s, 30, ['#f3f1d9', '#ffe36b'], 2, 3); // daisies / buttercups
+    g.strokeStyle = 'rgba(40,80,20,0.38)';
+    for (let i = 0; i < 800; i++) { const x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 5); g.stroke(); }
+    speckle(g, s, 40, ['#f3f1d9', '#ffe36b', '#ffffff'], 2, 3); // daisies / buttercups
   }),
   dirt: () => make('dirt', 256, (g, s) => {
     g.fillStyle = '#6b4a2e'; g.fillRect(0, 0, s, s);
@@ -110,7 +115,8 @@ export const TEX = {
       g.fillStyle = `rgb(${base + 40},${base * 0.72 + 10},${base * 0.45})`; g.fillRect(i * w, 0, w, s);
       g.strokeStyle = 'rgba(60,35,15,0.22)';
       for (let k = 0; k < 14; k++) { const x = i * w + rnd() * w; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 3, s * 0.3, x - 3, s * 0.6, x + 1, s); g.stroke(); }
-      g.fillStyle = 'rgba(30,18,8,0.75)'; g.fillRect(i * w, 0, 2, s);
+      g.fillStyle = 'rgba(255,235,200,0.16)'; g.fillRect(i * w + 2, 0, 2, s); // sunlit plank bevel edge
+      g.fillStyle = 'rgba(30,18,8,0.78)'; g.fillRect(i * w, 0, 2, s);
       const cut = rnd() * s; g.fillRect(i * w, cut, w, 2);
       g.fillStyle = 'rgba(40,40,40,0.8)'; g.fillRect(i * w + 4, cut + 6, 2, 2); g.fillRect(i * w + w - 6, cut + 6, 2, 2);
     }
@@ -130,7 +136,7 @@ export const TEX = {
     const n = 16, w = s / n;
     for (let i = 0; i < n; i++) {
       const gr = g.createLinearGradient(i * w, 0, (i + 1) * w, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,0.28)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0.28)');
+      gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)');
       g.fillStyle = gr; g.fillRect(i * w, 0, w, s);
     }
     speckle(g, s, 260, ['rgba(140,70,30,0.35)', 'rgba(90,50,20,0.3)'], 2, 6); // a bit of rust, it's a bach
@@ -225,4 +231,18 @@ export const TEX = {
     g.font = `900 ${Math.floor(s / 5)}px Impact, "Arial Black", sans-serif`;
     g.fillText(text, s / 2, s / 2, s * 0.9);
   }, 4),
+  blobShadow: () => {
+    if (cache.has('blobShadow')) return cache.get('blobShadow');
+    const s = 64, c = document.createElement('canvas'); c.width = c.height = s;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, 'rgba(8,14,18,0.52)');
+    gr.addColorStop(0.55, 'rgba(8,14,18,0.28)');
+    gr.addColorStop(1, 'rgba(8,14,18,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    const t = new CanvasTexture(c);
+    t.wrapS = t.wrapT = ClampToEdgeWrapping;
+    cache.set('blobShadow', t);
+    return t;
+  },
 };

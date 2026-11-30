@@ -8,17 +8,30 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEX } from './textures.js';
 
+function stylizeMat(mat, key, rimStr = 0.28, edgeDark = 0.18) {
+  mat.customProgramCacheKey = () => key;
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
+      float _fres = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.6);
+      gl_FragColor.rgb *= mix(1.0, ${(1 - edgeDark).toFixed(2)}, smoothstep(0.62, 0.94, _fres));
+      gl_FragColor.rgb += vec3(1.0, 0.94, 0.78) * (_fres * ${rimStr.toFixed(2)});
+      #include <dithering_fragment>`);
+  };
+  return mat;
+}
 const mats = new Map();
 const M = (color, o = {}) => {
   const k = color + JSON.stringify(o);
   if (!mats.has(k)) {
     const p = { color, roughness: 0.7, ...o };
-    mats.set(k, new MeshStandardMaterial(p));
+    const mat = new MeshStandardMaterial(p);
+    if (!o.transparent && !o.emissive) stylizeMat(mat, 'sty_std', 0.24, 0.16);
+    mats.set(k, mat);
   }
   return mats.get(k);
 };
-const BAKED_MATTE = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
-const BAKED_METAL = new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85 });
+const BAKED_MATTE = stylizeMat(new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 }), 'sty_matte', 0.28, 0.20);
+const BAKED_METAL = stylizeMat(new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85 }), 'sty_metal', 0.36, 0.12);
 const geos = new Map();
 const G = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
 function part(parent, geo, mat, x = 0, y = 0, z = 0, o = {}) {
@@ -173,7 +186,12 @@ export function makePlayer() {
   shakeCan.scale.setScalar(0.85);
   shakeCan.visible = false;
   armR.add(shakeCan);
-  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, eyes, mullet, gum, corks, shakeCan };
+  const muzzleFlash = new Mesh(G('muzFlash', () => new SphereGeometry(0.16, 8, 6)), new MeshBasicMaterial({ color: '#fff7a8', transparent: true, opacity: 0.9, depthWrite: false }));
+  muzzleFlash.position.set(0, 0.02, -0.56);
+  muzzleFlash.visible = false;
+  muzzleFlash.castShadow = false;
+  gun.add(muzzleFlash);
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, eyes, mullet, gum, corks, shakeCan };
   return root;
 }
 

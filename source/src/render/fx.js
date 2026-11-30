@@ -22,7 +22,7 @@ export function createFX(scene) {
     vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA; uniform float scale;
       void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / max(-mv.z, 0.1); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vA;
-      void main(){ vec2 p = gl_PointCoord - 0.5; float d = dot(p,p); if (d > 0.25) discard; gl_FragColor = vec4(vC, vA * smoothstep(0.25, 0.1, d)); }`,
+      void main(){ vec2 p = gl_PointCoord - 0.5; float d = dot(p,p); if (d > 0.25) discard; float core = smoothstep(0.1, 0.0, d) * 0.45; gl_FragColor = vec4(mix(vC, vec3(1.0), core), vA * smoothstep(0.25, 0.06, d)); }`,
   });
   const points = new Points(geo, mat);
   points.frustumCulled = false;

@@ -10,7 +10,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.32 }, uSat: { value: 1.14 }, uContrast: { value: 1.1 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.32 }, uSat: { value: 1.18 }, uContrast: { value: 1.1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVignette, uSat, uContrast; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -19,11 +19,11 @@ const GradeShader = {
       vec3 col = c.rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);                                   // saturation (scene-linear)
-      col = mix(col, col * vec3(1.04, 1.0, 0.95), smoothstep(0.2, 1.5, l)); // warm highlights
+      col = mix(col, col * vec3(1.05, 1.01, 0.94), smoothstep(0.2, 1.5, l)); // warm highlights
       col = mix(col, col * vec3(0.95, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.25, l)); // cool shadows
       col = pow(max(col, 0.0) / 0.5, vec3(uContrast)) * 0.5;           // contrast around mid-grey
       vec2 d = vUv - 0.5; col *= 1.0 - uVignette * dot(d, d) * 2.2;     // lens vignette
-      col += (h(vUv * 1000.0 + uTime) - 0.5) * 0.012 * (0.4 + l);       // fine film grain
+      col += (h(vUv * 1000.0 + uTime) - 0.5) * 0.008 * (0.4 + l);       // fine film grain
       gl_FragColor = vec4(col, c.a);
     }`,
 };
