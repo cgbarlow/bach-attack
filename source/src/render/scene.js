@@ -62,7 +62,8 @@ export function createScene(canvas) {
   sun.position.copy(SUN_DIR).multiplyScalar(70).add(new Vector3(2, 0, 0));
   sun.target.position.set(2, 0, 0);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  const isMobile = typeof window !== 'undefined' && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+  sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
   const sc = sun.shadow.camera;
   sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 10; sc.far = 160;
   sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;

@@ -346,6 +346,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   }
 
   function dropPickup(x, y, z, v) {
+    if (S.pickups.length >= 45) { S.money += v; return; }
     S.pickups.push({ id: S.nextId++, x, y, z, vy: 4 + rng() * 2, vx: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 3, v, t: 0 });
   }
 
@@ -1477,15 +1478,18 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     }
     S.cones = S.cones.filter((c) => !c.dead);
 
+    let hasPossum = false;
+    for (const e of S.enemies) if (!e.dead && e.type === 'possum' && e.stealing <= 0 && e.stunT <= 0) { hasPossum = true; break; }
+    const possumR2 = 3.8 * 3.8;
     for (const p of S.pickups) {
       p.t += h;
       // greedy possums vacuum nearby loose shrapnel pickups into their swag bag
-      let thief = null, bd = 3.8;
-      if (p.t > 0.3 && !p.dead) {
+      let thief = null, bd2 = possumR2;
+      if (hasPossum && p.t > 0.3 && !p.dead) {
         for (const e of S.enemies) {
           if (e.dead || e.type !== 'possum' || e.stealing > 0 || e.stunT > 0) continue;
-          const ed = Math.hypot(e.x - p.x, e.z - p.z);
-          if (ed < bd) { bd = ed; thief = e; }
+          const edx = e.x - p.x, edz = e.z - p.z, ed2 = edx * edx + edz * edz;
+          if (ed2 < bd2) { bd2 = ed2; thief = e; }
         }
       }
       if (thief) {

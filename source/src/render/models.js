@@ -3,24 +3,22 @@
 import {
   Group, Mesh, BoxGeometry, SphereGeometry, CylinderGeometry, ConeGeometry, CapsuleGeometry, TorusGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, Shape, ExtrudeGeometry, DoubleSide, CircleGeometry, Color, PointLight,
-  TubeGeometry, CatmullRomCurve3, Vector3,
+  TubeGeometry, CatmullRomCurve3, Vector3, Float32BufferAttribute,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEX } from './textures.js';
 
 const mats = new Map();
-// physically based: rough materials (fur, feathers, cloth, rubber) get a soft sheen; smooth non-metals (plastic,
-// paint, enamel) get a clearcoat so they catch the sky environment like the real thing
 const M = (color, o = {}) => {
   const k = color + JSON.stringify(o);
   if (!mats.has(k)) {
-    const rough = o.roughness ?? 0.7, metal = o.metalness ?? 0;
     const p = { color, roughness: 0.7, ...o };
-    if (rough >= 0.85) Object.assign(p, { sheen: 0.8, sheenRoughness: 0.6, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.4) });
-    else if (rough <= 0.45 && metal < 0.3 && !o.transparent) Object.assign(p, { clearcoat: 0.6, clearcoatRoughness: 0.15 });
-    mats.set(k, new MeshPhysicalMaterial(p));
+    mats.set(k, new MeshStandardMaterial(p));
   }
   return mats.get(k);
 };
+const BAKED_MATTE = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.08 });
+const BAKED_METAL = new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85 });
 const geos = new Map();
 const G = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
 function part(parent, geo, mat, x = 0, y = 0, z = 0, o = {}) {
@@ -629,12 +627,80 @@ export function makeBoss() {
   return root;
 }
 
+function collectKeep(val, set) {
+  if (!val || typeof val !== 'object') return;
+  if (val.isObject3D) { set.add(val); return; }
+  if (Array.isArray(val)) { for (const x of val) collectKeep(x, set); return; }
+  for (const k of Object.keys(val)) {
+    const x = val[k];
+    if (x && typeof x === 'object') {
+      if (x.pupil && x.pupil.isObject3D) { set.add(x.pupil); if (x.pupil.parent) set.add(x.pupil.parent); }
+      else collectKeep(x, set);
+    }
+  }
+}
+
+function bakeEnemyModel(root, typeKey) {
+  const keepSet = new Set([root]);
+  collectKeep(root.userData.parts, keepSet);
+  const groups = [];
+  root.traverse((o) => { if (o.isGroup) groups.push(o); });
+  for (let pIdx = 0; pIdx < groups.length; pIdx++) {
+    const g = groups[pIdx];
+    const matte = [], metal = [];
+    for (const m of g.children) {
+      if (!m.isMesh || keepSet.has(m) || !m.material || m.material.map || m.material.transparent) continue;
+      if (m.material.emissive && m.material.emissive.getHex() !== 0) continue;
+      if ((m.material.metalness || 0) >= 0.45) metal.push(m);
+      else matte.push(m);
+    }
+    for (const [bName, bucket] of [['matte', matte], ['metal', metal]]) {
+      if (bucket.length < 2) continue;
+      const gKey = `baked_${typeKey}_${pIdx}_${bName}`;
+      if (!geos.has(gKey)) {
+        const list = [];
+        for (const m of bucket) {
+          m.updateMatrix();
+          const cg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+          if (cg.attributes.uv) cg.deleteAttribute('uv');
+          if (cg.attributes.uv1) cg.deleteAttribute('uv1');
+          if (!cg.attributes.normal) cg.computeVertexNormals();
+          cg.applyMatrix4(m.matrix);
+          const count = cg.attributes.position.count;
+          const colors = new Float32Array(count * 3);
+          const col = m.material.color;
+          for (let i = 0; i < count; i++) {
+            const j = i * 3;
+            colors[j] = col.r; colors[j + 1] = col.g; colors[j + 2] = col.b;
+          }
+          cg.setAttribute('color', new Float32BufferAttribute(colors, 3));
+          list.push(cg);
+        }
+        const merged = mergeGeometries(list, false);
+        for (const cg of list) cg.dispose();
+        if (!merged) continue;
+        geos.set(gKey, merged);
+      }
+      const cast = bucket.some((m) => m.castShadow);
+      for (const m of bucket) g.remove(m);
+      const bm = new Mesh(geos.get(gKey), bName === 'metal' ? BAKED_METAL : BAKED_MATTE);
+      bm.castShadow = cast;
+      bm.receiveShadow = false;
+      g.add(bm);
+    }
+  }
+  return root;
+}
+
 function trimShadows(r) {
+  const casters = [];
   r.traverse((o) => {
-    if (!o.isMesh || !o.castShadow) return;
+    if (!o.isMesh) return;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    if (o.geometry.boundingSphere.radius < 0.27) o.castShadow = false;
+    if (o.castShadow) casters.push(o);
   });
+  casters.sort((a, b) => (b.geometry.boundingSphere?.radius || 0) - (a.geometry.boundingSphere?.radius || 0));
+  for (let i = 0; i < casters.length; i++) casters[i].castShadow = i < 2;
   return r;
 }
 
@@ -705,13 +771,13 @@ export function makeShaman() {
 }
 
 export const ENEMY_MODEL = {
-  gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(r); },
-  magpie: () => { const r = makeMagpie(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.15); return trimShadows(r); },
-  shaman: () => { const r = makeShaman(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(r); },
-  possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return trimShadows(r); },
-  raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return trimShadows(r); },
-  mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return trimShadows(r); },
-  boss: () => { const r = makeBoss(); addLootBeer(r.userData.parts.body, r.userData.parts, 2.3); return trimShadows(r); },
+  gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(bakeEnemyModel(r, 'gull')); },
+  magpie: () => { const r = makeMagpie(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.15); return trimShadows(bakeEnemyModel(r, 'magpie')); },
+  shaman: () => { const r = makeShaman(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(bakeEnemyModel(r, 'shaman')); },
+  possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return trimShadows(bakeEnemyModel(r, 'possum')); },
+  raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return trimShadows(bakeEnemyModel(r, 'raider')); },
+  mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return trimShadows(bakeEnemyModel(r, 'mower')); },
+  boss: () => { const r = makeBoss(); addLootBeer(r.userData.parts.body, r.userData.parts, 2.3); return trimShadows(bakeEnemyModel(r, 'boss')); },
 };
 
 // health bar (billboarded by the view)

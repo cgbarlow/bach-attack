@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { makeCanBomb } from './models.js';
 
-const N = 2400;
+const N = 1500;
 
 export function createFX(scene) {
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), alpha = new Float32Array(N);
@@ -28,11 +28,14 @@ export function createFX(scene) {
   points.frustumCulled = false;
   points.renderOrder = 20;
   scene.add(points);
-  let head = 0;
+  let head = 0, active = 0, dirty = false;
   for (let i = 0; i < N; i++) { life[i] = 0; alpha[i] = 0; pos[i * 3 + 1] = -999; }
 
   const c = new Color();
   function emit(x, y, z, n, o = {}) {
+    if (n <= 0) return;
+    dirty = true;
+    active = Math.min(N, active + n);
     const color = o.color || '#ffffff', spd = o.speed ?? 3, lf = o.life ?? 0.8, sz = o.size ?? 0.25;
     const colors = Array.isArray(color) ? color : [color];
     for (let k = 0; k < n; k++) {
@@ -82,18 +85,24 @@ export function createFX(scene) {
   let t = 0;
   function update(dt, S, camera) {
     t += dt;
-    for (let i = 0; i < N; i++) {
-      if (life[i] <= 0) continue;
-      life[i] -= dt;
-      if (life[i] <= 0) { alpha[i] = 0; pos[i * 3 + 1] = -999; continue; }
-      const dr = Math.max(0, 1 - drag[i] * dt);
-      vel[i * 3] *= dr; vel[i * 3 + 1] = vel[i * 3 + 1] * dr - grav[i] * dt; vel[i * 3 + 2] *= dr;
-      pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-      const f = life[i] / max[i];
-      alpha[i] = Math.min(1, f * 2.5);
-      size[i] += grow[i] * dt;
+    if (active > 0 || dirty) {
+      let alive = 0;
+      for (let i = 0; i < N; i++) {
+        if (life[i] <= 0) continue;
+        life[i] -= dt;
+        if (life[i] <= 0) { alpha[i] = 0; pos[i * 3 + 1] = -999; continue; }
+        alive++;
+        const dr = Math.max(0, 1 - drag[i] * dt);
+        vel[i * 3] *= dr; vel[i * 3 + 1] = vel[i * 3 + 1] * dr - grav[i] * dt; vel[i * 3 + 2] *= dr;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        const f = life[i] / max[i];
+        alpha[i] = Math.min(1, f * 2.5);
+        size[i] += grow[i] * dt;
+      }
+      active = alive;
+      dirty = alive > 0;
+      geo.attributes.position.needsUpdate = true; geo.attributes.alpha.needsUpdate = true; geo.attributes.size.needsUpdate = true; geo.attributes.color.needsUpdate = true;
     }
-    geo.attributes.position.needsUpdate = true; geo.attributes.alpha.needsUpdate = true; geo.attributes.size.needsUpdate = true; geo.attributes.color.needsUpdate = true;
     mat.uniforms.scale.value = window.innerHeight * 0.9;
 
     // projectiles (trail particles on the fizz bolts)

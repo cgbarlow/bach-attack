@@ -25,12 +25,16 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
   const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
+  const PREWARM = { gull: 14, magpie: 5, shaman: 2, possum: 5, raider: 3, mower: 3, boss: 2 };
   for (const type of Object.keys(enemyPool)) {
-    const root = ENEMY_MODEL[type]();
-    const bar = makeHealthBar(type === 'boss' ? 1.9 : type === 'mower' ? 1.4 : 0.8);
-    root.visible = false; bar.visible = false;
-    scene.add(root, bar);
-    enemyPool[type].push({ root, bar });
+    const count = PREWARM[type] || 1;
+    for (let i = 0; i < count; i++) {
+      const root = ENEMY_MODEL[type]();
+      const bar = makeHealthBar(type === 'boss' ? 1.9 : type === 'mower' ? 1.4 : 0.8);
+      root.visible = false; bar.visible = false;
+      scene.add(root, bar);
+      enemyPool[type].push({ root, bar });
+    }
   }
   const traps = new Map();   // id → root
   const seen = new Set();
@@ -324,7 +328,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         }
       }
       const dyawE = Math.atan2(Math.sin(e.yaw - (v.lastYaw ?? e.yaw)), Math.cos(e.yaw - (v.lastYaw ?? e.yaw))); v.lastYaw = e.yaw;
-      if (Pp.eyes && (nEnemies <= 20 || Math.hypot(e.x - camX, e.z - camZ) < 24)) {
+      if (Pp.eyes && (nEnemies <= 18 || Math.hypot(e.x - camX, e.z - camZ) < 22)) {
         wobbleEyes(Pp.eyes, -dyawE / Math.max(dt, 1e-3) * 1.5 + (sp - (v.lastSp || 0)) * 3, (e.onGround ? 0 : e.vy * 2) + (v.pop > 0.5 ? 30 : 0), dt);
       }
       v.lastSp = sp;
@@ -426,8 +430,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       if (e.stunT > 0 && Math.random() < dt * 10 * fxScale) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
       // health bar
       const bar = v.bar;
-      bar.visible = e.hp < e.maxHp;
-      if (bar.visible) {
+      const showBar = e.hp < e.maxHp;
+      if (bar.visible !== showBar) bar.visible = showBar;
+      if (showBar) {
         bar.position.set(e.x, e.y + D.height + 0.45, e.z);
         bar.quaternion.copy(camera.quaternion);
         const f = Math.max(0, e.hp / e.maxHp);
@@ -573,7 +578,16 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   // ------------------------------------------------------------------ events → fx / audio / hud
+  const evMap = new Map();
+  let evMapBuilt = false;
+  function enemyById(S, id) {
+    if (!evMapBuilt) { evMapBuilt = true; for (const q of S.enemies) evMap.set(q.id, q); }
+    return evMap.get(id);
+  }
   function handle(events, S) {
+    if (!events.length) return;
+    evMap.clear(); evMapBuilt = false;
+    let hitFx = 10, floaters = 10;
     for (const e of events) {
       switch (e.type) {
         case 'fire':
@@ -628,14 +642,14 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           break;
         case 'shieldBreak': {
           audio.play('crit', null, 0.06);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m) pestSay(m, 'OI! MY CLIPBOARD!!');
           hud.floater('OFF BALANCE!', 'crit', e.x, e.y + 0.8, e.z);
           break;
         }
         case 'ticketVolley': {
           audio.play('squawk', null, 0.1);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m && Math.random() < 0.65) pestSay(m, 'SECTION 42 INFRINGEMENT! PAYABLE IN SHRAPNEL!');
           break;
         }
@@ -646,19 +660,21 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           break;
         case 'magpieDive': {
           audio.play('squawk', null, 0.05);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m) pestSay(m, ['SWOOPING SEASON!', 'CLACK-CLACK!', 'WATCH THE HELMET!'][Math.floor(Math.random() * 3)]);
           break;
         }
         case 'hit':
           if (e.src === 'fizz' || e.src === 'pie') hitMark = 0.12;
           if (e.dmg >= 1) {
-            hud.floater(String(Math.round(e.dmg)), e.crit ? 'crit' : (e.src in TRAP_BY_ID ? 'trap' : ''), e.x, e.y, e.z);
+            if (floaters-- > 0) hud.floater(String(Math.round(e.dmg)), e.crit ? 'crit' : (e.src in TRAP_BY_ID ? 'trap' : ''), e.x, e.y, e.z);
             audio.play(e.crit ? 'crit' : 'hit', null, 0.04);
-            const kf = KILL_FX[e.etype];
-            fx.emit(e.x, e.y, e.z, e.crit ? 8 : 3, { color: kf.color, speed: 3, life: 0.5, size: 0.15, gravity: 6 });
+            if (hitFx-- > 0) {
+              const kf = KILL_FX[e.etype];
+              fx.emit(e.x, e.y, e.z, e.crit ? 8 : 3, { color: kf.color, speed: 3, life: 0.5, size: 0.15, gravity: 6 });
+            }
           }
-          if (e.crit) hud.floater('CRACKER!', 'crit', e.x, e.y + 0.5, e.z);
+          if (e.crit && floaters-- > 0) hud.floater('CRACKER!', 'crit', e.x, e.y + 0.5, e.z);
           break;
         case 'kill': {
           const kf = KILL_FX[e.etype];
@@ -680,7 +696,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('combo', e.n, 0.08);
           hud.floater(`${e.n}-HIT COMBO`, 'crit', e.x, e.y + 2, e.z);
           break;
-        case 'pickup': audio.play('coin', null, 0.05); hud.floater('+' + e.v, 'money', e.x, e.y + 0.4, e.z); break;
+        case 'pickup': audio.play('coin', null, 0.05); if (floaters-- > 0) hud.floater('+' + e.v, 'money', e.x, e.y + 0.4, e.z); break;
         case 'trap': trapEvent(e); break;
         case 'fridge': {
           onFridgeSteal && onFridgeSteal();
@@ -688,7 +704,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('laugh', null, 0.14);
           const name = ENEMIES[e.etype].name;
           hud.toast(`Yeah, nah! A ${name} nicked ${e.dmg} beer${e.dmg > 1 ? 's' : ''} (${e.left} left)`, 'deny');
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           const laughs = e.etype === 'gull' ? ['MWAHAHAHA! MINE!!', 'AHAHA! CHUR FOR THE TINNY!'] : e.etype === 'possum' ? ['LOOOOL! COLD ONE SECURED!', 'AHAHAHA! CHEAP AS, BRO!'] : ['MWAHAHA! SKOL!!', 'AHAHA! YEAH NAH, OURS!'];
           const line = laughs[Math.floor(Math.random() * laughs.length)];
           if (m) pestSay(m, line);
@@ -727,7 +743,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           const lines = { swoop: ['MIIIINE!', 'Tally-ho!', 'Swooping in!'], jump: ['Nice try!', 'Hup!', 'Too slow, bro', 'Parkour!'], step: ['Nah yeah, nah', 'Saw that coming', 'Not today!'], dash: ['YOINK!', 'Missed me!', 'Ha!'], reroute: ['Other way, lads!', 'Shortcut!', 'Nah, round the back'] }[e.kind];
           const label = { swoop: 'SWOOP!', jump: 'JUMPED!', step: 'SIDESTEP!', dash: 'DODGED!', reroute: 'REROUTE!' }[e.kind];
           hud.floater(label, 'yeet', e.x, e.y + 1.8, e.z);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m && (e.kind !== 'reroute' || Math.random() < 0.5)) pestSay(m, lines[Math.floor(Math.random() * lines.length)]);
           audio.play(e.kind === 'jump' ? 'jump' : 'dash', null, 0.15);
           if (e.kind !== 'reroute' && Math.random() < 0.25) bazzaSay(['Oi, cheater!', 'They\'re learning!', 'Clever little...', 'That\'s not fair!']);
@@ -735,7 +751,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         }
         case 'raiderShout': {
           audio.play('raiderRev', null, 0.1);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           const shouts = ['BAAAA-CHUR BRO!', 'BAAAA! PIE RUN!', 'BAAAA-OUTTA THE WAY!', 'BAAAA! BRAKES ARE COOKED!'];
           if (m) pestSay(m, shouts[Math.floor(Math.random() * shouts.length)]);
           hud.floater('BAAAA-CHUR BRO!', 'yeet', e.x, (e.y || 0) + 2.0, e.z);
@@ -753,7 +769,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         }
         case 'possumYoink': {
           audio.play('giggle', null, 0.08);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m) pestSay(m, e.fromPlayer ? ['Tax refund, bro!', 'Yoink! Cheers!', 'Look after ya shrapnel!'][Math.floor(Math.random() * 3)] : ['Mine now!', 'Into the swag!'][Math.floor(Math.random() * 2)]);
           if (e.fromPlayer) hud.floater('-' + e.v, 'yeet', e.x, e.y, e.z);
           break;
@@ -765,21 +781,21 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           break;
         case 'possumHeadlight': {
           audio.play('squawk', null, 0.08);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m) pestSay(m, ['WOT?!', 'MY EYES!!', 'DON\'T SHINE THAT AT ME!'][Math.floor(Math.random() * 3)]);
           hud.floater('HEADLIGHTS!', 'crit', e.x, e.y + 0.4, e.z);
           break;
         }
         case 'shamanChant': {
           audio.play('shamanChant', null, 0.3);
-          const m = S.enemies.find((q) => q.id === e.id);
+          const m = enemyById(S, e.id);
           if (m) pestSay(m, ['KAWHAKI SPIRITS!', 'POUNAMU SHIELD!', 'CAN\'T TOUCH US, BRO!'][Math.floor(Math.random() * 3)]);
           break;
         }
         case 'shieldDeflect':
           audio.play('ricochet', null, 0.08);
-          fx.emit(e.x, e.y, e.z, 8, { color: ['#38ff8c', '#ffffff', '#ffd21f'], speed: 5.5, life: 0.3, size: 0.12, gravity: 7 });
-          hud.floater('PANG! SHIELDED!', 'crit', e.x, e.y + 0.4, e.z);
+          if (hitFx-- > 0) fx.emit(e.x, e.y, e.z, 8, { color: ['#38ff8c', '#ffffff', '#ffd21f'], speed: 5.5, life: 0.3, size: 0.12, gravity: 7 });
+          if (floaters-- > 0) hud.floater('PANG! SHIELDED!', 'crit', e.x, e.y + 0.4, e.z);
           if (Math.random() < 0.22) bazzaSay('SHOOT THE SHAMAN!', true);
           break;
         case 'shamanShatter':
@@ -799,20 +815,19 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           for (const m of S.enemies) if (Math.random() < 0.5) pestSay(m, m.type === 'gull' ? ['...chips?', 'CHIPS?!', 'Is that... CHIPS?'][Math.floor(Math.random() * 3)] : m.type === 'possum' ? ['Uh oh', 'Not the chips!', 'Mum?'][Math.floor(Math.random() * 3)] : ['NO... NOT LIKE THIS', 'CARBS?!'][Math.floor(Math.random() * 2)]);
           break;
         case 'chipHit': {
-          const m = S.enemies.find((q) => q.id === e.id);
-          hud.floater(e.etype === 'gull' ? 'WORTH IT!' : 'CHIPPED!', 'crit', e.x, e.y + 0.6, e.z);
-          fx.emit(e.x, e.y, e.z, 18, { color: ['#f7c948', '#ffe9a0', '#ffffff', '#e8302a'], speed: 6, up: 3, life: 0.7, size: 0.22, gravity: 9 });
+          if (floaters-- > 0) hud.floater(e.etype === 'gull' ? 'WORTH IT!' : 'CHIPPED!', 'crit', e.x, e.y + 0.6, e.z);
+          if (hitFx-- > 0) fx.emit(e.x, e.y, e.z, 18, { color: ['#f7c948', '#ffe9a0', '#ffffff', '#e8302a'], speed: 6, up: 3, life: 0.7, size: 0.22, gravity: 9 });
           audio.play('chipThunk', null, 0.03);
           break;
         }
-        case 'chipLand': fx.emit(e.x, e.y + 0.05, e.z, 3, { color: ['#f7c948', '#ffe9a0'], speed: 1.5, up: 1, life: 0.3, size: 0.1, gravity: 8 }); break;
+        case 'chipLand': if (hitFx-- > 0) fx.emit(e.x, e.y + 0.05, e.z, 3, { color: ['#f7c948', '#ffe9a0'], speed: 1.5, up: 1, life: 0.3, size: 0.1, gravity: 8 }); break;
         case 'chipsEnd':
           audio.play('win');
           hud.callout(e.kills >= 20 ? 'CHIP-NADO!' : e.kills >= 8 ? 'SWEET AS!' : 'CHUR!', `Rain of Chips: ${e.kills} pests sorted`);
           break;
         case 'jump': audio.play('jump'); if (Math.random() < 0.35) bazzaSay(BAZZA_JUMP); break;
         case 'splat': hud.splat(); audio.play('poosplat'); bazzaSay(['Aw, MATE!', 'Right in the mullet!', 'Not again!', 'Is that... yep.'], true); break;
-        case 'poopLaunch': audio.play('squawk', null, 0.2); if (Math.random() < 0.4) { const g = S.enemies.find((q) => q.id === e.id); if (g) pestSay(g, ['Bombs away!', 'Special delivery!', 'Incoming!', 'Hehe, gotcha'][Math.floor(Math.random() * 4)]); } break;
+        case 'poopLaunch': audio.play('squawk', null, 0.2); if (Math.random() < 0.4) { const g = enemyById(S, e.id); if (g) pestSay(g, ['Bombs away!', 'Special delivery!', 'Incoming!', 'Hehe, gotcha'][Math.floor(Math.random() * 4)]); } break;
         case 'honk': { audio.play('roar', null, 0.4); const v = enemies.get(e.id); if (v) v.honk = 1; const m = S.enemies.find((q) => q.id === e.id); if (m && Math.random() < 0.5) pestSay(m, PEST_LINES.mower[Math.floor(Math.random() * PEST_LINES.mower.length)]); break; }
         case 'taunt': { audio.play('giggle', null, 0.3); const m = S.enemies.find((q) => q.id === e.id); if (m) pestSay(m, TAUNT[Math.floor(Math.random() * TAUNT.length)]); break; }
         case 'dash': audio.play('dash'); fx.emit(e.x, e.y + 0.3, e.z, 10, { color: ['#ffffff', '#c8d8e8'], speed: 2, life: 0.4, size: 0.3, gravity: 0, alpha: 0.6 }); break;

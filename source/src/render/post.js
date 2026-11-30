@@ -29,10 +29,11 @@ const GradeShader = {
 };
 
 export function createPost(renderer, scene, camera, params) {
-  const tier = params.get('q') || 'high';
+  const isMobile = typeof window !== 'undefined' && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches);
+  const tier = params.get('q') || (isMobile ? 'med' : 'high');
   if (tier === 'low') return { render: () => renderer.render(scene, camera), resize() {}, update() {}, tier, ao: false };
   const size = renderer.getDrawingBufferSize(new Vector2());
-  const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: 4 });
+  const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: isMobile ? 0 : 2 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   let gtao = null;
@@ -49,16 +50,17 @@ export function createPost(renderer, scene, camera, params) {
   composer.addPass(grade);
   composer.addPass(new OutputPass());
 
-  // auto-governor: if the average frame is slow for ~0.8 s, drop AO; still slow -> drop pixel ratio -> drop bloom
+  // auto-governor: if the average frame is slow for ~0.6 s, drop AO -> pixel ratio -> bloom -> 0.8x res
   let acc = 0, frames = 0, stage = 0;
   function update(dt) {
     grade.uniforms.uTime.value = (grade.uniforms.uTime.value + dt * 60) % 1000;
     acc += dt; frames++;
-    if (acc > 0.8) {
+    if (acc > 0.6) {
       const avg = acc / frames; acc = 0; frames = 0;
-      if (avg > 1 / 48 && stage === 0 && gtao) { gtao.enabled = false; stage = 1; }
-      else if (avg > 1 / 48 && stage <= 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); stage = 2; }
-      else if (avg > 1 / 40 && stage <= 2 && bloom.enabled) { bloom.enabled = false; stage = 3; }
+      if (avg > 1 / 50 && stage === 0 && gtao) { gtao.enabled = false; stage = 1; }
+      else if (avg > 1 / 45 && stage <= 1 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); stage = 2; }
+      else if (avg > 1 / 38 && stage <= 2 && bloom.enabled) { bloom.enabled = false; stage = 3; }
+      else if (avg > 1 / 30 && stage <= 3 && renderer.getPixelRatio() > 0.8) { renderer.setPixelRatio(0.8); resize(); stage = 4; }
     }
   }
   function resize() {

@@ -39,12 +39,19 @@ export function createHUD(root) {
     screens.hud.hidden = name === 'title' || name === 'workbench' || name === 'levelClear';
   }
 
+  let calloutRaf = 0, bannerRaf = 0, comRaf = 0;
+  function reshow(el, prevRaf, setRaf) {
+    el.classList.remove('show');
+    if (prevRaf) cancelAnimationFrame(prevRaf);
+    setRaf(requestAnimationFrame(() => el.classList.add('show')));
+  }
   let calloutTimer = 0;
   function callout(text, chain) {
     const c = els.callout, ch = els.calloutChain;
     c.textContent = text; ch.textContent = chain || '';
-    c.classList.remove('show'); ch.classList.remove('show'); void c.offsetWidth;
-    c.classList.add('show'); ch.classList.add('show');
+    c.classList.remove('show'); ch.classList.remove('show');
+    if (calloutRaf) cancelAnimationFrame(calloutRaf);
+    calloutRaf = requestAnimationFrame(() => { c.classList.add('show'); ch.classList.add('show'); });
     calloutTimer = 1.6;
   }
   function banner(text, sub, color = '#fff') {
@@ -52,7 +59,7 @@ export function createHUD(root) {
     b.textContent = text;
     if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
     b.style.color = color;
-    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+    reshow(b, bannerRaf, (id) => { bannerRaf = id; });
   }
   function toast(text, cls = '') {
     if (els.toasts.firstChild && els.toasts.firstChild.textContent === text) return;
@@ -121,7 +128,7 @@ export function createHUD(root) {
   function commentary(text, name) {
     const el = els.commentary;
     el.textContent = text; el.dataset.clip = name;
-    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    reshow(el, comRaf, (id) => { comRaf = id; });
   }
   let splatT = 0;
   function splat() { splatT = 3.2; for (const i of els.splat.querySelectorAll('i')) i.style.transform = `rotate(${Math.random() * 360}deg) scale(${0.8 + Math.random() * 0.5})`; }
@@ -147,6 +154,8 @@ export function createHUD(root) {
 
   let dmgFlash = 0;
   function hurt() { dmgFlash = 1; }
+  let lastSlotMoney = -1, lastSlotBuild = null, lastSlotTrap = -1;
+  const setStyle = (k, el, prop, val) => { if (cache[k] === val) return; cache[k] = val; el.style[prop] = val; };
 
   function update(dt, S, v) {
     const P = S.player, W = S.waveDef;
@@ -173,15 +182,15 @@ export function createHUD(root) {
     set('money', String(S.money));
     set('fridgeTxt', `${S.fridge}/${S.fridgeMax}`);
     const ff = S.fridge / S.fridgeMax;
-    els.fridgeBar.style.width = (ff * 100).toFixed(1) + '%';
+    setStyle('fridgeW', els.fridgeBar, 'width', (ff * 100).toFixed(1) + '%');
     els.fridgeBar.classList.toggle('low', ff < 0.35);
-    els.hpBar.style.width = ((P.hp / PLAYER.hp) * 100).toFixed(1) + '%';
-    els.fizzBar.style.width = (((P.fizz || 0) / (P.fizzMax || 100)) * 100).toFixed(1) + '%';
+    setStyle('hpW', els.hpBar, 'width', ((P.hp / PLAYER.hp) * 100).toFixed(1) + '%');
+    setStyle('fizzW', els.fizzBar, 'width', (((P.fizz || 0) / (P.fizzMax || 100)) * 100).toFixed(1) + '%');
     const sh = P.shakeT > 0;
     els.shakeGauge.hidden = !sh;
     if (sh) {
       const pct = Math.min(1, P.shakeT / 1.5), over = P.shakeT > 2.2;
-      els.shakeBar.style.width = (pct * 100).toFixed(0) + '%';
+      setStyle('shakeW', els.shakeBar, 'width', (pct * 100).toFixed(0) + '%');
       els.shakeGauge.classList.toggle('over', over);
       set('shakeTxt', over ? 'ABOUT TO BLOW!!' : pct >= 1 ? 'MAX PRESSURE!' : `SHAKING ${Math.round(pct * 100)}%`);
     }
@@ -191,12 +200,15 @@ export function createHUD(root) {
     els.mutePip.classList.toggle('off', v.muted);
     set('mutePip', v.muted ? 'MUTED M' : 'SOUND M');
 
-    slots.forEach((s, i) => { s.classList.toggle('sel', v.build && v.trap === i); s.classList.toggle('poor', S.money < TRAPS[i].cost); });
+    if (lastSlotMoney !== S.money || lastSlotBuild !== v.build || lastSlotTrap !== v.trap) {
+      lastSlotMoney = S.money; lastSlotBuild = v.build; lastSlotTrap = v.trap;
+      slots.forEach((s, i) => { s.classList.toggle('sel', v.build && v.trap === i); s.classList.toggle('poor', S.money < TRAPS[i].cost); });
+    }
     els.buildBanner.classList.toggle('on', v.build);
 
     // reticle: screen centre in lock mode, the cursor in drag mode
     const ch = els.crosshair;
-    ch.style.left = v.reticleX + 'px'; ch.style.top = v.reticleY + 'px';
+    setStyle('chX', ch, 'left', v.reticleX + 'px'); setStyle('chY', ch, 'top', v.reticleY + 'px');
     ch.classList.toggle('build', v.build);
     ch.classList.toggle('hit', v.hitMark > 0);
     if (v.build && v.place) {
@@ -221,12 +233,12 @@ export function createHUD(root) {
     els.deadMsg.classList.toggle('on', P.dead);
 
     dmgFlash = Math.max(0, dmgFlash - dt * 2.2);
-    els.damage.style.opacity = Math.max(dmgFlash, P.hp < 35 && !P.dead ? 0.35 + 0.15 * Math.sin(S.t * 6) : 0).toFixed(2);
+    setStyle('dmgOp', els.damage, 'opacity', Math.max(dmgFlash, P.hp < 35 && !P.dead ? 0.35 + 0.15 * Math.sin(S.t * 6) : 0).toFixed(2));
     updateFloaters(dt, v.project);
     updateBubbles(dt, v.project);
     updateGravyTimers(S, v.project);
     const cf = Math.min(1, S.chipMeter / CHIPS.need), ready = cf >= 1 && !S.rain.active;
-    els.chipFill.style.height = (cf * 56).toFixed(1) + 'px';
+    setStyle('chipH', els.chipFill, 'height', (cf * 56).toFixed(1) + 'px');
     els.chipGauge.classList.toggle('ready', ready);
     set('chipText', S.rain.active ? 'POURING!' : ready ? 'READY! PRESS' : `RAIN OF CHIPS ${Math.floor(cf * 100)}%`);
     els.rainOverlay.classList.toggle('on', S.rain.active);
