@@ -156,14 +156,17 @@ export function makePlayer() {
   part(head, G('bzCapBand', () => new CylinderGeometry(0.168, 0.172, 0.035, 18)), capGold, 0, 0.085, 0, { cast: false });
   part(head, G('bzCapBtn', () => new SphereGeometry(0.02, 8, 6)), capGold, 0, 0.25, 0, { cast: false });
   part(head, G('bzCapBrim', () => new CylinderGeometry(0.16, 0.16, 0.018, 16, 1, false, -Math.PI * 0.45, Math.PI * 0.9)), capGold, 0, 0.075, 0.12, { rx: 0.12, sz: 1.35 });
-  // tattooed arms (deltoid, bicep, forearm, fist)
+  // tattooed arms with articulated elbow joints (armR/L -> foreR/L, positive rotation.x bends forward)
   const armR = pivot(torso, 0.34, 0.5, 0), armL = pivot(torso, -0.34, 0.5, 0);
-  for (const a of [armR, armL]) {
+  const foreR = pivot(armR, 0, -0.30, 0), foreL = pivot(armL, 0, -0.30, 0);
+  armR.rotation.order = armL.rotation.order = foreR.rotation.order = foreL.rotation.order = 'YXZ';
+  for (const [a, f] of [[armR, foreR], [armL, foreL]]) {
     part(a, G('bzDelt', () => new SphereGeometry(0.1, 14, 10)), skin, 0, -0.02, 0);
-    part(a, G('bzUpper', () => new CylinderGeometry(0.085, 0.07, 0.3, 12)), tat, 0, -0.17, 0);
+    part(a, G('bzUpper', () => new CylinderGeometry(0.085, 0.072, 0.28, 12)), tat, 0, -0.16, 0);
     part(a, G('bzBicep', () => new SphereGeometry(0.075, 12, 8)), tat, 0, -0.14, -0.04, { sy: 1.4 });
-    part(a, G('bzFore', () => new CylinderGeometry(0.07, 0.055, 0.28, 12)), tat, 0, -0.44, 0);
-    part(a, G('bzFist', () => new SphereGeometry(0.065, 12, 8)), skin, 0, -0.6, 0, { sy: 0.85 });
+    part(f, G('bzElbow', () => new SphereGeometry(0.07, 10, 8)), tat, 0, 0, 0, { cast: false });
+    part(f, G('bzFore', () => new CylinderGeometry(0.07, 0.055, 0.28, 12)), tat, 0, -0.14, 0);
+    part(f, G('bzFist', () => new SphereGeometry(0.065, 12, 8)), skin, 0, -0.30, 0, { sy: 0.85 });
   }
   // arm poses are set by the view (two-handed hold aimed at the cannon's grip / fore-end)
   // the L&P FIZZ CANNON: glass pressure tank of fizzy yellow, brass fittings, gauges, hose, flared nozzle
@@ -196,16 +199,20 @@ export function makePlayer() {
   part(pie, G('grGlug', () => new CylinderGeometry(0.14, 0.14, 0.04, 14)), M('#4a240c', { roughness: 0.15 }), 0, 0.02, -0.45, { rx: Math.PI / 2, cast: false });
   pie.visible = false;
   const shakeCan = makeCanBomb();
-  shakeCan.position.set(0, -0.62, -0.06);
+  shakeCan.position.set(0, -0.32, -0.06);
   shakeCan.scale.setScalar(0.85);
   shakeCan.visible = false;
-  armR.add(shakeCan);
+  foreR.add(shakeCan);
+  const hammer = pivot(foreR, 0, -0.30, -0.08);
+  part(hammer, G('bzHamHandle', () => new CylinderGeometry(0.022, 0.026, 0.36, 8)), timber, 0, 0, -0.12, { rx: Math.PI / 2, cast: false });
+  part(hammer, G('bzHamHead', () => new BoxGeometry(0.08, 0.14, 0.08)), M('#98a2ac', { metalness: 0.85, roughness: 0.28 }), 0, 0.03, -0.28, { cast: false });
+  hammer.visible = false;
   const muzzleFlash = new Mesh(G('muzFlash', () => new SphereGeometry(0.16, 8, 6)), new MeshBasicMaterial({ color: '#fff7a8', transparent: true, opacity: 0.9, depthWrite: false }));
   muzzleFlash.position.set(0, 0.02, -0.56);
   muzzleFlash.visible = false;
   muzzleFlash.castShadow = false;
   gun.add(muzzleFlash);
-  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, eyes, mullet, flannelL, flannelR, shakeCan };
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, foreR, foreL, hammer, eyes, mullet, flannelL, flannelR, shakeCan };
   return root;
 }
 

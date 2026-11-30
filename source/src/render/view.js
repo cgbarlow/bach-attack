@@ -176,15 +176,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     }
   }
 
-  // ---- BAZZA: bobble head, belly jiggle, waddle, and idle antics when you leave him alone
-  // two-handed hold: each arm (which hangs along -Y from its shoulder pivot) is rotated to point from the shoulder at
-  // its hand target on the cannon (torso space): right hand on the pistol grip, left hand under the tank's front
-  const DOWN = new Vector3(0, -1, 0);
-  const holdQ = (shoulder, hand) => new Quaternion().setFromUnitVectors(DOWN, hand.clone().sub(shoulder).normalize());
-  const Q_ARM_R = holdQ(new Vector3(0.34, 0.5, 0), new Vector3(0.16, 0.12, -0.3));
-  const Q_ARM_L = holdQ(new Vector3(-0.34, 0.5, 0), new Vector3(0.06, 0.24, -0.52));
+  // ---- BAZZA: athletic stride, forward articulated arms, & funny Kiwi hero idles
   const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
-  const BAZZA_IDLE = ['Cold ones are safe with me.', 'Ready when you are, bro.', 'Just warming up the cannon.', 'Nice day for pest control.', 'Chur, send \'em!', 'She\'ll be right, mate.', 'No pest gets past this deck.'];
+  const BAZZA_IDLE = ['Cold ones are safe with me.', 'Shreddin\' the bach, bro!', 'Come at me, seagulls!', 'Ready when you are, mate.', 'Just warming up the guns.', 'Chur, send \'em!'];
   const BAZZA_HYPE = ['CHUR!', 'Sweet as, bro!', 'Hard out!', 'Too easy!', 'Mean as!', 'Yeah the boys!', 'Ka pai!', 'Get wrecked!', 'Oi oi oi!', 'She\'ll be right!'];
   const BAZZA_HURT = ['OI!', 'Aw, mate!', 'Me mullet!', 'Not the face!', 'Rude!', 'Ow, ya egg!'];
   const BAZZA_JUMP = ['Hup!', 'Wheee!', 'Look at me go!', 'Yeehaa!'];
@@ -223,16 +217,17 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (PP.flannelL) PP.flannelL.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph) * 0.22 * sw;
     if (PP.flannelR) PP.flannelR.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph + 1.5) * 0.22 * sw;
     wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 2 + acc * 0.1, -dvy * 0.08, dt);
-    // charismatic hero idles after 3 s
+    // funny & engaging hero idles after 3 s
     const busy = sp > 0.5 || S.t - P.firedT < 1.5 || ctl.build || P.dead || !P.onGround;
     BZ.idleT = busy ? 0 : BZ.idleT + dt;
     const anticT = BZ.idleT - 3;
     const callIn = S.rain.active && S.rain.t < 2.2;
-    const antic = callIn ? 0 : anticT > 0 ? Math.floor(anticT / 4) % 3 : -1;
+    const antic = callIn ? 0 : anticT > 0 ? Math.floor(anticT / 4) % 4 : -1;
     if (antic !== BZ.antic) { BZ.antic = antic; if (antic >= 0 && !callIn) bazzaSay(BAZZA_IDLE, true); }
     const shaking = P.shakeT > 0;
     const throwing = S.t - (P.throwT || -9) < 0.28;
-    PP.gun.visible = (antic !== 0) && !shaking && !throwing;
+    PP.gun.visible = !ctl.build && (antic !== 0 && antic !== 3) && !shaking && !throwing;
+    if (PP.hammer) PP.hammer.visible = ctl.build && !shaking && !throwing && antic < 0;
     if (PP.muzzleFlash) {
       muzzleT = Math.max(0, muzzleT - dt);
       const mfOn = muzzleT > 0 && PP.gun.visible;
@@ -248,43 +243,74 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       PP.shakeCan.visible = shaking;
       if (shaking) {
         const sp2 = 42 + Math.min(1, P.shakeT / 1.5) * 28;
-        PP.shakeCan.position.y = -0.62 + Math.sin(t * sp2) * 0.08;
+        PP.shakeCan.position.y = -0.32 + Math.sin(t * sp2) * 0.06;
         PP.shakeCan.rotation.z = Math.sin(t * sp2 * 0.7) * 0.35;
       }
     }
+    const since = S.t - P.firedT;
+    const rk = since < 0.1 ? (1 - since / 0.1) : 0;
+    const sb = Math.sin(ph) * 0.06 * sw;
+    PP.gun.position.set(0.14, 0.3, -0.4 + rk * 0.06);
+    PP.gun.rotation.set(0, 0, 0);
+    PP.torso.rotation.y = 0;
     let bodyY = 0;
     if (shaking) {
       const sh = Math.sin(t * (42 + Math.min(1, P.shakeT / 1.5) * 28));
-      PP.armR.rotation.set(-1.35 + sh * 0.42, 0, -0.25 + sh * 0.15);
-      PP.armL.quaternion.copy(Q_ARM_L);
+      PP.armR.rotation.set(1.25 + sh * 0.25, 0.25, -0.1);
+      PP.foreR.rotation.set(0.95 + sh * 0.45, 0.2, 0);
+      PP.armL.rotation.set(0.75, -0.35, 0.1);
+      PP.foreL.rotation.set(0.65, -0.2, 0);
     } else if (throwing) {
       const tp = (S.t - P.throwT) / 0.28;
-      PP.armR.rotation.set(-2.6 + tp * 3.2, 0, -0.2); // backyard cricket bowler overarm hurl!
-      PP.armL.quaternion.copy(Q_ARM_L);
-    } else if (antic === 0) { // victory cheer / call-in fist pump
+      PP.armR.rotation.set(2.9 - tp * 2.3, 0.15, -0.05);
+      PP.foreR.rotation.set(0.25 + tp * 0.35, 0, 0);
+      PP.armL.rotation.set(0.9 - tp * 0.5, -0.3, 0.1);
+      PP.foreL.rotation.set(0.4, 0, 0);
+    } else if (ctl.build) {
+      const tap = Math.sin(t * 5);
+      PP.armR.rotation.set(0.95 + tap * 0.14, 0.25, 0);
+      PP.foreR.rotation.set(0.9 + tap * 0.28, 0.2, 0);
+      PP.armL.rotation.set(0.85, -0.3, 0);
+      PP.foreL.rotation.set(0.85, -0.2, 0);
+    } else if (antic === 0) { // victory double fist-pump & bounce
       const d = t * 8;
-      PP.armR.rotation.set(-2.3 + Math.sin(d) * 0.22, 0, -0.25);
-      PP.armL.rotation.set(-2.2 - Math.sin(d) * 0.22, 0, 0.25);
+      PP.armR.rotation.set(2.15 + Math.sin(d) * 0.25, -0.35, 0);
+      PP.foreR.rotation.set(0.95 + Math.sin(d) * 0.2, 0.2, 0);
+      PP.armL.rotation.set(2.15 - Math.sin(d) * 0.25, 0.35, 0);
+      PP.foreL.rotation.set(0.95 - Math.sin(d) * 0.2, -0.2, 0);
       PP.body.position.y = Math.abs(Math.sin(d)) * 0.06;
-    } else if (antic === 1) { // confident weapon heft & look-around
-      const d = t * 3.5;
-      PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L);
-      PP.torso.rotation.y = Math.sin(d) * 0.14;
-      PP.gun.position.y = 0.3 + Math.sin(d * 2) * 0.025;
-    } else if (antic === 2) { // chilled Kiwi salute / wave
-      PP.torso.rotation.y = 0; PP.gun.position.y = 0.3;
-      PP.armR.quaternion.copy(Q_ARM_R);
-      PP.armL.rotation.set(-2.0 + Math.sin(t * 7) * 0.22, 0, 0.35 + Math.sin(t * 7) * 0.18);
+    } else if (antic === 1) { // air guitar on the L&P Fizz Cannon!
+      PP.gun.position.set(0.02, 0.26, -0.36);
+      PP.gun.rotation.set(0.15, 0.48, 0.42);
+      PP.armL.rotation.set(1.25, -0.35, 0);
+      PP.foreL.rotation.set(0.7, -0.35, 0);
+      PP.armR.rotation.set(0.85, 0.25, 0);
+      PP.foreR.rotation.set(0.75 + Math.sin(t * 22) * 0.45, 0.4, 0);
+      PP.neck.rotation.x += Math.sin(t * 11) * 0.16;
+    } else if (antic === 2) { // big enthusiastic Kiwi wave / salute
+      PP.armR.rotation.set(0.85, 0.28, 0);
+      PP.foreR.rotation.set(0.7, 0.2, 0);
+      PP.armL.rotation.set(2.15, 0.42 + Math.sin(t * 9) * 0.2, 0);
+      PP.foreL.rotation.set(0.65 + Math.sin(t * 9) * 0.2, -0.2, 0);
+    } else if (antic === 3) { // cheeky shadow-boxing warmup!
+      const s = Math.sin(t * 10), jR = Math.max(0, s), jL = Math.max(0, -s);
+      PP.armR.rotation.set(1.15 + jR * 0.55, 0.22, 0);
+      PP.foreR.rotation.set(1.15 - jR * 0.85, 0.2, 0);
+      PP.armL.rotation.set(1.15 + jL * 0.55, -0.22, 0);
+      PP.foreL.rotation.set(1.15 - jL * 0.85, -0.2, 0);
+      PP.body.position.y = Math.abs(s) * 0.045;
+      PP.torso.rotation.y = s * 0.16;
     } else {
-      PP.torso.rotation.y = 0; PP.gun.position.y = 0.3;
-      PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L);
+      // natural forward-facing two-handed weapon hold
+      PP.armR.rotation.set(0.86 + rk * 0.18 + sb, 0.28, 0);
+      PP.foreR.rotation.set(0.74 + rk * 0.15, 0.22, 0);
+      PP.armL.rotation.set(1.04 + rk * 0.12 - sb, -0.52, 0);
+      PP.foreL.rotation.set(0.62, -0.28, 0);
     }
     PP.body.rotation.y = bodyY;
     PP.body.rotation.x = P.dead ? -Math.PI / 2 : 0;
     PP.body.position.z = P.dead ? 0.6 : 0;
     PP.fizz.visible = P.weapon === 'fizz'; PP.pie.visible = P.weapon === 'pie';
-    const since = S.t - P.firedT;
-    PP.gun.position.z = -0.4 + (since < 0.08 ? 0.06 * (1 - since / 0.08) : 0);
     // random hype chatter mid-fight
     killChainT -= dt; if (killChainT <= 0) killChain = 0;
   }
