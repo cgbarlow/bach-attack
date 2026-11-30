@@ -397,6 +397,12 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     if (e.chain.length >= 3) dropPickup(e.x, e.y + 0.8, e.z, 12 * e.chain.length);
     if (D.boss) {
       for (let i = 0; i < 6; i++) dropPickup(e.x + (rng() - 0.5) * 2, e.y + 1.2, e.z + (rng() - 0.5) * 2, 35);
+    } else if (e.type === 'possum' && e.loot > 0) {
+      const pinata = Math.round(e.loot * 2);
+      const chunks = Math.min(5, Math.max(2, Math.ceil(pinata / 12)));
+      const each = Math.max(1, Math.round(pinata / chunks));
+      for (let i = 0; i < chunks; i++) dropPickup(e.x + (rng() - 0.5) * 1.4, e.y + 1.0, e.z + (rng() - 0.5) * 1.4, each);
+      ev('possumPinata', { x: e.x, y: e.y + 1.0, z: e.z, v: each * chunks });
     }
     ev('kill', { id: e.id, etype: e.type, x: e.x, y: e.y, z: e.z, how, bounty, chain: e.chain.length, mult: chainMult });
   }
@@ -846,7 +852,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     ev('raiderBoom', { id: e.id, x: e.x, y: e.y, z: e.z, trapped });
   }
 
-  function stepEnemies(h) {
+  function stepEnemies(h, cmd) {
     const P = S.player;
     for (const e of S.enemies) {
       if (e.dead) continue;
@@ -951,7 +957,31 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
       if (e.stunT > 0 || e.gravyRootT > 0) speed = 0;
-      // ---- possum: lob pine cones on the move — never stop advancing toward the fridge
+      // ---- possum: lob pine cones on the move, snag shrapnel, and freeze in headlights
+      if (e.type === 'possum') {
+        e.snatchCd = Math.max(0, (e.snatchCd || 0) - h);
+        e.headlightT = Math.max(0, (e.headlightT || 0) - h);
+        e.headlightCd = Math.max(0, (e.headlightCd || 0) - h);
+        const pd = Math.hypot(P.x - e.x, P.z - e.z);
+        if (!P.dead && e.snatchCd <= 0 && e.stunT <= 0 && pd < 1.65 && S.money >= 5) {
+          const stolen = Math.min(S.money, 10);
+          S.money -= stolen; e.loot = (e.loot || 0) + stolen; e.snatchCd = 2.8;
+          ev('possumYoink', { id: e.id, v: stolen, x: e.x, y: e.y + 1.0, z: e.z, fromPlayer: true });
+        }
+        if (!P.dead && e.headlightCd <= 0 && e.stunT <= 0 && pd < 14 && cmd && cmd.rayD) {
+          const rx = e.x - cmd.rayO.x, ry = (e.y + 0.6) - cmd.rayO.y, rz = e.z - cmd.rayO.z;
+          const proj = rx * cmd.rayD.x + ry * cmd.rayD.y + rz * cmd.rayD.z;
+          if (proj > 1.5 && proj < 16) {
+            const px = rx - cmd.rayD.x * proj, py = ry - cmd.rayD.y * proj, pz = rz - cmd.rayD.z * proj;
+            if (px * px + py * py + pz * pz < 0.56) {
+              e.headlightT = 0.45; e.headlightCd = 5.5; e.stunT = Math.max(e.stunT, 0.45); speed = 0;
+              const sideSign = rng() < 0.5 ? -1 : 1;
+              e.sideT = 0.95; e.sideX = -cmd.rayD.z * sideSign; e.sideZ = cmd.rayD.x * sideSign;
+              ev('possumHeadlight', { id: e.id, x: e.x, y: e.y + 1.0, z: e.z });
+            }
+          }
+        }
+      }
       if (D.range && e.stunT <= 0) {
         const pd = Math.hypot(P.x - e.x, P.z - e.z);
         const engaged = !P.dead && pd < D.range && Math.abs(P.y - e.y) < 6;
@@ -1395,6 +1425,22 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
 
     for (const p of S.pickups) {
       p.t += h;
+      // greedy possums vacuum nearby loose shrapnel pickups into their swag bag
+      let thief = null, bd = 3.8;
+      if (p.t > 0.3 && !p.dead) {
+        for (const e of S.enemies) {
+          if (e.dead || e.type !== 'possum' || e.stealing > 0 || e.stunT > 0) continue;
+          const ed = Math.hypot(e.x - p.x, e.z - p.z);
+          if (ed < bd) { bd = ed; thief = e; }
+        }
+      }
+      if (thief) {
+        const tx = thief.x - p.x, ty = thief.y + 0.7 - p.y, tz = thief.z - p.z, td = Math.hypot(tx, ty, tz) || 1;
+        const sp = 11;
+        p.x += (tx / td) * sp * h; p.y += (ty / td) * sp * h; p.z += (tz / td) * sp * h;
+        if (td < 0.85) { p.dead = true; thief.loot = (thief.loot || 0) + p.v; ev('possumYoink', { id: thief.id, v: p.v, x: thief.x, y: thief.y + 1.0, z: thief.z, fromPlayer: false }); }
+        continue;
+      }
       const dx = P.x - p.x, dy = P.y + 1 - p.y, dz = P.z - p.z, d = Math.hypot(dx, dy, dz);
       if (!P.dead && (p.t > 3.5 || d < 2.2) && p.t > 0.5) {
         const sp = 9 + p.t * 4;
@@ -1430,7 +1476,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     stepPlayer(h, cmd);
     stepTraps(h);
     stepHazards(h);
-    stepEnemies(h);
+    stepEnemies(h, cmd);
     stepRain(h);
     stepFlyers(h);
     stepShots(h);
@@ -1489,7 +1535,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   // the upcoming wave is decided at the start of each build phase (deterministic per level seed) so the HUD can preview it
   function planWave() {
     const d = waveDifficulty(S.level, S.wave);
-    S.nextWave = waveFor(d, mulberry32((S.layout.seed * 31 + d * 977) | 0));
+    S.nextWave = waveFor(d, mulberry32((S.layout.seed * 31 + d * 977) | 0), S.wave === WAVES_PER_LEVEL - 1);
     S.waveDef = S.nextWave;
   }
 

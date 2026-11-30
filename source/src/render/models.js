@@ -331,7 +331,7 @@ export function makePossum() {
   part(hook, G('pbHookShaft', () => new CylinderGeometry(0.012, 0.012, 0.22, 6)), steel, 0, -0.08, 0);
   for (let i = 0; i < 3; i++) part(hook, G('pbProng', () => new TorusGeometry(0.05, 0.01, 4, 8, Math.PI * 0.8)), steel, Math.cos(i * 2.09) * 0.03, -0.2, Math.sin(i * 2.09) * 0.03, { ry: i * 2.09, rz: Math.PI * 0.6, cast: false });
   part(hook, G('pbRopeCoil', () => new TorusGeometry(0.07, 0.014, 6, 16)), M('#c8a870', { roughness: 1 }), 0, 0.06, 0, { rx: Math.PI / 2, cast: false });
-  root.userData.parts = { body, legs, head, tail, arm, cone, eyes, hook };
+  root.userData.parts = { body, legs, head, tail, arm, cone, eyes, hook, sack, hookArm };
   return root;
 }
 

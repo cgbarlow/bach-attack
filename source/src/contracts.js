@@ -170,12 +170,15 @@ export const WORKBENCH_PERKS = [
 ];
 
 // difficulty d = (level-1)*7 + wave: the handcrafted WAVES first, then generated waves that keep escalating
-export function waveFor(d, rnd) {
+export function waveFor(d, rnd, bossWave) {
   if (d < WAVES.length) return WAVES[d];
-  const isBossWave = d % WAVES_PER_LEVEL === WAVES_PER_LEVEL - 1;
+  const isBossWave = bossWave !== undefined ? bossWave : (d % WAVES_PER_LEVEL === WAVES_PER_LEVEL - 1);
   const budget = 28 + d * 9, groups = [], names = ['Pest Control Failure', 'Bring A Plate', 'Long Lunch Riot', 'Boxing Day Sales', 'Smoko Stampede', 'Feral Fortnight', 'Just One More Wave', 'The Neighbours Called'];
   let left = budget, t = 0;
-  if (isBossWave) groups.push(['boss', 1, 1, 'A', 6]);
+  if (isBossWave) {
+    const bossCount = 1 + Math.floor(rnd() * 5);
+    groups.push(['boss', bossCount, 3.5, 'A', 6]);
+  }
   while (left > 0) {
     const r = rnd();
     const type = r < 0.36 ? 'gull' : r < 0.54 ? 'magpie' : r < 0.72 ? 'possum' : r < 0.87 ? 'raider' : 'mower';

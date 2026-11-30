@@ -343,15 +343,29 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (e.shockWind > 0) R.scale.setScalar(1 + Math.sin(t * 30) * 0.04);
       } else if (e.type === 'possum') {
         const ph = v.roll * 4;
-        Pp.legs[0].rotation.x = Math.sin(ph) * 0.7; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.7;
-        Pp.tail.rotation.z = Math.sin(t * 3 + e.id) * 0.4;
-        if (e.tauntT > 0) { // victory bum-wiggle
-          R.rotation.y = e.yaw + Math.PI; Pp.body.rotation.z = Math.sin(t * 22) * 0.35; Pp.tail.rotation.z = Math.sin(t * 30) * 0.9; Pp.body.position.y = Math.abs(Math.sin(t * 11)) * 0.12;
-        } else Pp.body.position.y = 0;
-        const throwP = e.mode === 'shoot' ? Math.max(0, 1 - (ENEMIES.possum.every - e.shootT) * 3) : 0;
-        Pp.arm.rotation.x = e.mode === 'shoot' ? -2.4 + (1 - Math.min(1, e.shootT)) * 2 : 0;
-        Pp.cone.visible = e.mode !== 'shoot' || e.shootT < ENEMIES.possum.every - 0.4;
-        if (Pp.hook) Pp.hook.rotation.y = t * 9 + e.id; // twirling the grappling hook
+        if (Pp.sack) Pp.sack.scale.setScalar(1 + Math.min(1.1, (e.loot || 0) * 0.025));
+        if (e.headlightT > 0) {
+          Pp.legs[0].rotation.x = 0; Pp.legs[1].rotation.x = 0;
+          Pp.body.position.y = 0.08;
+          Pp.body.rotation.z = Math.sin(t * 55) * 0.08;
+          Pp.arm.rotation.x = -2.8;
+          if (Pp.hookArm) Pp.hookArm.rotation.x = -2.8;
+          if (Pp.head) Pp.head.rotation.x = -0.25;
+          for (const ey of Pp.eyes) ey.eye.scale.setScalar(1.75);
+        } else {
+          for (const ey of Pp.eyes) ey.eye.scale.setScalar(1);
+          if (Pp.head) Pp.head.rotation.x = 0;
+          if (Pp.hookArm) Pp.hookArm.rotation.set(-1.9, 0, -0.3);
+          Pp.legs[0].rotation.x = Math.sin(ph) * 0.7; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.7;
+          Pp.tail.rotation.z = Math.sin(t * 3 + e.id) * 0.4;
+          if (e.tauntT > 0) { // victory bum-wiggle
+            R.rotation.y = e.yaw + Math.PI; Pp.body.rotation.z = Math.sin(t * 22) * 0.35; Pp.tail.rotation.z = Math.sin(t * 30) * 0.9; Pp.body.position.y = Math.abs(Math.sin(t * 11)) * 0.12;
+          } else { Pp.body.position.y = 0; Pp.body.rotation.z = 0; }
+          const throwP = e.mode === 'shoot' ? Math.max(0, 1 - (ENEMIES.possum.every - e.shootT) * 3) : 0;
+          Pp.arm.rotation.x = e.mode === 'shoot' ? -2.4 + (1 - Math.min(1, e.shootT)) * 2 : 0;
+          Pp.cone.visible = e.mode !== 'shoot' || e.shootT < ENEMIES.possum.every - 0.4;
+          if (Pp.hook) Pp.hook.rotation.y = t * 9 + e.id; // twirling the grappling hook
+        }
       } else if (e.type === 'raider') {
         const ph = v.roll * 5.2;
         Pp.legs[0].rotation.x = Math.sin(ph) * 0.95; Pp.legs[1].rotation.x = Math.sin(ph + 0.6) * 0.95;
@@ -710,6 +724,25 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(e.x, e.y + 0.8, e.z, 55, { color: ['#dfd5ba', '#2a2622', '#8a4a1a', '#f2c249', '#22dd44', '#cfd4da'], speed: 9.5, up: 5, life: 1.15, size: 0.3, gravity: 11 });
           hud.floater(e.trapped ? 'WOOL-SPLOSION! +35' : 'WOOL-SPLOSION!', 'crit', e.x, e.y + 1.8, e.z);
           bazzaSay(['SINGED WOOL EVERYWHERE!', 'MY PIES!!', 'WHOA, ANGRY RAM!'][Math.floor(Math.random() * 3)], true);
+          break;
+        }
+        case 'possumYoink': {
+          audio.play('giggle', null, 0.08);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, e.fromPlayer ? ['Tax refund, bro!', 'Yoink! Cheers!', 'Look after ya shrapnel!'][Math.floor(Math.random() * 3)] : ['Mine now!', 'Into the swag!'][Math.floor(Math.random() * 2)]);
+          if (e.fromPlayer) hud.floater('-' + e.v, 'yeet', e.x, e.y, e.z);
+          break;
+        }
+        case 'possumPinata':
+          audio.play('pickup', null, 0.04);
+          hud.floater('SWAG PIÑATA! +' + e.v, 'money', e.x, e.y + 0.4, e.z);
+          fx.emit(e.x, e.y, e.z, 22, { color: ['#ffd21f', '#e0c090', '#ffffff'], speed: 6.5, up: 3, life: 0.75, size: 0.2, gravity: 9 });
+          break;
+        case 'possumHeadlight': {
+          audio.play('squawk', null, 0.08);
+          const m = S.enemies.find((q) => q.id === e.id);
+          if (m) pestSay(m, ['WOT?!', 'MY EYES!!', 'DON\'T SHINE THAT AT ME!'][Math.floor(Math.random() * 3)]);
+          hud.floater('HEADLIGHTS!', 'crit', e.x, e.y + 0.4, e.z);
           break;
         }
         case 'chipsReady':
