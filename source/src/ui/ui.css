@@ -17,7 +17,7 @@ button { font-family: inherit; }
 .boot-msg { margin-top: 8px; opacity: .85; }
 
 /* ---------- screens ---------- */
-.screen { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; pointer-events: auto;
+.screen { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; text-align: center; pointer-events: auto;
   background: radial-gradient(ellipse at center, rgba(10, 30, 45, .35), rgba(10, 30, 45, .75)); gap: 18px; padding: 16px; }
 .screen-title { background: linear-gradient(180deg, rgba(10, 40, 60, .05), rgba(10, 30, 45, .7)); }
 .kicker { margin: 0; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); font-weight: 700; font-size: 14px; }
@@ -164,7 +164,7 @@ button { font-family: inherit; }
 .ui.touch-on, .ui.touch-on #c, .touch-layer { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ui.touch-on .control-hint, .ui.touch-on .build-banner { display: none; }
 .ui.touch-on:not(.build-on) .hotbar { display: none; }
-.ui.hud-min .wave-panel, .ui.hud-min .res-panel, .ui.hud-min .player-panel, .ui.hud-min .toasts, .ui.hud-min .chip-gauge:not(.ready) { display: none !important; }
+.ui.hud-min .wave-panel, .ui.hud-min .res-panel, .ui.hud-min .player-panel, .ui.hud-min .toasts { display: none !important; }
 
 .ui.touch-on .hotbar { z-index: 12; bottom: max(12px, env(safe-area-inset-bottom)); left: 142px; right: 248px; transform: none; max-width: none; overflow-x: auto; scrollbar-width: none; padding: 2px; gap: 4px; }
 .ui.touch-on .hotbar::-webkit-scrollbar { display: none; }
@@ -286,5 +286,4 @@ button { font-family: inherit; }
 .perk-card h4 { margin: 0; color: var(--accent); font-size: 15px; display: flex; justify-content: space-between; }
 .perk-card p { margin: 0; font-size: 12px; opacity: .85; }
 .perk-card .btn { margin-top: 4px; padding: 6px 10px; font-size: 13px; }
-.tb-alt { right: 18px; bottom: 214px; width: 64px; height: 42px; border-radius: 12px; }
 .tb-upg { right: 92px; bottom: 214px; width: 78px; height: 42px; border-radius: 12px; background: rgba(255, 210, 31, .25); border-color: #ffd21f; }

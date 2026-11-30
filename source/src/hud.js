@@ -188,7 +188,6 @@ export function createHUD(root) {
     set('weapon', WEAPONS[P.weapon].name);
     set('altName', `${WEAPONS[P.weapon].altName} (${WEAPONS[P.weapon].altCost})`);
     els.dashPip.classList.toggle('cd', P.dashCd > 0);
-    els.blowPip.classList.toggle('cd', P.blowCd > 0);
     els.mutePip.classList.toggle('off', v.muted);
     set('mutePip', v.muted ? 'MUTED M' : 'SOUND M');
 

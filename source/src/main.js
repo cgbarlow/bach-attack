@@ -63,7 +63,7 @@ if (params.get('drag')) input.forceMode('drag');
 
 commentator.setMuted(audio.muted);
 const ctl = { yaw: sim.state.layout.playerSpawn.yaw, pitch: 12, build: false, trap: 0, rot: 0 };
-let invertY = params.get('invy') === '1' ? true : params.get('invy') === '0' ? false : (() => { try { return localStorage.getItem('bach.invY') === '1'; } catch { return false; } })();
+let invertY = params.get('invy') === '1' ? true : params.get('invy') === '0' ? false : (() => { try { return localStorage.getItem('bach.invY') !== '0'; } catch { return true; } })();
 function toggleInvertY() { invertY = !invertY; try { localStorage.setItem('bach.invY', invertY ? '1' : '0'); } catch {} hud.toast(invertY ? 'Invert Y-Axis: On' : 'Invert Y-Axis: Off'); }
 let cmd = blankCmd();
 let state = 'title', overTimer = 0, place = null;
@@ -73,7 +73,7 @@ const fixed = createFixedStep({
   step: (h) => {
     sim.step(h, cmd);
     // edge-triggered actions are consumed by the first step that sees them
-    cmd.jump = cmd.dash = cmd.swap = cmd.place = cmd.sell = cmd.upgrade = cmd.startWave = cmd.blow = cmd.altFire = cmd.chips = cmd.nextLevel = false;
+    cmd.jump = cmd.dash = cmd.swap = cmd.place = cmd.sell = cmd.upgrade = cmd.startWave = cmd.altFire = cmd.chips = cmd.nextLevel = false;
   },
 });
 
@@ -82,7 +82,7 @@ function setState(s) {
   state = s;
   hud.show(s === 'playing' ? 'playing' : s);
   input.enabled = s === 'playing';
-  if (s !== 'playing') touch.reset();
+  touch.setPlaying(s === 'playing');
   canvas.style.cursor = s === 'playing' && input.mode === 'lock' ? 'none' : s === 'playing' && input.mode === 'drag' ? 'crosshair' : 'default';
 }
 function startGame() {
@@ -178,14 +178,13 @@ function handleKeys(inp) {
   if (p.has('KeyU') && ctl.build) cmd.upgrade = true;
   if (p.has('KeyG')) cmd.startWave = true;
   if (p.has('KeyF')) cmd.chips = true;
-  if (p.has('KeyQ')) cmd.swap = true;
+  if (p.has('SwapWep')) cmd.swap = true;
   if (p.has('Space')) cmd.jump = true;
   if (p.has('ShiftLeft') || p.has('ShiftRight')) cmd.dash = true;
-  if (p.has('KeyE')) { if (ctl.build) cmd.upgrade = true; else cmd.blow = true; }
-  if ((p.has('KeyC') || p.has('Mouse1')) && !ctl.build) cmd.altFire = true;
+  if (p.has('KeyE') && ctl.build) cmd.upgrade = true;
   if (p.has('Mouse0') && ctl.build) cmd.place = true;
-  if (p.has('Mouse2')) { if (ctl.build) cmd.sell = true; else cmd.blow = true; }
-  if (inp.wheel && ctl.build) ctl.trap = (ctl.trap + (inp.wheel > 0 ? 1 : TRAPS.length - 1)) % TRAPS.length;
+  if (p.has('Mouse2')) { if (ctl.build) cmd.sell = true; else if (input.mode === 'drag') cmd.altFire = true; }
+  if (inp.wheel) { if (ctl.build) ctl.trap = (ctl.trap + (inp.wheel > 0 ? 1 : TRAPS.length - 1)) % TRAPS.length; else cmd.swap = true; }
 }
 
 function frame(dt) {
@@ -207,7 +206,7 @@ function frame(dt) {
     cmd.mx = -sy * f + cy * r; cmd.mz = -cy * f - sy * r; cmd.strafe = r;
     const canShoot = input.mode === 'drag' || input.mode === 'touch' || input.locked;
     cmd.fire = (canShoot && (input.mouse(0) || input.touchFire) || gamepad.fire) && !ctl.build;
-    cmd.altHold = (canShoot && (input.down('KeyC') || input.mouse(1) || input.touchAlt) || gamepad.altHold) && !ctl.build;
+    cmd.altHold = (canShoot && (input.mouse(2) || input.touchAlt) || gamepad.altHold) && !ctl.build;
     cmd.build = ctl.build; cmd.trap = ctl.trap; cmd.rot = ctl.rot;
   } else { cmd.mx = cmd.mz = cmd.strafe = 0; cmd.fire = false; cmd.altHold = false; }
 

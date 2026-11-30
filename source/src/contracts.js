@@ -98,7 +98,6 @@ export const WEAPONS = {
   },
 };
 export const FIZZ = { max: 100, regen: 10, comboGain: 5 };
-export const BLOWER = { name: 'Leaf-Blower', cd: 0.75, range: 7.5, cosHalf: Math.cos((38 * Math.PI) / 180), push: 15, lift: 4.5, dmg: 3 };
 
 // ---------------------------------------------------------------- traps (hotkeys 1-9)
 // mount: floor | wall | ceil. dirs: how many R-rotations the trap supports.
@@ -126,7 +125,7 @@ export const TRAPS = [
 export const UPGRADE_COST_MUL = [0, 0.6, 1.0];
 export const TRAP_BY_ID = Object.fromEntries(TRAPS.map((t) => [t.id, t]));
 export const TRAP_TAG = { wet: 'Slip', jandal: 'Jandal Yeet', sizzle: 'Sizzle', marmite: 'Marmite', gate: 'Gate Slam', catapult: 'Chilly Bin Launch', zapper: 'Zap', stomper: 'Gumboot Stomp', barricade: 'Barricade' };
-export const WEAPON_TAG = { fizz: 'Fizz', pie: 'Pie', canBomb: 'Shaken Can', gravy: 'Gravy Puddle', blower: 'Leaf-Blow', pit: 'Compost', wall: 'Wall Bonk' };
+export const WEAPON_TAG = { fizz: 'Fizz', pie: 'Pie', canBomb: 'Shaken Can', gravy: 'Gravy Puddle', pit: 'Compost', wall: 'Wall Bonk' };
 export const SELL_REFUND = 0.8;
 export const GRID = 2;
 

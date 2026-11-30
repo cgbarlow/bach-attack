@@ -108,7 +108,7 @@ export function createInput(canvas) {
     }
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('wheel', (e) => { I.wheel = (I.wheel || 0) + Math.sign(e.deltaY); }, { passive: true });
+  addEventListener('wheel', (e) => { if (I.enabled) I.wheel = (I.wheel || 0) + Math.sign(e.deltaY); }, { passive: true });
 
   I.consume = () => { const o = { dx, dy, pressed: new Set(pressed), wheel: I.wheel || 0 }; dx = dy = 0; pressed.clear(); I.wheel = 0; return o; };
   return I;

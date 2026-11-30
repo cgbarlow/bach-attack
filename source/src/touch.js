@@ -20,27 +20,31 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
   const pTouch = params.get('touch');
   let enabled = pTouch === '1' ? true : pTouch === '0' ? false : hasTouch;
-  let hudMin = false;
+  let hudMin = false, playing = false;
 
   let stickPtr = null, stickCx = 0, stickCy = 0, stickMax = 44;
   let camPtr = null, camCx = 0, camCy = 0, camMax = 36, camLastX = 0, camLastY = 0;
   const camVec = { x: 0, y: 0 };
   let lookPtr = null, lookX = 0, lookY = 0;
-  let firePtr = null, fireLastX = 0, fireLastY = 0;
+  let firePtr = null, fireLastX = 0, fireLastY = 0, ltHeld = false;
 
   function resetAll() {
-    stickPtr = null; camPtr = null; lookPtr = null; firePtr = null;
+    stickPtr = null; camPtr = null; lookPtr = null; firePtr = null; ltHeld = false;
     input.stick.x = 0; input.stick.y = 0;
     camVec.x = 0; camVec.y = 0;
-    input.touchFire = false;
+    input.touchFire = false; input.touchAlt = false;
     knobEl.style.transform = '';
     camKnob.style.transform = '';
     for (const b of Object.values(btns)) b.classList.remove('active');
   }
 
+  function updateLayer() {
+    layer.hidden = !enabled || !playing;
+  }
+
   function setEnabled(on) {
     enabled = !!on;
-    layer.hidden = !enabled;
+    updateLayer();
     uiRoot.classList.toggle('touch-on', enabled);
     if (enabled) {
       input.forceMode('touch');
@@ -164,10 +168,9 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
   const tapMap = {
     jump: 'Space',
     dash: 'ShiftLeft',
-    swap: 'KeyQ',
+    swap: 'SwapWep',
     build: 'KeyB',
     rot: 'KeyR',
-    alt: 'KeyC',
     upgrade: 'KeyU',
     wave: 'KeyG',
     pause: 'KeyP',
@@ -183,11 +186,10 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
         firePtr = e.pointerId;
         fireLastX = e.clientX; fireLastY = e.clientY;
         if (getBuild()) input.press('Mouse0');
-        else input.touchFire = true;
-      } else if (act === 'blow') {
-        input.press(getBuild() ? 'KeyX' : 'KeyE');
-      } else if (act === 'alt') {
-        input.touchAlt = true; input.press('KeyC');
+        else { input.touchFire = true; if (ltHeld) input.press('KeyF'); }
+      } else if (act === 'lt') {
+        if (getBuild()) input.press('KeyX');
+        else { ltHeld = true; input.touchAlt = true; input.press('Mouse2'); if (input.touchFire) input.press('KeyF'); }
       } else if (act === 'hud') {
         setHudMin(!hudMin);
       } else if (tapMap[act]) {
@@ -209,7 +211,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
       if (act === 'fire' && e.pointerId === firePtr) {
         firePtr = null;
         input.touchFire = false;
-      } else if (act === 'alt') {
+      } else if (act === 'lt') {
+        ltHeld = false;
         input.touchAlt = false;
       }
     };
@@ -223,6 +226,12 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     if (btns.hud) btns.hud.classList.toggle('on', hudMin);
   }
 
+  function setPlaying(on) {
+    playing = !!on;
+    if (!playing) resetAll();
+    updateLayer();
+  }
+
   function sync(S, ctl) {
     if (!enabled) return;
     if (camPtr !== null && (camVec.x || camVec.y)) {
@@ -232,15 +241,13 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     uiRoot.classList.toggle('build-on', b);
     btns.fire.querySelector('span').textContent = b ? 'PLACE' : 'FIRE';
     btns.fire.classList.toggle('build', b);
-    btns.blow.querySelector('span').textContent = b ? 'SELL' : 'BLOW';
-    btns.blow.classList.toggle('sell', b);
+    btns.lt.querySelector('span').textContent = b ? 'SELL' : 'ALT';
+    btns.lt.classList.toggle('sell', b);
     btns.build.classList.toggle('on', b);
     btns.rot.hidden = !b || TRAPS[ctl.trap].dirs <= 1;
-    btns.alt.hidden = b;
     btns.upgrade.hidden = !b;
     btns.wave.hidden = S.phase !== 'build';
     btns.dash.classList.toggle('cd', S.player.dashCd > 0);
-    btns.blow.classList.toggle('cd', !b && S.player.blowCd > 0);
   }
 
   setEnabled(enabled);
@@ -248,6 +255,7 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
     get enabled() { return enabled; },
     get hudMin() { return hudMin; },
     setEnabled,
+    setPlaying,
     setHudMin,
     reset: resetAll,
     sync,

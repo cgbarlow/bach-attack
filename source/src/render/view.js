@@ -190,7 +190,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     for (let i = 0; i < PP.corks.length; i++) { const c = PP.corks[i]; c.rotation.x = Math.sin(t * 7 + i * 1.7) * (0.15 + sw * 0.6) - BZ.headX * 2; c.rotation.z = Math.cos(t * 6 + i) * (0.1 + sw * 0.5) - BZ.headZ * 2; }
     wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 2 + acc * 0.1, -dvy * 0.08, dt);
     // idle antics (dance / belly drum / bubble gum) after 3 s of doing nothing
-    const busy = sp > 0.5 || S.t - P.firedT < 1.5 || S.t - P.blowT < 1 || ctl.build || P.dead || !P.onGround;
+    const busy = sp > 0.5 || S.t - P.firedT < 1.5 || ctl.build || P.dead || !P.onGround;
     BZ.idleT = busy ? 0 : BZ.idleT + dt;
     const anticT = BZ.idleT - 3;
     const callIn = S.rain.active && S.rain.t < 2.2;
@@ -238,8 +238,6 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     PP.fizz.visible = P.weapon === 'fizz'; PP.pie.visible = P.weapon === 'pie';
     const since = S.t - P.firedT;
     PP.gun.position.z = -0.4 + (since < 0.08 ? 0.06 * (1 - since / 0.08) : 0);
-    const bsince = S.t - P.blowT;
-    PP.blower.rotation.z = bsince < 0.4 ? Math.sin(bsince * 50) * 0.08 : 0;
     // random hype chatter mid-fight
     killChainT -= dt; if (killChainT <= 0) killChain = 0;
   }
@@ -681,13 +679,6 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(e.x, e.y + 0.2, e.z, 30, { color: ['#d2903d', '#8a4a1a', '#5a2d0c', '#f2d6a0'], speed: 6, up: 3, life: 0.8, size: 0.24, gravity: 12 });
           cam.shake = Math.max(cam.shake, 0.05);
           break;
-        case 'blow': {
-          audio.play('blow', null, 0.1);
-          const fx0 = -Math.sin(e.yaw), fz0 = -Math.cos(e.yaw);
-          fx.emit(e.x + fx0 * 0.8, e.y, e.z + fz0 * 0.8, 40, { color: ['#7fb04a', '#c7a04a', '#5a8a2a', '#e0e0d0'], dir: [fx0, 0.08, fz0], speed: 13, cone: 0.35, life: 0.6, size: 0.18, gravity: 1, drag: 2.5 });
-          cam.kick += 1.5;
-          break;
-        }
         case 'squawk': if (t - lastSquawk > 0.7) { lastSquawk = t; audio.play('squawk'); } break;
         case 'spawn': fx.emit(e.x, 0.3, e.z, 8, { color: ['#d8d2bf', '#aaaaaa'], speed: 2, life: 0.6, size: 0.4, gravity: 0, grow: 0.5, alpha: 0.6 }); break;
         case 'land': fx.emit(e.x, e.y + 0.1, e.z, e.etype === 'mower' ? 14 : 6, { color: ['#c8b89a', '#8a7a5a'], speed: 2.5, life: 0.6, size: 0.35, gravity: 1, grow: 0.5, alpha: 0.6 }); break;

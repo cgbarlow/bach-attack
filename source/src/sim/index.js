@@ -8,7 +8,7 @@
 //
 // The renderer never mutates state; the controller only talks to the sim through cmd.
 import {
-  PLAYER, WEAPONS, FIZZ, BLOWER, TRAPS, TRAP_BY_ID, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
+  PLAYER, WEAPONS, FIZZ, TRAPS, TRAP_BY_ID, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
   WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS,
 } from '../contracts.js';
 import { boxes, heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
@@ -28,7 +28,7 @@ const tagName = (t) => TRAP_TAG[t] || WEAPON_TAG[t] || t;
 export function blankCmd() {
   return {
     mx: 0, mz: 0, strafe: 0, aimYaw: 0, rayO: { x: 0, y: 2, z: 0 }, rayD: { x: 0, y: 0, z: -1 },
-    fire: false, altFire: false, altHold: false, blow: false, jump: false, dash: false, swap: false,
+    fire: false, altFire: false, altHold: false, jump: false, dash: false, swap: false,
     build: false, trap: 0, rot: 0, place: false, sell: false, upgrade: false, startWave: false, chips: false, nextLevel: false,
   };
 }
@@ -60,8 +60,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
         yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
-        fireCd: 0, blowCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
-        lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9, blowT: -9,
+        fireCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
+        lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9,
       },
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
@@ -450,40 +450,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     ev('fire', { w: wKind, x: mx, y: my, z: mz, dx, dy, dz, charge });
   }
 
-  function blow(cmd) {
-    const P = S.player;
-    P.blowCd = BLOWER.cd; P.blowT = S.t; P.faceAimT = 0.7;
-    const fx = -Math.sin(cmd.aimYaw), fz = -Math.cos(cmd.aimYaw);
-    let n = 0;
-    for (const e of S.enemies) {
-      if (e.dead) continue;
-      const dx = e.x - P.x, dz = e.z - P.z, dy = e.y - P.y;
-      const d = Math.hypot(dx, dz);
-      if (d > BLOWER.range || Math.abs(dy) > 3) continue;
-      const c = d < 0.01 ? 1 : (dx * fx + dz * fz) / d;
-      if (c < BLOWER.cosHalf) continue;
-      const fall = 1 - 0.45 * (d / BLOWER.range);
-      // push mostly along the cone axis (so you can aim shoves onto traps / off ledges)
-      const px = (fx * 0.75 + (dx / (d || 1)) * 0.25), pz = (fz * 0.75 + (dz / (d || 1)) * 0.25);
-      if (ENEMIES[e.type].boss) { e.stunT = Math.max(e.stunT, 1.8); ev('shieldBreak', { id: e.id, x: e.x, y: e.y + 1.5, z: e.z }); }
-      damage(e, BLOWER.dmg, 'blower', { kx: px * BLOWER.push * fall, kz: pz * BLOWER.push * fall, ky: BLOWER.lift * fall });
-      n++;
-    }
-    // blow STOP WORK stickers off audited traps in front of Bazza
-    for (const tr of S.traps) {
-      if (!tr.audited) continue;
-      const dx = tr.x - P.x, dz = tr.z - P.z, d = Math.hypot(dx, dz);
-      if (d <= BLOWER.range + 1 && (d < 0.1 || (dx * fx + dz * fz) / d >= BLOWER.cosHalf)) {
-        tr.audited = false; tr.disabledT = 0; ev('trap', { act: 'unstick', trap: tr });
-      }
-    }
-    ev('blow', { x: P.x, y: P.y + 1.2, z: P.z, yaw: cmd.aimYaw, n });
-  }
-
   // ------------------------------------------------------------------ player
   function stepPlayer(h, cmd) {
     const P = S.player;
-    P.fireCd -= h; P.blowCd -= h; P.dashCd -= h; P.faceAimT -= h; P.slowT = Math.max(0, (P.slowT || 0) - h);
+    P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h; P.slowT = Math.max(0, (P.slowT || 0) - h);
     if (P.dead) {
       P.respawnT -= h;
       if (P.respawnT <= 0) respawnPlayer('Harden up! Back on the porch.');
@@ -562,14 +532,13 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         }
       } else {
         P.shakeT = 0;
-        if (cmd.altFire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd, 0); }
+        if ((cmd.altFire || cmd.altHold) && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; altFire(cmd, 0); }
         else if (cmd.fire && P.fireCd <= 0) { P.yaw = P.yaw + angDiff(P.yaw, cmd.aimYaw) * 0.6; fire(cmd); }
       }
     } else {
       P.shakeT = 0;
     }
     P.fizz = Math.min(P.fizzMax, P.fizz + fizzRegen() * h);
-    if (cmd.blow && P.blowCd <= 0) blow(cmd);
     if (S.t - P.lastHurt > PLAYER.regenDelay) P.hp = Math.min(PLAYER.hp, P.hp + PLAYER.regen * h);
   }
 
@@ -1167,7 +1136,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
                 if (stamped >= 2) break;
               }
             }
-            if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with L&P or Leaf-Blower!', small: true });
+            if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with your L&P Fizz Cannon!', small: true });
             const pd = Math.hypot(P.x - e.x, P.z - e.z);
             if (!P.dead && pd < D.shockR) {
               const hd = pd || 1;

@@ -34,15 +34,15 @@
     <div class="panel player-panel">
       <div class="hp-row"><span>Bazza</span><div class="bar hp-bar"><i data-bind="hpBar"></i></div></div>
       <div class="hp-row"><span>Fizz</span><div class="bar fizz-bar"><i data-bind="fizzBar"></i></div></div>
-      <div class="weapon-row"><b data-bind="weapon">L&amp;P Fizz Cannon</b> <small>[Q] swap · [C] <span data-bind="altName">Can Bomb</span></small></div>
-      <div class="pips"><span class="pip" data-bind="dashPip">DASH ⇧</span><span class="pip" data-bind="blowPip">BLOWER E</span><span class="pip" data-bind="mutePip">SOUND M</span></div>
+      <div class="weapon-row"><b data-bind="weapon">L&amp;P Fizz Cannon</b> <small>[Wheel] swap · [RMB] <span data-bind="altName">Can Bomb</span></small></div>
+      <div class="pips"><span class="pip" data-bind="dashPip">DASH ⇧</span><span class="pip" data-bind="mutePip">SOUND M</span></div>
     </div>
     <div class="hotbar" data-bind="hotbar"></div>
     <div class="build-banner" data-bind="buildBanner">BUILD MODE · <b>LMB</b> place · <b>E/U</b> upgrade · <b>R</b> rotate · <b>X</b>/<b>RMB</b> sell · <b>B</b> exit</div>
     <div class="control-hint" data-bind="controlHint">
       <button class="x" data-act="dismissHint" aria-label="Dismiss">×</button>
       <div class="mode" data-bind="modeLine"></div>
-      <div class="keys">WASD move · Space jump · Shift dash · LMB fire · C/MMB alt-fire · RMB/E blower · Q swap · B build · 1–9 traps · E/U upgrade · R rotate · X sell · G send wave · P/Esc pause · Tab free cursor · M mute · N music · V commentator · F Rain of Chips</div>
+      <div class="keys">WASD move · Space jump · Shift dash · LMB fire · RMB alt-fire · Scroll swap · B build · 1–9 traps · E/U upgrade · R rotate · X sell · G send wave · P/Esc pause · Tab free cursor · M mute · N music · V commentator · F Rain of Chips</div>
     </div>
     <div class="chip-gauge" data-bind="chipGauge" data-act="chips" title="Rain of Chips (F)">
       <div class="carton"><div class="fries"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="fill" data-bind="chipFill"></div><div class="box"><b>HOT</b><b>CHIPS</b></div></div>
@@ -61,7 +61,7 @@
         <button class="tb tb-hud" data-tact="hud" aria-label="Toggle Clean HUD">👁</button>
         <button class="tb tb-wave" data-tact="wave" hidden>SEND WAVE</button>
       </div>
-      <button class="tb tb-lt" data-tact="blow"><small>LT</small><span>BLOW</span></button>
+      <button class="tb tb-lt" data-tact="lt"><small>LT</small><span>ALT</span></button>
       <div class="touch-stick" data-bind="touchStick">
         <div class="stick-base"><span class="stick-lbl">L · MOVE</span><div class="stick-knob" data-bind="stickKnob"></div></div>
       </div>
@@ -69,7 +69,6 @@
         <div class="cam-base"><span class="stick-lbl">R · LOOK</span><div class="cam-knob" data-bind="camKnob"></div></div>
       </div>
       <button class="tb tb-rt" data-tact="fire"><small>RT</small><span>FIRE</span></button>
-      <button class="tb tb-alt" data-tact="alt"><small>RB</small><span>ALT</span></button>
       <button class="tb tb-rot" data-tact="rot" hidden>ROTATE</button>
       <button class="tb tb-upg" data-tact="upgrade" hidden>UPGRADE</button>
       <div class="xbox-abxy">
@@ -91,7 +90,7 @@
       <button class="btn btn-primary" data-act="start">Let's Go, Bro</button>
       <button class="btn" data-act="workbench">MitarTin Workbench (<span data-bind="titleTinnies">0</span> 🍺)</button>
     </nav>
-    <p class="hint">🎵 Click anywhere for music · Click the game to capture the mouse (or right-drag to orbit if your browser won't let it) · WASD · LMB fire · C/MMB alt-fire · E leaf-blower · B build · 1–9 traps · E/U upgrade · G send the next wave</p>
+    <p class="hint">🎵 Click anywhere for music · Click the game to capture the mouse (or right-drag to orbit if your browser won't let it) · WASD · LMB fire · RMB alt-fire · Wheel swap · B build · 1–9 traps · E/U upgrade · G send the next wave</p>
   </section>
 
   <section id="levelClear" class="screen screen-clear" hidden>

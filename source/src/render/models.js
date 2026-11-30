@@ -170,20 +170,12 @@ export function makePlayer() {
   part(pie, G('pieTop', () => new CylinderGeometry(0.15, 0.13, 0.07, 14)), M('#d2903d'), 0, 0.19, 0.08);
   part(pie, G('grGlug', () => new CylinderGeometry(0.14, 0.14, 0.04, 14)), M('#4a240c', { roughness: 0.15 }), 0, 0.02, -0.45, { rx: Math.PI / 2, cast: false });
   pie.visible = false;
-  // BREEZA 5000 leaf blower holstered on the right hip
-  const blower = pivot(body, 0.36, 0.92, 0.05);
-  part(blower, G('bwBody', () => new BoxGeometry(0.2, 0.26, 0.3)), TM('breeza', () => new MeshPhysicalMaterial({ map: TEX.breeza(), roughness: 0.45, clearcoat: 0.6 })), 0, 0, 0);
-  part(blower, G('bwFan', () => new CylinderGeometry(0.11, 0.11, 0.05, 16)), M('#e8641a', { roughness: 0.45, clearcoat: 0.6 }), 0.11, 0, 0.02, { rz: Math.PI / 2 });
-  part(blower, G('bwGrill', () => new CircleGeometry(0.09, 16)), M('#2a2a2a', { metalness: 0.6 }), 0.14, 0, 0.02, { ry: Math.PI / 2, cast: false });
-  part(blower, G('bwHandle', () => new TorusGeometry(0.08, 0.018, 6, 12, Math.PI)), M('#e8641a'), 0, 0.16, 0);
-  part(blower, G('bwTube', () => new CylinderGeometry(0.045, 0.055, 0.55, 12)), M('#3a3a3a', { roughness: 0.6 }), 0.02, -0.04, -0.4, { rx: Math.PI / 2 - 0.25 });
-  part(blower, G('bwTape', () => new CylinderGeometry(0.057, 0.057, 0.06, 12)), M('#b8b8b8', { roughness: 0.4 }), 0.02, -0.08, -0.3, { rx: Math.PI / 2 - 0.25, cast: false });
   const shakeCan = makeCanBomb();
   shakeCan.position.set(0, -0.62, -0.06);
   shakeCan.scale.setScalar(0.85);
   shakeCan.visible = false;
   armR.add(shakeCan);
-  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, blower, eyes, mullet, gum, corks, shakeCan };
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, armR, armL, eyes, mullet, gum, corks, shakeCan };
   return root;
 }
 

@@ -71,10 +71,10 @@ export function createGamepad({ input, hud, getState, getBuild }) {
         if (aHit) input.press('Space');
         if (bHit) input.press('ShiftLeft');
         if (xHit) input.press('KeyB');
-        if (yHit) input.press('KeyQ');
+        if (yHit) input.press('SwapWep');
         if (ddHit) input.press('KeyF'); // Rain of Chips
-        if (ltHit) input.press(build ? 'KeyX' : 'KeyE');
         if (build) {
+          if (ltHit) input.press('KeyX');
           if (rtHit) input.press('Mouse0');
           if (rbHit) input.press('KeyR');
           if (duHit) input.press('KeyU');
@@ -82,8 +82,8 @@ export function createGamepad({ input, hud, getState, getBuild }) {
           if (drHit) input.wheel = (input.wheel || 0) + 1;
         } else {
           if (held(7)) fire = true;
-          if (rbHit) input.press('KeyC');
-          if (held(5)) alt = true;
+          if (held(6)) { alt = true; if (ltHit) input.press('Mouse2'); }
+          if (held(6) && held(7) && (ltHit || rtHit)) input.press('KeyF');
         }
       }
     }
