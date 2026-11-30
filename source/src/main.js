@@ -91,13 +91,15 @@ function startGame() {
   setState('playing');
   input.requestLock();
 }
+let pausedAt = 0;
 function pause() {
   if (state !== 'playing') return;
+  pausedAt = performance.now();
   setState('paused');
   if (document.pointerLockElement) input.releaseLock();
 }
 function resume() {
-  if (state !== 'paused') return;
+  if (state !== 'paused' || performance.now() - pausedAt < 450) return;
   audio.init();
   setState('playing');
   input.requestLock();
