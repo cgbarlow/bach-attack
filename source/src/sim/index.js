@@ -739,7 +739,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     const same = (a, b) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01;
     const cands = fresh ? all : all.filter((r) => { for (let i = 0; i <= k && i < r.pts.length; i++) if (!same(r.pts[i], cur[i])) return false; return true; });
     if (cands.length < 2) return;
-    const smart = iq() * IQ_TYPE[e.type].route;
+    const smart = (e.type === 'possum' ? Math.max(0.75, iq()) : iq()) * IQ_TYPE[e.type].route;
     const thinking = rng() < smart;
     if (!fresh && !thinking) return; // only a thinking pest changes its mind mid-run
     let pick = cands[Math.floor(rng() * cands.length)];
@@ -757,7 +757,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function avoidFloorTraps(e, D, dirx, dirz, speed) {
     if (!e.onGround || e.stunT > 0 || e.jumpCd > 0 || speed < 0.5) return;
     if (e.slowT > 0 && e.slowMul < 0.7) return; // Marmite / heavy slow pins pests so multi-trap combos land
-    const smart = iq();
+    const smart = e.type === 'possum' ? Math.max(0.75, iq()) : iq();
     if (smart <= 0) return;
     const T = IQ_TYPE[e.type];
     // dodge incoming flying jandal projectiles
@@ -962,6 +962,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         e.snatchCd = Math.max(0, (e.snatchCd || 0) - h);
         e.headlightT = Math.max(0, (e.headlightT || 0) - h);
         e.headlightCd = Math.max(0, (e.headlightCd || 0) - h);
+        e.skipCd = Math.max(0, (e.skipCd || 0) - h);
+        if (e.onGround && e.stunT <= 0 && e.gravyRootT <= 0 && e.skipCd <= 0 && speed > 1) {
+          e.vy = 4.3 + rng() * 1.1; e.onGround = false; e.skipCd = 0.42 + rng() * 0.25;
+        }
         const pd = Math.hypot(P.x - e.x, P.z - e.z);
         if (!P.dead && e.snatchCd <= 0 && e.stunT <= 0 && pd < 1.65 && S.money >= 5) {
           const stolen = Math.min(S.money, 10);
@@ -999,7 +1003,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             }
             const ox = e.x, oy = e.y + 1.0, oz = e.z;
             const dd = Math.hypot(tx - ox, tz - oz), tf = clamp(dd / 12, 0.5, 1.5), g = 18;
-            S.cones.push({ x: ox, y: oy, z: oz, vx: (tx - ox) / tf, vy: (ty - oy) / tf + 0.5 * g * tf, vz: (tz - oz) / tf, g, trapId, life: 4 });
+            const bvx = (tx - ox) / tf, bvy = (ty - oy) / tf + 0.5 * g * tf, bvz = (tz - oz) / tf;
+            for (const ang of [-0.18, 0, 0.18]) {
+              const ca = Math.cos(ang), sa = Math.sin(ang);
+              S.cones.push({ x: ox, y: oy, z: oz, vx: bvx * ca - bvz * sa, vy: bvy, vz: bvx * sa + bvz * ca, g, trapId, life: 4 });
+            }
             ev('cone', { x: ox, y: oy, z: oz });
             e.yaw = Math.atan2(-(tx - ox), -(tz - oz));
           }
