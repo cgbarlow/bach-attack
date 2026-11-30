@@ -166,7 +166,7 @@ export const WORKBENCH_PERKS = [
   { id: 'shrapnel', name: 'Bulk Shrapnel', desc: '+100 starting shrapnel per rank', max: 3, costs: [1, 2, 3] },
   { id: 'trapCd', name: 'WD-40 Springs', desc: '-8% trap cooldown per rank', max: 3, costs: [1, 2, 3] },
   { id: 'fizzMax', name: '2-Litre Bottle', desc: '+20 max Fizz & +2/s regen per rank', max: 3, costs: [1, 2, 3] },
-  { id: 'cheapCade', name: 'Mitre 10 Timber', desc: '-15 Pallet Barricade cost per rank', max: 3, costs: [1, 2, 3] },
+  { id: 'cheapCade', name: 'MitarTin Timber', desc: '-15 Pallet Barricade cost per rank', max: 3, costs: [1, 2, 3] },
   { id: 'chipsLen', name: 'Extra Scoop', desc: '+1.0s Rain of Chips duration per rank', max: 3, costs: [1, 2, 3] },
 ];
 
