@@ -245,4 +245,24 @@ export const TEX = {
     cache.set('blobShadow', t);
     return t;
   },
+  swandri: () => make('swandri', 128, (g, s) => {
+    g.fillStyle = '#b82222'; g.fillRect(0, 0, s, s);
+    const n = 4, w = s / n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const sum = (x + y) % 2;
+      g.fillStyle = sum ? 'rgba(18,20,22,0.88)' : (x % 2 ? 'rgba(18,20,22,0.45)' : 'rgba(255,90,70,0.18)');
+      g.fillRect(x * w, y * w, w, w);
+    }
+    speckle(g, s, 260, ['rgba(255,255,255,0.08)', 'rgba(0,0,0,0.2)'], 1, 2);
+  }),
+  bazzaBack: () => make('bazzaBack', 256, (g, s) => {
+    g.fillStyle = '#1f252c'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#f2c41f'; g.fillRect(s * 0.14, s * 0.16, s * 0.72, 10);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '900 44px Impact, "Arial Black", sans-serif';
+    g.fillText('BAZZA', s / 2, s * 0.34);
+    g.fillStyle = '#f2c41f';
+    g.font = '900 96px Impact, "Arial Black", sans-serif';
+    g.fillText('08', s / 2, s * 0.67);
+  }, 4),
 };

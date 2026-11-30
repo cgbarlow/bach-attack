@@ -20,7 +20,6 @@ const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', shaman: 'shamanBreak', pos
 
 export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
-  player.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   scene.add(player);
   const PP = player.userData.parts;
 
@@ -184,8 +183,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const holdQ = (shoulder, hand) => new Quaternion().setFromUnitVectors(DOWN, hand.clone().sub(shoulder).normalize());
   const Q_ARM_R = holdQ(new Vector3(0.34, 0.5, 0), new Vector3(0.16, 0.12, -0.3));
   const Q_ARM_L = holdQ(new Vector3(-0.34, 0.5, 0), new Vector3(0.06, 0.24, -0.52));
-  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, belly: 0, bellyV: 0, idleT: 0, antic: -1, gum: 0, chat: 4 };
-  const BAZZA_IDLE = ['Is this thing on?', 'Bored as, bro', 'Wanna see me belly button?', 'Got any pies?', 'Yeah nah yeah nah', 'Hurry up, pests!', '*whistles badly*', 'Mum, look! No traps!'];
+  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
+  const BAZZA_IDLE = ['Cold ones are safe with me.', 'Ready when you are, bro.', 'Just warming up the cannon.', 'Nice day for pest control.', 'Chur, send \'em!', 'She\'ll be right, mate.', 'No pest gets past this deck.'];
   const BAZZA_HYPE = ['CHUR!', 'Sweet as, bro!', 'Hard out!', 'Too easy!', 'Mean as!', 'Yeah the boys!', 'Ka pai!', 'Get wrecked!', 'Oi oi oi!', 'She\'ll be right!'];
   const BAZZA_HURT = ['OI!', 'Aw, mate!', 'Me mullet!', 'Not the face!', 'Rude!', 'Ow, ya egg!'];
   const BAZZA_JUMP = ['Hup!', 'Wheee!', 'Look at me go!', 'Yeehaa!'];
@@ -204,29 +203,27 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     player.position.set(P.x, P.y, P.z);
     player.rotation.y = P.yaw;
     const sp = Math.hypot(P.vx, P.vz);
-    const ph = t * (sp > 0.5 ? 2.0 + sp * 0.8 : 0);
-    const sw = Math.min(1, sp / 6) * 0.8;
+    const ph = t * (sp > 0.5 ? 2.2 + sp * 0.85 : 0);
+    const sw = Math.min(1, sp / 6) * 0.85;
     PP.legs[0].rotation.x = Math.sin(ph) * sw; PP.legs[1].rotation.x = -Math.sin(ph) * sw;
-    // the waddle: big side-to-side sway like a man who has had four pies
-    PP.body.rotation.z = Math.sin(ph) * 0.16 * sw;
-    PP.body.position.y = Math.abs(Math.sin(ph)) * 0.07 * sw;
-    PP.torso.rotation.x = (P.dashT > 0 ? -0.5 : 0) - (ctl.pitch * D2R) * 0.3 * (P.onGround ? 1 : 0.5);
-    // springs driven by acceleration
     const dyaw = Math.atan2(Math.sin(P.yaw - BZ.lastYaw), Math.cos(P.yaw - BZ.lastYaw)); BZ.lastYaw = P.yaw;
+    // crisp athletic stride + subtle turn banking
+    PP.body.rotation.z = Math.sin(ph) * 0.045 * sw - Math.max(-0.14, Math.min(0.14, dyaw * 0.35));
+    PP.body.position.y = Math.abs(Math.sin(ph)) * 0.055 * sw;
+    PP.torso.rotation.x = (P.dashT > 0 ? -0.45 : -0.12 * sw) - (ctl.pitch * D2R) * 0.25 * (P.onGround ? 1 : 0.5);
+    // tightly damped head spring (no goofy bobblehead)
     const acc = (sp - BZ.lastSp) / Math.max(dt, 1e-3); BZ.lastSp = sp;
     const dvy = (P.vy - BZ.lastVy) / Math.max(dt, 1e-3); BZ.lastVy = P.vy;
-    BZ.headVX += (-BZ.headX * 90 - BZ.headVX * 5 - acc * 0.25 + Math.sin(ph * 2) * sw * 8) * dt;
-    BZ.headVZ += (-BZ.headZ * 90 - BZ.headVZ * 5 + dyaw / Math.max(dt, 1e-3) * 0.6) * dt;
+    BZ.headVX += (-BZ.headX * 140 - BZ.headVX * 14 - acc * 0.08 + Math.sin(ph * 2) * sw * 2.5) * dt;
+    BZ.headVZ += (-BZ.headZ * 140 - BZ.headVZ * 14 + dyaw / Math.max(dt, 1e-3) * 0.25) * dt;
     BZ.headX += BZ.headVX * dt; BZ.headZ += BZ.headVZ * dt;
-    BZ.headX = Math.max(-0.6, Math.min(0.6, BZ.headX)); BZ.headZ = Math.max(-0.6, Math.min(0.6, BZ.headZ));
+    BZ.headX = Math.max(-0.14, Math.min(0.14, BZ.headX)); BZ.headZ = Math.max(-0.14, Math.min(0.14, BZ.headZ));
     PP.neck.rotation.x = BZ.headX; PP.neck.rotation.z = BZ.headZ;
-    BZ.bellyV += (-BZ.belly * 140 - BZ.bellyV * 4 + (dvy < -30 ? 0 : -dvy * 0.02) + Math.sin(ph * 2) * sw * 10) * dt;
-    BZ.belly += BZ.bellyV * dt; BZ.belly = Math.max(-0.25, Math.min(0.25, BZ.belly));
-    PP.belly.scale.set(1 - BZ.belly * 0.5, 1 + BZ.belly, 1 - BZ.belly * 0.3);
-    PP.mullet.rotation.x = -BZ.headX * 0.8 + sw * 0.12 * Math.sin(ph * 2 + 1);
-    for (let i = 0; i < PP.corks.length; i++) { const c = PP.corks[i]; c.rotation.x = Math.sin(t * 7 + i * 1.7) * (0.15 + sw * 0.6) - BZ.headX * 2; c.rotation.z = Math.cos(t * 6 + i) * (0.1 + sw * 0.5) - BZ.headZ * 2; }
+    PP.mullet.rotation.x = -BZ.headX * 0.6 + sw * 0.18 * Math.sin(ph * 2 + 1);
+    if (PP.flannelL) PP.flannelL.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph) * 0.22 * sw;
+    if (PP.flannelR) PP.flannelR.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph + 1.5) * 0.22 * sw;
     wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 2 + acc * 0.1, -dvy * 0.08, dt);
-    // idle antics (dance / belly drum / bubble gum) after 3 s of doing nothing
+    // charismatic hero idles after 3 s
     const busy = sp > 0.5 || S.t - P.firedT < 1.5 || ctl.build || P.dead || !P.onGround;
     BZ.idleT = busy ? 0 : BZ.idleT + dt;
     const anticT = BZ.idleT - 3;
@@ -235,7 +232,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (antic !== BZ.antic) { BZ.antic = antic; if (antic >= 0 && !callIn) bazzaSay(BAZZA_IDLE, true); }
     const shaking = P.shakeT > 0;
     const throwing = S.t - (P.throwT || -9) < 0.28;
-    PP.gun.visible = antic < 0 && !shaking && !throwing;
+    PP.gun.visible = (antic !== 0) && !shaking && !throwing;
     if (PP.muzzleFlash) {
       muzzleT = Math.max(0, muzzleT - dt);
       const mfOn = muzzleT > 0 && PP.gun.visible;
@@ -255,21 +252,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         PP.shakeCan.rotation.z = Math.sin(t * sp2 * 0.7) * 0.35;
       }
     }
-    let armRx = 0, armRz = 0, armLx = 0, armLz = 0, bodyY = 0;
-    if (antic === 0) { // the dance
-      const d = t * 9;
-      armRx = Math.sin(d) * 0.4; armLx = -Math.sin(d) * 0.4; armRz = 2.3 + Math.sin(d * 2) * 0.25; armLz = -2.3 - Math.sin(d * 2) * 0.25; // raise the roof
-      bodyY = Math.sin(d * 0.5) * 0.6; PP.body.position.y = Math.abs(Math.sin(d)) * 0.08; PP.body.rotation.z = Math.sin(d) * 0.2;
-    } else if (antic === 1) { // drumming the belly
-      const d = t * 12;
-      armRx = 0.9 + Math.max(0, Math.sin(d)) * 0.4; armLx = 0.9 + Math.max(0, -Math.sin(d)) * 0.4; armRz = 0.35; armLz = -0.35; // patting the gut in front
-      if (Math.sin(d) > 0.97 || Math.sin(d) < -0.97) { BZ.bellyV += 3; }
-    } else if (antic === 2) { // bubble gum, then POP
-      const g = (anticT % 4) / 3.2;
-      if (g < 1) PP.gum.scale.setScalar(0.01 + g * 2.4);
-      else if (PP.gum.scale.x > 0.5) { PP.gum.scale.setScalar(0.01); audio.play('pop'); fx.emit(player.position.x, player.position.y + 2.3, player.position.z, 8, { color: '#ff7ac8', speed: 2, life: 0.4, size: 0.12, gravity: 4 }); }
-    }
-    if (antic !== 2) PP.gum.scale.setScalar(0.01);
+    let bodyY = 0;
     if (shaking) {
       const sh = Math.sin(t * (42 + Math.min(1, P.shakeT / 1.5) * 28));
       PP.armR.rotation.set(-1.35 + sh * 0.42, 0, -0.25 + sh * 0.15);
@@ -278,8 +261,24 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       const tp = (S.t - P.throwT) / 0.28;
       PP.armR.rotation.set(-2.6 + tp * 3.2, 0, -0.2); // backyard cricket bowler overarm hurl!
       PP.armL.quaternion.copy(Q_ARM_L);
-    } else if (antic < 0) { PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L); }
-    else { PP.armR.rotation.set(armRx, 0, armRz); PP.armL.rotation.set(armLx, 0, armLz); }
+    } else if (antic === 0) { // victory cheer / call-in fist pump
+      const d = t * 8;
+      PP.armR.rotation.set(-2.3 + Math.sin(d) * 0.22, 0, -0.25);
+      PP.armL.rotation.set(-2.2 - Math.sin(d) * 0.22, 0, 0.25);
+      PP.body.position.y = Math.abs(Math.sin(d)) * 0.06;
+    } else if (antic === 1) { // confident weapon heft & look-around
+      const d = t * 3.5;
+      PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L);
+      PP.torso.rotation.y = Math.sin(d) * 0.14;
+      PP.gun.position.y = 0.3 + Math.sin(d * 2) * 0.025;
+    } else if (antic === 2) { // chilled Kiwi salute / wave
+      PP.torso.rotation.y = 0; PP.gun.position.y = 0.3;
+      PP.armR.quaternion.copy(Q_ARM_R);
+      PP.armL.rotation.set(-2.0 + Math.sin(t * 7) * 0.22, 0, 0.35 + Math.sin(t * 7) * 0.18);
+    } else {
+      PP.torso.rotation.y = 0; PP.gun.position.y = 0.3;
+      PP.armR.quaternion.copy(Q_ARM_R); PP.armL.quaternion.copy(Q_ARM_L);
+    }
     PP.body.rotation.y = bodyY;
     PP.body.rotation.x = P.dead ? -Math.PI / 2 : 0;
     PP.body.position.z = P.dead ? 0.6 : 0;
