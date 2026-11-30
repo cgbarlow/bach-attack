@@ -49,7 +49,9 @@ export function createHUD(root) {
   }
   function banner(text, sub, color = '#fff') {
     const b = els.banner;
-    b.innerHTML = `${text}${sub ? `<small>${sub}</small>` : ''}`; b.style.color = color;
+    b.textContent = text;
+    if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
+    b.style.color = color;
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
   function toast(text, cls = '') {

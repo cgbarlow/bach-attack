@@ -24,7 +24,15 @@ function loadMeta() {
   const def = { tinnies: 0, perks: { shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 } };
   try {
     const raw = JSON.parse(localStorage.getItem(META_KEY) || 'null');
-    if (raw && typeof raw.tinnies === 'number') return { tinnies: raw.tinnies, perks: Object.assign(def.perks, raw.perks || {}) };
+    if (raw && Number.isFinite(raw.tinnies) && raw.tinnies >= 0) {
+      def.tinnies = Math.floor(raw.tinnies);
+      if (raw.perks && typeof raw.perks === 'object') {
+        for (const p of WORKBENCH_PERKS) {
+          const v = raw.perks[p.id];
+          if (Number.isFinite(v)) def.perks[p.id] = Math.max(0, Math.min(p.max, Math.floor(v)));
+        }
+      }
+    }
   } catch {}
   return def;
 }
