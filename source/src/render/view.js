@@ -1,6 +1,6 @@
 // View: mirrors sim.state into three.js objects every frame, runs the third-person camera rig (sphere-swept so walls
 // and beams push it in), and turns sim events into particles, sounds and HUD pops. Never mutates the sim.
-import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, RingGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending, DoubleSide } from 'three';
+import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, RingGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending, DoubleSide } from 'three';
 import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal } from './models.js';
 import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID } from '../contracts.js';
 import { sweepSphere, heightAt } from '../sim/world.js';
@@ -22,6 +22,21 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
   scene.add(player);
   const PP = player.userData.parts;
+  const freezeMat = new MeshStandardMaterial({
+    color: '#6ef7ff', emissive: '#18d8a8', emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.15,
+    transparent: true, opacity: 0.44, depthWrite: false,
+  });
+  const freezeBlock = new Group();
+  const freezeCore = new Mesh(new CylinderGeometry(0.68, 0.78, 2.15, 6), freezeMat);
+  freezeCore.position.y = 1.08;
+  const shard1 = new Mesh(new ConeGeometry(0.28, 0.9, 5), freezeMat);
+  shard1.position.set(0.45, 1.55, 0.25); shard1.rotation.set(0.35, 0.2, -0.4);
+  const shard2 = new Mesh(new ConeGeometry(0.24, 0.8, 5), freezeMat);
+  shard2.position.set(-0.42, 1.35, -0.22); shard2.rotation.set(-0.3, -0.3, 0.45);
+  freezeBlock.add(freezeCore, shard1, shard2);
+  freezeBlock.renderOrder = 10;
+  freezeBlock.visible = false;
+  player.add(freezeBlock);
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
   const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
@@ -196,6 +211,26 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const P = S.player;
     player.position.set(P.x, P.y, P.z);
     player.rotation.y = P.yaw;
+    const frozen = (P.freezeT || 0) > 0 && !P.dead;
+    freezeBlock.visible = frozen;
+    if (frozen) {
+      freezeMat.opacity = 0.36 + 0.12 * Math.sin(t * 14);
+      PP.body.position.x = Math.sin(t * 55) * 0.025;
+      PP.body.rotation.x = 0;
+      PP.body.position.z = 0;
+      PP.fizz.visible = P.weapon === 'fizz';
+      PP.pie.visible = P.weapon === 'pie';
+      if (PP.muzzleFlash) PP.muzzleFlash.visible = false;
+      if (PP.shakeCan) PP.shakeCan.visible = false;
+      if (Math.random() < 0.35) {
+        fx.emit(P.x + (Math.random() - 0.5) * 0.8, P.y + 0.4 + Math.random() * 1.5, P.z + (Math.random() - 0.5) * 0.8, 1, {
+          color: ['#6ef7ff', '#24ff7a', '#ffffff'], speed: 0.8, up: 0.6, life: 0.45, size: 0.14, gravity: -0.6,
+        });
+      }
+      killChainT -= dt; if (killChainT <= 0) killChain = 0;
+      return;
+    }
+    PP.body.position.x = 0;
     const sp = Math.hypot(P.vx, P.vz);
     const ph = t * (sp > 0.5 ? 2.2 + sp * 0.85 : 0);
     const sw = Math.min(1, sp / 6) * 0.85;
@@ -473,10 +508,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (Math.random() < dt * 10 * fxScale) fx.emit(fxX, e.y + 0.94, fxZ, 1, { color: ['#2a2a2a', '#555555'], speed: 0.8, up: 1.4, life: 1.0, size: 0.34, gravity: -1.2, grow: 0.6, alpha: 0.7 });
       } else {
         for (const w of Pp.wheels) w.rotation.x = -v.roll * 3;
-        Pp.blade.rotation.y = t * 40;
+        const chewing = e.chewTrapT > 0;
+        Pp.blade.rotation.y = t * (chewing ? 95 : 40);
         const hk = v.honk = Math.max(0, (v.honk || 0) - dt * 3);
         Pp.horn.scale.set(1 + hk * 0.6, 1 + hk * 0.6, 1 - hk * 0.4);
-        Pp.body.position.y = Math.sin(t * 45) * 0.012;
+        Pp.body.position.y = chewing ? Math.sin(t * 70) * 0.05 : Math.sin(t * 45) * 0.012;
         // twin exhausts belching black smoke, with the odd spurt of flame
         const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
         for (const ex of [-0.45, 0.45]) {
@@ -484,8 +520,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (Math.random() < dt * 9 * fxScale) fx.emit(wx, e.y + 1.9, wz, 1, { color: ['#1a1a1a', '#2a2a2a', '#3a3a3a'], speed: 0.7, up: 1.2, life: 1.6, size: 0.45, gravity: -1.2, grow: 0.9, alpha: 0.85 });
           if (Math.random() < dt * 1.2 * fxScale) fx.emit(wx, e.y + 1.9, wz, 4, { color: ['#ff5a1a', '#ffb43a'], speed: 1.2, up: 2, life: 0.3, size: 0.25, gravity: -2 });
         }
-        if (Math.random() < dt * 4 * fxScale) fx.emit(e.x + (Math.random() - 0.5), e.y + 0.15, e.z + (Math.random() - 0.5), 2, { color: ['#ffb43a', '#ff7a1a'], speed: 2.5, up: 1, life: 0.25, size: 0.08, gravity: 6 }); // blade sparks
+        if (chewing && Math.random() < dt * 28 * fxScale) {
+          fx.emit(e.x + (Math.random() - 0.5) * 1.1, e.y + 0.18, e.z + (Math.random() - 0.5) * 1.1, 3, { color: ['#ffb43a', '#ff7a1a', '#78a840', '#c49456', '#d8e2ec'], speed: 4.5, up: 3.2, life: 0.45, size: 0.16, gravity: 11 });
+        } else if (Math.random() < dt * 4 * fxScale) fx.emit(e.x + (Math.random() - 0.5), e.y + 0.15, e.z + (Math.random() - 0.5), 2, { color: ['#ffb43a', '#ff7a1a'], speed: 2.5, up: 1, life: 0.25, size: 0.08, gravity: 6 }); // blade sparks
       }
+      if (e.shielded && Math.random() < dt * 6 * fxScale) fx.emit(e.x + (Math.random() - 0.5) * D.radius * 1.4, e.y + Math.random() * D.height, e.z + (Math.random() - 0.5) * D.radius * 1.4, 1, { color: ['#24ff7a', '#a6ffcb'], speed: 0.4, up: 0.8, life: 0.35, size: 0.12, gravity: -0.5 });
       if (e.burnT > 0 && Math.random() < dt * 25 * fxScale) fx.emit(e.x, e.y + D.height * 0.6, e.z, 1, { color: ['#ff7a1a', '#ffd23a', '#ff3a1a'], speed: 1, life: 0.5, size: 0.25, gravity: -3 });
       if ((e.mar || e.gravyRootT > 0) && Math.random() < dt * 10 * fxScale) fx.emit(e.x, e.y + 0.15, e.z, 1, { color: e.gravyRootT > 0 ? ['#4d260b', '#8a4a1a', '#ffffff'] : '#2c1606', speed: 0.6, up: e.gravyRootT > 0 ? 1.5 : 0, life: 0.6, size: 0.18, gravity: e.gravyRootT > 0 ? -1 : 4 });
       if (e.stunT > 0 && Math.random() < dt * 10 * fxScale) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
@@ -886,6 +925,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(e.x, e.y, e.z, 36, { color: ['#24ff7a', '#a6ffcb', '#ffffff'], speed: 8.5, up: 3, life: 0.85, size: 0.24, gravity: 7 });
           spawnRing(e.x, Math.max(0, heightAt(e.x, e.z, e.y + 0.5, 0.2)), e.z, e.r || 4.5, '#24ff7a', 0.5);
           break;
+        case 'shamanFreeze':
+          audio.play('raiderBoom', null, 0.08);
+          audio.play('shamanBreak', null, 0.05);
+          cam.shake = Math.max(cam.shake, 0.32); cam.kick += 4;
+          fx.emit(e.x, e.y, e.z, 52, { color: ['#24ff7a', '#6ef7ff', '#d6ffff', '#1b2226', '#cbb382'], speed: 9, up: 4.5, life: 1.0, size: 0.26, gravity: 8 });
+          spawnRing(e.px, Math.max(0, e.py), e.pz, 3.8, '#5ef7ff', 0.55);
+          hud.floater('FROZEN 1.5s!', 'yeet', e.px, e.py + 2.3, e.pz);
+          bazzaSay(['BRRR!! STIFF AS A BOARD!', 'OI! FROZEN SOLID, BRO!', 'CHILLY AS!!'][Math.floor(Math.random() * 3)], true);
+          break;
         case 'chipsReady':
           audio.play('chipsReady');
           hud.banner('RAIN OF CHIPS READY!', 'Press F (or click the chip box) to call it in', '#ffd21f');
@@ -912,6 +960,14 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         case 'splat': hud.splat(); audio.play('poosplat'); bazzaSay(['Aw, MATE!', 'Right in the mullet!', 'Not again!', 'Is that... yep.'], true); break;
         case 'poopLaunch': audio.play('squawk', null, 0.2); if (Math.random() < 0.4) { const g = enemyById(S, e.id); if (g) pestSay(g, ['Bombs away!', 'Special delivery!', 'Incoming!', 'Hehe, gotcha'][Math.floor(Math.random() * 4)]); } break;
         case 'honk': { audio.play('roar', null, 0.4); const v = enemies.get(e.id); if (v) v.honk = 1; const m = S.enemies.find((q) => q.id === e.id); if (m && Math.random() < 0.5) pestSay(m, PEST_LINES.mower[Math.floor(Math.random() * PEST_LINES.mower.length)]); break; }
+        case 'mowerChewStart': {
+          audio.play('roar', null, 0.2);
+          const v = enemies.get(e.id); if (v) v.honk = 1;
+          const m = enemyById(S, e.id);
+          if (m) pestSay(m, ['MULCHIN\' TIME!', 'MM-MM, SCRAP METAL!', 'NOM NOM TRAP!'][Math.floor(Math.random() * 3)]);
+          hud.floater('CHEWING TRAP!', 'yeet', e.x, e.y + 1.5, e.z);
+          break;
+        }
         case 'taunt': { audio.play('giggle', null, 0.3); const m = S.enemies.find((q) => q.id === e.id); if (m) pestSay(m, TAUNT[Math.floor(Math.random() * TAUNT.length)]); break; }
         case 'dash': audio.play('dash'); fx.emit(e.x, e.y + 0.3, e.z, 10, { color: ['#ffffff', '#c8d8e8'], speed: 2, life: 0.4, size: 0.3, gravity: 0, alpha: 0.6 }); break;
         case 'swap': audio.play('swap'); hud.toast(e.w === 'pie' ? 'Mince Pie Launcher — splash damage, big arc' : 'L&P Fizz Cannon — aim high for cracker shots'); break;
@@ -926,6 +982,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (e.act === 'upgrade') { audio.play('combo', e.tier, 0.05); hud.floater(`TIER ${e.tier}!`, 'crit', tr.x, tr.y + 1.2, tr.z); fx.emit(tr.x, tr.y + 0.6, tr.z, 18, { color: ['#ffd21f', '#ffffff', '#ffaa00'], speed: 3.5, up: 3, life: 0.65, size: 0.2, gravity: 4 }); return; }
     if (e.act === 'hurt') { fx.emit(tr.x, tr.y + 0.7, tr.z, 8, { color: ['#c49456', '#865b2d'], speed: 3, up: 2, life: 0.45, size: 0.16, gravity: 10 }); return; }
     if (e.act === 'break') { audio.play('thud', null, 0.1); fx.emit(tr.x, tr.y + 0.6, tr.z, 26, { color: ['#c49456', '#865b2d', '#d8c8a8'], speed: 5, up: 3, life: 0.75, size: 0.22, gravity: 11 }); return; }
+    if (e.act === 'chew') {
+      audio.play('mowerChew', null, 0.08);
+      cam.shake = Math.max(cam.shake, 0.16);
+      fx.emit(tr.x, tr.y + 0.45, tr.z, 32, { color: ['#ffb43a', '#ff7a1a', '#78a840', '#c49456', '#d8e2ec'], speed: 6.5, up: 4.5, life: 0.8, size: 0.22, gravity: 11 });
+      spawnRing(tr.x, Math.max(0, tr.y), tr.z, 2.6, '#ff8a1a', 0.42);
+      hud.floater('CHEWED UP!', 'yeet', tr.x, tr.y + 1.2, tr.z);
+      if (Math.random() < 0.7) bazzaSay(['OI! ME TRAP!!', 'BLOODY LAWNMOWER!', 'IT ATE ME TRAP!'][Math.floor(Math.random() * 3)], true);
+      return;
+    }
     if (e.act === 'demolish') {
       audio.play('raiderBoom', null, 0.1);
       cam.shake = Math.max(cam.shake, 0.18);

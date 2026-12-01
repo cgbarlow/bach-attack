@@ -67,6 +67,7 @@ export function createAudio() {
     gullDie() { tone('sawtooth', 1400, 400, 0.35, 0.08); noise(0.1, 0.2, 'highpass', 3000, 3000); },
     possumDie() { tone('triangle', 600, 150, 0.4, 0.12); },
     mowerDie() { noise(0.6, 0.6, 'lowpass', 1500, 100, 0.7); tone('sawtooth', 120, 30, 0.7, 0.25); },
+    mowerChew() { const t = now(); noise(0.32, 0.55, 'bandpass', 1800, 500, 1.2); tone('sawtooth', 165, 58, 0.34, 0.24, t); tone('square', 92, 46, 0.26, 0.16, t + 0.06); },
     yeet() { tone('sine', 300, 1200, 0.25, 0.12); tone('sine', 600, 150, 0.6, 0.1, now() + 0.25); },
     coin() { const t = now(); tone('sine', 1320, 1320, 0.08, 0.12, t); tone('sine', 1760, 1760, 0.14, 0.12, t + 0.07); },
     combo(n = 2) { const t = now(), base = [523, 659, 784, 1047, 1319]; for (let i = 0; i < Math.min(n + 1, 5); i++) tone('square', base[i], base[i], 0.12, 0.07, t + i * 0.07); },

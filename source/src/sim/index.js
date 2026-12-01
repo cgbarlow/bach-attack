@@ -60,7 +60,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
         yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
-        fireCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
+        fireCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, freezeT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9,
       },
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
@@ -275,7 +275,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     return true;
   }
 
-  function destroyTrap(tr, reason) {
+  function destroyTrap(tr, reason, act = 'demolish') {
     if (!tr) return false;
     const i = S.traps.findIndex((t) => t.id === tr.id);
     if (i < 0) return false;
@@ -284,7 +284,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       S.barricadesCount = Math.max(0, S.barricadesCount - 1);
       removeBarricadeBox(tr.id);
     }
-    ev('trap', { act: 'demolish', trap: tr });
+    ev('trap', { act, trap: tr });
     ev('msg', { text: reason || 'DEMOLITION ORDER! The Council Inspector tore down a trap!', small: true });
     return true;
   }
@@ -329,6 +329,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
       stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
       gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd ? D.ticketCd * 0.55 : 0, demolishCd: D.demolishCd ? D.demolishCd * 0.65 : 0,
+      orbitDir: rng() < 0.5 ? 1 : -1, orbitR: 4.5 + rng() * 1.8, orbitT: 1.6 + rng() * 2.0, orbitAng: rng() * Math.PI * 2, circleT: 0,
+      chewTrapId: 0, chewTrapT: 0, trapChewCd: 0, chewTried: type === 'mower' ? new Set() : null,
     };
     if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -448,7 +450,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function respawnPlayer(msg) {
     const P = S.player;
     const PLAYER_SPAWN = S.layout.playerSpawn;
-    Object.assign(P, { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, hp: PLAYER.hp, dead: false, dashT: 0 });
+    Object.assign(P, { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, hp: PLAYER.hp, dead: false, dashT: 0, freezeT: 0 });
     if (msg) ev('respawn', { text: msg });
   }
 
@@ -489,26 +491,33 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   // ------------------------------------------------------------------ player
   function stepPlayer(h, cmd) {
     const P = S.player;
-    P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h; P.slowT = Math.max(0, (P.slowT || 0) - h);
+    P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h;
+    P.slowT = Math.max(0, (P.slowT || 0) - h);
+    P.freezeT = Math.max(0, (P.freezeT || 0) - h);
     if (P.dead) {
       P.respawnT -= h;
       if (P.respawnT <= 0) respawnPlayer('Harden up! Back on the porch.');
       return;
     }
-    let wx = cmd.mx, wz = cmd.mz;
+    const frozen = P.freezeT > 0;
+    let wx = frozen ? 0 : cmd.mx, wz = frozen ? 0 : cmd.mz;
     const wl = Math.hypot(wx, wz);
     if (wl > 1) { wx /= wl; wz /= wl; }
-    P.moving = Math.min(1, wl);
-    if (cmd.swap) { P.weapon = P.weapon === 'fizz' ? 'pie' : 'fizz'; ev('swap', { w: P.weapon }); }
-    if (cmd.jump && P.onGround) { P.vy = PLAYER.jump; P.onGround = false; ev('jump', {}); }
-    if (cmd.dash && P.dashCd <= 0) {
-      let dx = wx, dz = wz;
-      if (wl < 0.1) { dx = -Math.sin(P.yaw); dz = -Math.cos(P.yaw); }
-      const l = Math.hypot(dx, dz) || 1;
-      P.dashX = dx / l; P.dashZ = dz / l; P.dashT = PLAYER.dashTime; P.dashCd = PLAYER.dashCd;
-      ev('dash', { x: P.x, y: P.y, z: P.z });
+    P.moving = frozen ? 0 : Math.min(1, wl);
+    if (!frozen) {
+      if (cmd.swap) { P.weapon = P.weapon === 'fizz' ? 'pie' : 'fizz'; ev('swap', { w: P.weapon }); }
+      if (cmd.jump && P.onGround) { P.vy = PLAYER.jump; P.onGround = false; ev('jump', {}); }
+      if (cmd.dash && P.dashCd <= 0) {
+        let dx = wx, dz = wz;
+        if (wl < 0.1) { dx = -Math.sin(P.yaw); dz = -Math.cos(P.yaw); }
+        const l = Math.hypot(dx, dz) || 1;
+        P.dashX = dx / l; P.dashZ = dz / l; P.dashT = PLAYER.dashTime; P.dashCd = PLAYER.dashCd;
+        ev('dash', { x: P.x, y: P.y, z: P.z });
+      }
     }
-    if (P.dashT > 0) {
+    if (frozen) {
+      P.vx = 0; P.vz = 0; P.dashT = 0; P.shakeT = 0;
+    } else if (P.dashT > 0) {
       P.dashT -= h;
       P.vx = P.dashX * PLAYER.dashSpeed; P.vz = P.dashZ * PLAYER.dashSpeed;
       if (P.dashT <= 0) { P.vx *= 0.35; P.vz *= 0.35; }
@@ -521,8 +530,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     }
     P.vy -= PLAYER.gravity * h;
     const wasGround = P.onGround, y0 = P.y;
-    P.x += P.vx * h; P.z += P.vz * h;
-    collideCylinder(P, PLAYER.radius, PLAYER.height, PLAYER.stepUp);
+    if (!frozen) {
+      P.x += P.vx * h; P.z += P.vz * h;
+      collideCylinder(P, PLAYER.radius, PLAYER.height, PLAYER.stepUp);
+    }
     P.y += P.vy * h;
     if (P.vy > 0) {
       const c = ceilingAt(P.x, P.z, y0 + PLAYER.height - 0.05);
@@ -534,14 +545,16 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     else P.onGround = false;
     if (P.y < PIT.killY) { respawnPlayer('Out of the compost, ya egg!'); return; }
 
-    // facing: aim direction when firing / strafing / building, else the way we walk
-    const strafing = Math.abs(cmd.strafe) > 0.3;
-    let target = null;
-    if (P.faceAimT > 0 || strafing || cmd.build || cmd.fire) target = cmd.aimYaw;
-    else if (Math.hypot(P.vx, P.vz) > 1) target = Math.atan2(-P.vx, -P.vz);
-    if (target !== null) P.yaw += angDiff(P.yaw, target) * Math.min(1, (P.faceAimT > 0 || cmd.fire ? 20 : 11) * h);
+    if (!frozen) {
+      // facing: aim direction when firing / strafing / building, else the way we walk
+      const strafing = Math.abs(cmd.strafe) > 0.3;
+      let target = null;
+      if (P.faceAimT > 0 || strafing || cmd.build || cmd.fire) target = cmd.aimYaw;
+      else if (Math.hypot(P.vx, P.vz) > 1) target = Math.atan2(-P.vx, -P.vz);
+      if (target !== null) P.yaw += angDiff(P.yaw, target) * Math.min(1, (P.faceAimT > 0 || cmd.fire ? 20 : 11) * h);
+    }
 
-    if (!cmd.build) {
+    if (!frozen && !cmd.build) {
       if (P.weapon === 'fizz') {
         if (cmd.altHold && P.fireCd <= 0) {
           if (P.shakeT === 0 && P.fizz < WEAPONS.fizz.altCost) {
@@ -629,7 +642,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             tr.phase = 'idle'; tr.cd = T.cd * cs; tr.fired++;
             const dmg = [T.dmg, 75, 100][tier - 1], burn = [T.burn, 15, 22][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.burnT = T.burnT; e.burnDps = burn; damage(e, dmg, 'sizzle', { ky: 3 }); }
+            for (const e of now) { if (!e.shielded) { e.burnT = T.burnT; e.burnDps = burn; } damage(e, dmg, 'sizzle', { ky: 3 }); }
             if (tier >= 2) S.hazards.push({ id: S.nextId++, kind: 'ember', x: tr.x, y: tr.y, z: tr.z, r: 1.4, life: 2.5, dps: burn * 0.8 });
           }
         }
@@ -662,7 +675,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           const targets = [], hitSet = new Set();
           for (const e of now) {
             hitSet.add(e.id);
-            e.stunT = Math.max(e.stunT, T.stun);
+            if (!e.shielded) e.stunT = Math.max(e.stunT, T.stun);
             targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z });
             damage(e, dmg, 'zapper');
           }
@@ -673,7 +686,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
               if (chains <= 0 || e.dead || hitSet.has(e.id)) continue;
               if (Math.hypot(e.x - anchor.x, e.z - anchor.z) < 3.5) {
                 chains--; hitSet.add(e.id);
-                e.stunT = Math.max(e.stunT, T.stun);
+                if (!e.shielded) e.stunT = Math.max(e.stunT, T.stun);
                 targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z });
                 damage(e, dmg * 0.85, 'zapper');
               }
@@ -691,7 +704,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             ev('trap', { act: 'fire', trap: tr });
             for (const e of now) {
               e.y += 0.05;
-              if (tier >= 2) e.stunT = Math.max(e.stunT, tier === 2 ? 0.9 : 1.5);
+              if (tier >= 2 && !e.shielded) e.stunT = Math.max(e.stunT, tier === 2 ? 0.9 : 1.5);
               damage(e, dmg, 'catapult', { kx: tr.nx * T.push, kz: tr.nz * T.push, ky: lift });
               e.onGround = false;
             }
@@ -705,7 +718,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             tr.phase = 'idle'; tr.cd = [T.cd, 1.15, 0.95][tier - 1] * cs; tr.fired++;
             const dmg = [T.dmg, 60, 85][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
-            for (const e of now) { e.stunT = Math.max(e.stunT, T.stun); damage(e, dmg, 'stomper', { ky: -2 }); }
+            for (const e of now) { if (!e.shielded) e.stunT = Math.max(e.stunT, T.stun); damage(e, dmg, 'stomper', { ky: -2 }); }
           }
         }
       } else if (tr.type === 'gate') {
@@ -718,7 +731,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             ev('trap', { act: 'fire', trap: tr });
             for (const e of now) {
               if (e.type === 'raider' && !e.dead && e.stealing <= 0) { tag(e, 'gate'); detonateRaider(e); continue; }
-              e.stunT = T.stun; damage(e, dmg, 'gate', { ky: -2 });
+              if (!e.shielded) e.stunT = T.stun;
+              damage(e, dmg, 'gate', { ky: -2 });
             }
           }
         }
@@ -786,7 +800,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   }
   // look ahead for traps and flying jandals; jump, dash, or side-step unless slowed/stunned
   function avoidFloorTraps(e, D, dirx, dirz, speed) {
-    if (!e.onGround || e.stunT > 0 || e.jumpCd > 0 || speed < 0.5) return;
+    if (!e.onGround || e.stunT > 0 || e.jumpCd > 0 || speed < 0.5 || e.chewTrapId) return;
     if (e.slowT > 0 && e.slowMul < 0.7) return; // Marmite / heavy slow pins pests so multi-trap combos land
     const smart = e.type === 'possum' ? Math.max(0.75, iq()) : iq();
     if (smart <= 0) return;
@@ -883,6 +897,23 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     ev('raiderBoom', { id: e.id, x: e.x, y: e.y, z: e.z, trapped });
   }
 
+  function detonateShaman(e) {
+    if (e.dead || e.stealing > 0) return;
+    e.dead = true;
+    S.stats.kills++;
+    for (const g of S.enemies) {
+      if (!g.dead && g.shieldShamanId === e.id) { g.shielded = false; g.shieldShamanId = 0; }
+    }
+    const P = S.player;
+    const dur = ENEMIES.shaman.freezeDur || 1.5;
+    if (!P.dead) {
+      P.freezeT = Math.max(P.freezeT || 0, dur);
+      P.dashT = 0; P.shakeT = 0; P.vx = 0; P.vz = 0;
+    }
+    ev('shamanFreeze', { id: e.id, x: e.x, y: e.y, z: e.z, px: P.x, py: P.y, pz: P.z, dur });
+    ev('msg', { text: 'SHAMAN SACRIFICE! Bazza is frozen solid for 1.5s!', small: true });
+  }
+
   function stepEnemies(h, cmd) {
     const P = S.player;
     // Shaggy Shaman spirit shield aura pass
@@ -892,7 +923,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const r2 = ENEMIES.shaman.shieldR * ENEMIES.shaman.shieldR;
       let cnt = 0;
       for (const g of S.enemies) {
-        if (g.dead || g.id === s.id || ENEMIES[g.type].flyer || g.stealing > 0) continue;
+        if (g.dead || g.id === s.id || g.type === 'shaman' || g.stealing > 0) continue;
         const dx = g.x - s.x, dz = g.z - s.z;
         if (dx * dx + dz * dz <= r2) { g.shielded = true; g.shieldShamanId = s.id; cnt++; }
       }
@@ -942,8 +973,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       }
       if (e.slowT <= 0) e.slowMul = 1;
       if (e.burnT > 0) {
-        e.burnT -= h; e.hp -= e.burnDps * h;
-        if (e.hp <= 0) { kill(e, 'sizzle'); continue; }
+        e.burnT -= h;
+        if (!e.shielded) {
+          e.hp -= e.burnDps * h;
+          if (e.hp <= 0) { kill(e, 'sizzle'); continue; }
+        }
       }
       // ---- navigation: use 2m flow-field around Pallet Barricades when any exist, else multi-route waypoints
       const hasBarricades = S.barricadesCount > 0;
@@ -971,15 +1005,82 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
         tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la; tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
       }
-      // ---- Shaggy Shaman: escort nearest ground squad from above
+      // ---- Shaggy Shaman: escort nearest non-shaman squad from above & circle randomly if over Bazza
+      let shamanPeel = false;
       if (e.type === 'shaman') {
         let escort = null, bd = 26;
         for (const g of S.enemies) {
-          if (g.dead || g.id === e.id || ENEMIES[g.type].flyer || g.stealing > 0) continue;
-          const gd = Math.hypot(g.x - e.x, g.z - e.z) - (g.type === 'boss' || g.type === 'raider' ? 3 : 0);
+          if (g.dead || g.id === e.id || g.type === 'shaman' || g.stealing > 0) continue;
+          const gd = Math.hypot(g.x - e.x, g.z - e.z) - (g.type === 'boss' || g.type === 'raider' || g.type === 'mower' ? 3 : 0);
           if (gd < bd) { bd = gd; escort = g; }
         }
         if (escort) { tx = escort.x; tz = escort.z; }
+        if (!P.dead && Math.abs(e.y - P.y) < 7) {
+          const px = e.x - P.x, pz = e.z - P.z, pd = Math.hypot(px, pz);
+          e.orbitT = (e.orbitT || 0) - h;
+          if (e.orbitT <= 0) {
+            e.orbitT = 1.5 + rng() * 2.1;
+            e.orbitDir = rng() < 0.5 ? 1 : -1;
+            e.orbitR = 4.5 + rng() * 1.8;
+          }
+          if (pd < 3.8 || (escort && Math.hypot(escort.x - P.x, escort.z - P.z) < 3.8 && pd < 6.8)) {
+            e.circleT = Math.max(e.circleT || 0, 1.5);
+          }
+          if (e.circleT > 0) {
+            e.circleT = Math.max(0, e.circleT - h);
+            if (e.stuckT > 0.35) { e.orbitDir *= -1; e.stuckT = 0; }
+            const ang = pd < 0.25 ? (e.orbitAng || 0) : Math.atan2(pz, px);
+            e.orbitAng = ang;
+            const A0 = S.layout.arena, r = e.orbitR || 5.0;
+            const pickOrbit = (a) => {
+              const cx = clamp(P.x + Math.cos(a) * r, A0.x0 + 1.2, A0.x1 - 1.2);
+              const cz = clamp(P.z + Math.sin(a) * r, A0.z0 + 1.2, A0.z1 - 1.2);
+              if (solidAt(cx, e.y, cz) || Math.hypot(cx - P.x, cz - P.z) < 3.4) return null;
+              return { x: cx, z: cz };
+            };
+            let pt = pickOrbit(ang + e.orbitDir * 0.9);
+            if (!pt) { e.orbitDir *= -1; pt = pickOrbit(ang + e.orbitDir * 0.9); }
+            if (!pt) {
+              const base = rng() * Math.PI * 2;
+              for (let i = 0; i < 8 && !pt; i++) pt = pickOrbit(base + (i * Math.PI) / 4);
+            }
+            if (pt) { tx = pt.x; tz = pt.z; }
+            shamanPeel = pd < 3.4;
+          }
+        }
+      }
+      // ---- Feral Ride-On Mower: randomly chews & destroys ground traps it rolls over
+      let chewingTrap = false;
+      if (e.type === 'mower') {
+        e.trapChewCd = Math.max(0, (e.trapChewCd || 0) - h);
+        if (e.chewTrapId) {
+          const tr = S.traps.find((t) => t.id === e.chewTrapId);
+          if (!tr || e.stunT > 0 || e.gravyRootT > 0 || Math.hypot(tr.x - e.x, tr.z - e.z) > 2.4 || Math.abs(e.y - tr.y) > 1.4) {
+            e.chewTrapId = 0; e.chewTrapT = 0; e.trapChewCd = 2.0;
+          } else {
+            tx = tr.x; tz = tr.z; chewingTrap = true;
+            e.chewTrapT -= h;
+            if (e.chewTrapT <= 0) {
+              e.chewTrapId = 0; e.chewTrapT = 0; e.trapChewCd = D.chewCd || 5.5;
+              destroyTrap(tr, 'MULCHED! A Feral Ride-On Mower chewed up your ground trap!', 'chew');
+            }
+          }
+        } else if (e.onGround && e.stunT <= 0 && e.gravyRootT <= 0 && e.trapChewCd <= 0) {
+          for (const tr of S.traps) {
+            if (tr.mount !== 'floor' || tr.type === 'barricade') continue;
+            if (Math.abs(e.x - tr.x) < 1.25 + D.radius * 0.35 && Math.abs(e.z - tr.z) < 1.25 + D.radius * 0.35 && Math.abs(e.y - tr.y) < 0.6) {
+              if (!e.chewTried) e.chewTried = new Set();
+              if (e.chewTried.has(tr.id)) continue;
+              e.chewTried.add(tr.id);
+              if (rng() < (D.chewChance || 0.35)) {
+                e.chewTrapId = tr.id; e.chewTrapT = D.chewTime || 1.15;
+                tx = tr.x; tz = tr.z; chewingTrap = true;
+                ev('mowerChewStart', { id: e.id, x: tr.x, y: tr.y, z: tr.z, trapId: tr.id });
+                break;
+              }
+            }
+          }
+        }
       }
       // ---- Dairy Ram Raider: smashes barricades in its path OR locks onto Bazza
       let targetBarricade = null;
@@ -1001,10 +1102,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         }
       }
       // ---- Swooping Magpie: flies over floor traps and dives at Bazza's head at breakneck speed (never sticky!)
-      if (D.flyer && !P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
+      if (e.type === 'magpie' && !P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
         if (!e.diving) { e.diving = true; ev('magpieDive', { id: e.id, x: e.x, y: e.y, z: e.z }); }
         tx = P.x; tz = P.z;
-      } else if (D.flyer) {
+      } else if (e.type === 'magpie') {
         e.diving = false;
       }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
@@ -1013,6 +1114,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
       if (e.diving) speed *= 1.45;
+      if (shamanPeel) speed *= 1.25;
+      if (chewingTrap) speed *= 0.15;
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
       if (e.stunT > 0 || e.gravyRootT > 0) speed = 0;
@@ -1091,7 +1194,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       else if (D.mass > 3 && e.onGround) trac = e.onWet ? 0.9 : 6;
       const k = Math.min(1, trac * h);
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
-      if (e.onWet && e.onGround) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
+      if (e.onWet && e.onGround && !e.chewTrapId) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
       if (D.flyer) {
         // Swooping Magpie & Shaggy Shaman: fly under carport roofs (never over), unstick from garage/walls
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
@@ -1119,6 +1222,14 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           const hd = Math.hypot(e.x - P.x, e.z - P.z) || 1;
           e.vx = ((e.x - P.x) / hd) * D.speed * 1.25; e.vz = ((e.z - P.z) / hd) * D.speed * 1.25; e.vy = 4.2;
           hurtPlayer(D.diveDmg || 10, e.x, e.z);
+        }
+        if (e.type === 'shaman' && !P.dead && e.stealing <= 0 && e.gravyRootT <= 0) {
+          const hd = Math.hypot(P.x - e.x, P.z - e.z);
+          const dy = e.y - P.y;
+          if (hd <= (D.sacrificeR || 1.35) && dy >= 0.35 && dy <= 5.5) {
+            detonateShaman(e);
+            continue;
+          }
         }
       } else {
         e.vy -= 22 * h;
@@ -1423,8 +1534,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           e.slowT = Math.max(e.slowT, 0.35);
           e.slowMul = Math.min(e.slowMul, 0.42);
         } else if (hz.kind === 'ember' && !ENEMIES[e.type].flyer) {
-          e.burnT = Math.max(e.burnT, 1.0);
-          e.burnDps = Math.max(e.burnDps, hz.dps || 12);
+          if (!e.shielded) {
+            e.burnT = Math.max(e.burnT, 1.0);
+            e.burnDps = Math.max(e.burnDps, hz.dps || 12);
+          }
         }
       }
     }
@@ -1461,7 +1574,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             const ex = e.x - hx, ey = e.y + D.height * 0.5 - hy, ez = e.z - hz, dd = Math.hypot(ex, ey, ez);
             if (dd > blastR + D.radius) continue;
             const f = 1 - 0.45 * clamp(dd / blastR, 0, 1), hd = Math.hypot(ex, ez) || 1;
-            e.stunT = Math.max(e.stunT, stun * f);
+            if (!e.shielded) e.stunT = Math.max(e.stunT, stun * f);
             if (D.boss) ev('shieldBreak', { id: e.id, x: e.x, y: e.y + 1.5, z: e.z });
             damage(e, dmg * f, 'canBomb', { kx: (ex / hd) * knock * f, kz: (ez / hd) * knock * f, ky: (3.5 + ch * 4) * f });
           }
@@ -1580,14 +1693,14 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     if (S.phase === 'wave') S.levelElapsed += h;
     // build / sell / upgrade / wave control
     if (cmd.startWave) startWave();
-    if (cmd.chips) startRain();
+    if (cmd.chips && !(S.player.freezeT > 0)) startRain();
     if (cmd.nextLevel && S.phase === 'levelClear') { nextLevel(); return; }
-    if (cmd.build && cmd.place && !S.player.dead) placeTrap(queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot));
-    if (cmd.build && cmd.sell) {
+    if (cmd.build && cmd.place && !S.player.dead && !(S.player.freezeT > 0)) placeTrap(queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot));
+    if (cmd.build && cmd.sell && !(S.player.freezeT > 0)) {
       const q = queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot);
       if (q.sellId) sellTrap(q.sellId); else ev('deny', { text: 'No trap there to flog' });
     }
-    if (cmd.build && cmd.upgrade && !S.player.dead) {
+    if (cmd.build && cmd.upgrade && !S.player.dead && !(S.player.freezeT > 0)) {
       const q = queryPlacement(cmd.rayO, cmd.rayD, cmd.trap, cmd.rot);
       if (q.upId) upgradeTrap(q.upId); else if (q.sellId) ev('deny', { text: 'Already Tier 3 maxed out!' });
     }
