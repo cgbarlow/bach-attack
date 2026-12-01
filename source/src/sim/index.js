@@ -58,8 +58,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       t: 0, phase: 'build', wave: 0, buildT: ECONOMY.firstBuild, waveT: 0,
       money: ECONOMY.start + P_PERKS.shrapnel * 100, fridge: ECONOMY.fridge, fridgeMax: ECONOMY.fridge,
       player: {
-        x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, onGround: true,
-        yaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
+        x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z,
+        prevX: PLAYER_SPAWN.x, prevY: PLAYER_SPAWN.y, prevZ: PLAYER_SPAWN.z,
+        vx: 0, vy: 0, vz: 0, onGround: true,
+        yaw: PLAYER_SPAWN.yaw, prevYaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
         fireCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, freezeT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9,
       },
@@ -450,7 +452,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function respawnPlayer(msg) {
     const P = S.player;
     const PLAYER_SPAWN = S.layout.playerSpawn;
-    Object.assign(P, { x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z, vx: 0, vy: 0, vz: 0, hp: PLAYER.hp, dead: false, dashT: 0, freezeT: 0 });
+    Object.assign(P, {
+      x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z,
+      prevX: PLAYER_SPAWN.x, prevY: PLAYER_SPAWN.y, prevZ: PLAYER_SPAWN.z,
+      prevYaw: P.yaw, vx: 0, vy: 0, vz: 0, hp: PLAYER.hp, dead: false, dashT: 0, freezeT: 0,
+    });
     if (msg) ev('respawn', { text: msg });
   }
 
@@ -491,6 +497,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   // ------------------------------------------------------------------ player
   function stepPlayer(h, cmd) {
     const P = S.player;
+    P.prevX = P.x; P.prevY = P.y; P.prevZ = P.z; P.prevYaw = P.yaw;
     P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h;
     P.slowT = Math.max(0, (P.slowT || 0) - h);
     P.freezeT = Math.max(0, (P.freezeT || 0) - h);
@@ -1730,7 +1737,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     S.phase = 'build'; S.buildT = ECONOMY.levelBuild;
     planWave();
     respawnPlayer(null);
-    S.player.yaw = S.layout.playerSpawn.yaw;
+    S.player.yaw = S.player.prevYaw = S.layout.playerSpawn.yaw;
     ev('levelStart', { level: S.level, name: S.layout.name, refund });
   }
 

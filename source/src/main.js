@@ -227,7 +227,7 @@ function frame(dt) {
 
   // dramatic slow-mo while the Rain of Chips is called in
   const R = sim.state.rain, timeScale = R.active && R.t < 0.55 ? 0.3 : 1;
-  if (state === 'playing') fixed.advance(dt * timeScale);
+  const alpha = state === 'playing' ? fixed.advance(dt * timeScale) : 1;
   audio.setIntensity(S.phase === 'wave');
   audio.duck(state === 'paused' || state === 'over');
   commentator.duck(state === 'paused');
@@ -243,8 +243,8 @@ function frame(dt) {
   }
   if (overTimer > 0) { overTimer -= dt; if (overTimer <= 0 && state === 'playing') { setState('over'); if (document.pointerLockElement) input.releaseLock(); } }
 
-  view.update(dt, S, ctl, place);
-  if (state === 'title') view.titleCamera(dt); else view.updateCamera(dt, S, ctl);
+  view.update(dt, S, ctl, place, alpha);
+  if (state === 'title') view.titleCamera(dt); else view.updateCamera(dt, S, ctl, alpha);
   if (params.get('cam')) { const c = params.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
   gfx.update(dt, S);
   fx.update(dt, S, camera);

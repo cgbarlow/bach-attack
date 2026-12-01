@@ -141,13 +141,28 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   // ------------------------------------------------------------------ camera rig
-  const o3 = { x: 0, y: 0, z: 0 }, d3 = { x: 0, y: 0, z: 0 };
-  function updateCamera(dt, S, ctl) {
+  const o3 = { x: 0, y: 0, z: 0 }, d3 = { x: 0, y: 0, z: 0 }, _ip = { x: 0, y: 0, z: 0, yaw: 0 };
+  function interpPlayer(P, alpha = 1) {
+    if (P.prevX === undefined || alpha >= 1 || Math.hypot(P.x - P.prevX, P.z - P.prevZ) > 2.5) {
+      _ip.x = P.x; _ip.y = P.y; _ip.z = P.z; _ip.yaw = P.yaw;
+      return _ip;
+    }
+    let dy = (P.yaw - P.prevYaw) % (Math.PI * 2);
+    if (dy > Math.PI) dy -= Math.PI * 2;
+    if (dy < -Math.PI) dy += Math.PI * 2;
+    _ip.x = P.prevX + (P.x - P.prevX) * alpha;
+    _ip.y = P.prevY + (P.y - P.prevY) * alpha;
+    _ip.z = P.prevZ + (P.z - P.prevZ) * alpha;
+    _ip.yaw = P.prevYaw + dy * alpha;
+    return _ip;
+  }
+  function updateCamera(dt, S, ctl, alpha = 1) {
     const P = S.player;
-    const k = Math.min(1, dt * 16), ky = Math.min(1, dt * 9);
-    cam.pivot.x += (P.x - cam.pivot.x) * k;
-    cam.pivot.z += (P.z - cam.pivot.z) * k;
-    cam.pivot.y += (P.y + CAMERA.pivotY - cam.pivot.y) * ky;
+    const ip = interpPlayer(P, alpha);
+    const k = 1 - Math.exp(-22 * dt), ky = 1 - Math.exp(-10 * dt);
+    cam.pivot.x += (ip.x - cam.pivot.x) * k;
+    cam.pivot.z += (ip.z - cam.pivot.z) * k;
+    cam.pivot.y += (ip.y + CAMERA.pivotY - cam.pivot.y) * ky;
     cam.recoil *= Math.max(0, 1 - dt * 12); cam.kick *= Math.max(0, 1 - dt * 8); cam.shake *= Math.max(0, 1 - dt * 6);
     const yaw = ctl.yaw, pitch = (ctl.pitch - cam.recoil) * D2R;
     const cp = Math.cos(pitch);
@@ -192,7 +207,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   // ---- BAZZA: athletic stride, forward articulated arms, & funny Kiwi hero idles
-  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
+  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, walkPh: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
   const BAZZA_IDLE = ['Cold ones are safe with me.', 'Shreddin\' the bach, bro!', 'Come at me, seagulls!', 'Ready when you are, mate.', 'Just warming up the guns.', 'Chur, send \'em!'];
   const BAZZA_HYPE = ['CHUR!', 'Sweet as, bro!', 'Hard out!', 'Too easy!', 'Mean as!', 'Yeah the boys!', 'Ka pai!', 'Get wrecked!', 'Oi oi oi!', 'She\'ll be right!'];
   const BAZZA_HURT = ['OI!', 'Aw, mate!', 'Me mullet!', 'Not the face!', 'Rude!', 'Ow, ya egg!'];
@@ -207,10 +222,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     audio.play('blurt', text.length, 0.3);
   }
 
-  function syncPlayer(dt, S, ctl) {
+  function syncPlayer(dt, S, ctl, alpha = 1) {
     const P = S.player;
-    player.position.set(P.x, P.y, P.z);
-    player.rotation.y = P.yaw;
+    const ip = interpPlayer(P, alpha);
+    player.position.set(ip.x, ip.y, ip.z);
+    player.rotation.y = ip.yaw;
     const frozen = (P.freezeT || 0) > 0 && !P.dead;
     freezeBlock.visible = frozen;
     if (frozen) {
@@ -223,7 +239,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       if (PP.muzzleFlash) PP.muzzleFlash.visible = false;
       if (PP.shakeCan) PP.shakeCan.visible = false;
       if (Math.random() < 0.35) {
-        fx.emit(P.x + (Math.random() - 0.5) * 0.8, P.y + 0.4 + Math.random() * 1.5, P.z + (Math.random() - 0.5) * 0.8, 1, {
+        fx.emit(ip.x + (Math.random() - 0.5) * 0.8, ip.y + 0.4 + Math.random() * 1.5, ip.z + (Math.random() - 0.5) * 0.8, 1, {
           color: ['#6ef7ff', '#24ff7a', '#ffffff'], speed: 0.8, up: 0.6, life: 0.45, size: 0.14, gravity: -0.6,
         });
       }
@@ -232,10 +248,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     }
     PP.body.position.x = 0;
     const sp = Math.hypot(P.vx, P.vz);
-    const ph = t * (sp > 0.5 ? 2.2 + sp * 0.85 : 0);
+    BZ.walkPh = (BZ.walkPh + dt * (sp > 0.35 ? 2.2 + sp * 0.85 : 0)) % (Math.PI * 2);
+    const ph = BZ.walkPh;
     const sw = Math.min(1, sp / 6) * 0.85;
     PP.legs[0].rotation.x = Math.sin(ph) * sw; PP.legs[1].rotation.x = -Math.sin(ph) * sw;
-    const dyaw = Math.atan2(Math.sin(P.yaw - BZ.lastYaw), Math.cos(P.yaw - BZ.lastYaw)); BZ.lastYaw = P.yaw;
+    const dyaw = Math.atan2(Math.sin(ip.yaw - BZ.lastYaw), Math.cos(ip.yaw - BZ.lastYaw)); BZ.lastYaw = ip.yaw;
     // crisp athletic stride + subtle turn banking
     PP.body.rotation.z = Math.sin(ph) * 0.045 * sw - Math.max(-0.14, Math.min(0.14, dyaw * 0.35));
     PP.body.position.y = Math.abs(Math.sin(ph)) * 0.055 * sw;
@@ -1026,10 +1043,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     }
   }
 
-  function update(dt, S, ctl, q) {
+  function update(dt, S, ctl, q, alpha = 1) {
     t += dt;
     hitMark = Math.max(0, hitMark - dt);
-    syncPlayer(dt, S, ctl);
+    syncPlayer(dt, S, ctl, alpha);
     syncEnemies(dt, S);
     syncTraps(dt, S);
     updateGhost(ctl, q);
