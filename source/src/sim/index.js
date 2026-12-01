@@ -9,7 +9,7 @@
 // The renderer never mutates state; the controller only talks to the sim through cmd.
 import {
   PLAYER, WEAPONS, FIZZ, TRAPS, TRAP_BY_ID, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
-  WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS, WAVE_MUTATORS,
+  WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS, WAVE_MUTATORS, BOONS, BOON_EVERY,
 } from '../contracts.js';
 import { boxes, heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
 import { classicLevel, generateLevel } from './levelgen.js';
@@ -33,36 +33,43 @@ export function blankCmd() {
   };
 }
 
-export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
+export function createSim({ seed = 4207, classic = false, perks = null, mode = 'campaign' } = {}) {
   let rng = mulberry32(seed);
   let S;
   let P_PERKS = Object.assign({ shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 }, perks || {});
-  const trapCost = (T) => (T.id === 'barricade' ? Math.max(50, T.cost - P_PERKS.cheapCade * 15) : T.cost);
-  const cdScale = () => Math.pow(0.92, P_PERKS.trapCd);
-  const fizzMax = () => FIZZ.max + P_PERKS.fizzMax * 20;
-  const fizzRegen = () => FIZZ.regen + P_PERKS.fizzMax * 2;
+  const bn = (id) => (S && S.boons && S.boons[id]) || 0; // current run boon rank
+  const trapCost = (T) => {
+    const base = T.id === 'barricade' ? Math.max(50, T.cost - P_PERKS.cheapCade * 15) : T.cost;
+    return bn('discount') ? Math.round(base * (1 - 0.1 * bn('discount'))) : base;
+  };
+  const cdScale = () => Math.pow(0.92, P_PERKS.trapCd) * Math.pow(0.9, bn('trapCd'));
+  const fizzMax = () => FIZZ.max + P_PERKS.fizzMax * 20 + bn('fizzRegen') * 15;
+  const fizzRegen = () => (FIZZ.regen + P_PERKS.fizzMax * 2) * (1 + 0.3 * bn('fizzRegen'));
+  const hpMax = () => PLAYER.hp + bn('hp') * 25;
   let navNext = new Map();
 
   function setPerks(next) {
     P_PERKS = Object.assign({ shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 }, next || {});
   }
 
-  function reset(nextPerks, nextSeed) {
+  function reset(nextPerks, nextSeed, nextMode) {
     if (nextPerks) setPerks(nextPerks);
     if (nextSeed !== undefined) seed = nextSeed;
+    if (nextMode) mode = nextMode;
     rng = mulberry32(seed);
     const layout = classic ? classicLevel() : generateLevel(1, seed);
     setLevelBoxes(layout.boxes);
     const PLAYER_SPAWN = layout.playerSpawn;
     S = {
-      layout, level: 1, levelT: 0, levelElapsed: 0, levelRating: 0,
+      layout, level: 1, levelT: 0, levelElapsed: 0, levelRating: 0, mode, seed, levelsCleared: 0,
+      boons: {}, boonOffer: null, boonsPicked: 0,
       t: 0, phase: 'build', wave: 0, buildT: ECONOMY.firstBuild, waveT: 0,
       money: ECONOMY.start + P_PERKS.shrapnel * 100, fridge: ECONOMY.fridge, fridgeMax: ECONOMY.fridge,
       player: {
         x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z,
         prevX: PLAYER_SPAWN.x, prevY: PLAYER_SPAWN.y, prevZ: PLAYER_SPAWN.z,
         vx: 0, vy: 0, vz: 0, onGround: true,
-        yaw: PLAYER_SPAWN.yaw, prevYaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
+        yaw: PLAYER_SPAWN.yaw, prevYaw: PLAYER_SPAWN.yaw, hp: PLAYER.hp, hpMax: PLAYER.hp, dead: false, respawnT: 0, dashT: 0, dashCd: 0, dashX: 0, dashZ: 0,
         fireCd: 0, weapon: 'fizz', fizz: fizzMax(), fizzMax: fizzMax(), slowT: 0, freezeT: 0, shakeT: 0, shakeSfxT: 0, throwT: -9,
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9,
       },
@@ -319,9 +326,34 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     }
   }
 
+  // ------------------------------------------------------------------ roguelite boons
+  function offerBoons() {
+    const pool = BOONS.filter((b) => (S.boons[b.id] || 0) < b.max);
+    const pick = [];
+    while (pick.length < 3 && pool.length) pick.push(pool.splice(Math.floor(rng() * pool.length), 1)[0].id);
+    S.boonOffer = pick;
+    ev('boonOffer', { ids: pick });
+  }
+  function chooseBoon(i) {
+    if (!S.boonOffer) return false;
+    const id = S.boonOffer[clamp(i | 0, 0, S.boonOffer.length - 1)];
+    S.boonOffer = null;
+    S.boons[id] = (S.boons[id] || 0) + 1;
+    S.boonsPicked++;
+    const P = S.player;
+    if (id === 'restock') { S.fridgeMax += 2; S.fridge = Math.min(S.fridgeMax, S.fridge + 5); }
+    else if (id === 'cash') S.money += 400;
+    else if (id === 'hp') { P.hpMax = hpMax(); P.hp = Math.min(P.hpMax, P.hp + 25); }
+    else if (id === 'fizzRegen') { P.fizzMax = fizzMax(); }
+    const B = BOONS.find((b) => b.id === id);
+    ev('boonPicked', { id, name: B.name, rank: S.boons[id] });
+    return true;
+  }
+
   // ------------------------------------------------------------------ waves
   function startWave() {
     if (S.phase !== 'build') return;
+    if (S.boonOffer) chooseBoon(0); // headless / impatient: take the first card
     const bonus = Math.floor(S.buildT * ECONOMY.earlyPerSec);
     if (bonus > 0 && S.wave > 0) { S.money += bonus; ev('msg', { text: `Early start: +${bonus} shrapnel`, small: true }); }
     const W = S.nextWave;
@@ -431,11 +463,13 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         else if (dot > 0.25) mult *= 2.0; // backstab weak spot!
       }
     }
+    if (dmg > 0 && bn('trapDmg') && isTrapTag(src)) mult *= 1 + 0.15 * bn('trapDmg');
+    if (dmg > 0 && bn('fizzDmg') && (src === 'fizz' || src === 'pie' || src === 'canBomb')) mult *= 1 + 0.2 * bn('fizzDmg');
     const finalDmg = dmg * mult;
     e.hp -= finalDmg; e.hurtT = S.t;
     if (o && (o.kx || o.kz || o.ky)) {
       const m = D.mass;
-      const km = S.mutator?.knockMul || 1;
+      const km = (S.mutator?.knockMul || 1) * (1 + 0.2 * bn('knock'));
       e.vx += ((o.kx || 0) * km) / m; e.vz += ((o.kz || 0) * km) / m; e.vy += ((o.ky || 0) * km) / Math.sqrt(m);
       if (o.ky && e.vy > 0.5) e.onGround = false;
     }
@@ -451,11 +485,11 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     const D = ENEMIES[e.type];
     // charge the Rain of Chips (chip kills don't count, or it would recharge itself)
     if (how !== 'chips' && !S.rain.active && S.chipMeter < CHIPS.need) {
-      S.chipMeter = Math.min(CHIPS.need, S.chipMeter + CHIPS.points[e.type]);
+      S.chipMeter = Math.min(CHIPS.need, S.chipMeter + CHIPS.points[e.type] * (1 + 0.25 * bn('chips')));
       if (S.chipMeter >= CHIPS.need) ev('chipsReady', {});
     }
     const chainMult = e.chain.length >= 4 ? 2.0 : e.chain.length === 3 ? 1.5 : 1.0;
-    const bounty = Math.round(D.bounty * chainMult * (e.bountyMul || 1) * (S.mutator?.bountyMul || 1));
+    const bounty = Math.round(D.bounty * chainMult * (e.bountyMul || 1) * (S.mutator?.bountyMul || 1) * (1 + 0.15 * bn('bounty')));
     S.money += bounty; S.stats.kills++;
     if (how === 'pit') S.stats.yeets++;
     if (e.chain.length >= 2) S.player.fizz = Math.min(S.player.fizzMax, S.player.fizz + FIZZ.comboGain);
@@ -497,7 +531,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     Object.assign(P, {
       x: PLAYER_SPAWN.x, y: PLAYER_SPAWN.y, z: PLAYER_SPAWN.z,
       prevX: PLAYER_SPAWN.x, prevY: PLAYER_SPAWN.y, prevZ: PLAYER_SPAWN.z,
-      prevYaw: P.yaw, vx: 0, vy: 0, vz: 0, hp: PLAYER.hp, dead: false, dashT: 0, freezeT: 0,
+      prevYaw: P.yaw, vx: 0, vy: 0, vz: 0, hp: hpMax(), hpMax: hpMax(), dead: false, dashT: 0, freezeT: 0,
     });
     if (msg) ev('respawn', { text: msg });
   }
@@ -651,7 +685,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       P.shakeT = 0;
     }
     P.fizz = Math.min(P.fizzMax, P.fizz + fizzRegen() * h);
-    if (S.t - P.lastHurt > PLAYER.regenDelay) P.hp = Math.min(PLAYER.hp, P.hp + PLAYER.regen * h);
+    if (S.t - P.lastHurt > PLAYER.regenDelay) P.hp = Math.min(P.hpMax || PLAYER.hp, P.hp + PLAYER.regen * h);
   }
 
   // ------------------------------------------------------------------ traps
@@ -1867,17 +1901,25 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         S.money += bonus;
         ev('waveClear', { wave: S.wave, bonus });
         S.wave++;
-        if (S.wave >= WAVES_PER_LEVEL) {
+        if (S.mode !== 'endless' && S.wave >= WAVES_PER_LEVEL) {
           const ff = S.fridge / S.fridgeMax;
           const beerPts = ff >= 0.85 ? 3 : ff >= 0.5 ? 2 : 1;
           const par = WAVES_PER_LEVEL * ECONOMY.parWaveSec;
           const timePts = S.levelElapsed <= par ? 2 : S.levelElapsed <= par * 1.35 ? 1 : 0;
           const tinnies = Math.min(5, Math.max(1, beerPts + timePts));
           S.levelRating = tinnies;
+          S.levelsCleared++;
           S.phase = 'levelClear'; S.levelT = 4.5;
           ev('levelClear', { level: S.level, tinnies, fridge: S.fridge, fridgeMax: S.fridgeMax, elapsed: S.levelElapsed });
         }
-        else { S.phase = 'build'; S.buildT = ECONOMY.build; planWave(); }
+        else {
+          S.phase = 'build'; S.buildT = ECONOMY.build; planWave();
+          if (S.mode === 'endless' && S.wave % WAVES_PER_LEVEL === 0) {
+            S.fridge = Math.min(S.fridgeMax, S.fridge + ECONOMY.restock);
+            ev('msg', { text: `Wave ${S.wave} survived! The dairy restocked +${ECONOMY.restock} beers` });
+          }
+          if (S.wave % BOON_EVERY === 0) offerBoons();
+        }
       }
     } else if (S.phase === 'levelClear') {
       S.levelT -= h;
@@ -1905,18 +1947,19 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     respawnPlayer(null);
     S.player.yaw = S.player.prevYaw = S.layout.playerSpawn.yaw;
     ev('levelStart', { level: S.level, name: S.layout.name, refund });
+    offerBoons();
   }
 
   // the upcoming wave is decided at the start of each build phase (deterministic per level seed) so the HUD can preview it
   function planWave() {
     const d = waveDifficulty(S.level, S.wave);
-    S.nextWave = waveFor(d, mulberry32((S.layout.seed * 31 + d * 977) | 0), S.wave === WAVES_PER_LEVEL - 1);
+    S.nextWave = waveFor(d, mulberry32((S.layout.seed * 31 + d * 977) | 0), S.mode === 'endless' ? S.wave % WAVES_PER_LEVEL === WAVES_PER_LEVEL - 1 : S.wave === WAVES_PER_LEVEL - 1);
     S.waveDef = S.nextWave;
   }
 
   function drainEvents() { const e = S.events; S.events = []; return e; }
 
-  const sim = { state: null, get iq() { return iq(); }, reset, step, drainEvents, queryPlacement, raycastAll, sellTrap, upgradeTrap, setPerks, startWave, nextLevel };
+  const sim = { state: null, get iq() { return iq(); }, reset, step, drainEvents, queryPlacement, raycastAll, sellTrap, upgradeTrap, setPerks, startWave, nextLevel, chooseBoon };
   reset();
   return sim;
 }

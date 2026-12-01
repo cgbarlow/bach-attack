@@ -1,5 +1,6 @@
 // Minimal DOM HUD. Reads sim state (never writes it); main.js forwards UI actions through callbacks.
-import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, WORKBENCH_PERKS } from './contracts.js';
+import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, WORKBENCH_PERKS, BOONS, OUTFITS, ACHIEVEMENTS } from './contracts.js';
+import { dateKey, outfitUnlocked, wavesSurvived } from './meta.js';
 
 const ICON = { gull: '🐦', magpie: '🐦‍⬛', shaman: '🪶', possum: '🐾', raider: '🐏', mower: '🚜', boss: '👷' };
 
@@ -14,6 +15,8 @@ export function createHUD(root) {
     over: root.querySelector('#over'),
     levelClear: root.querySelector('#levelClear'),
     workbench: root.querySelector('#workbench'),
+    boon: root.querySelector('#boon'),
+    records: root.querySelector('#records'),
   };
   const cache = {};
   const set = (k, v, html) => { if (cache[k] === v) return; cache[k] = v; if (html) els[k].innerHTML = v; else els[k].textContent = v; };
@@ -36,7 +39,9 @@ export function createHUD(root) {
     screens.over.hidden = name !== 'over';
     screens.levelClear.hidden = name !== 'levelClear';
     screens.workbench.hidden = name !== 'workbench';
-    screens.hud.hidden = name === 'title' || name === 'workbench' || name === 'levelClear';
+    screens.boon.hidden = name !== 'boon';
+    screens.records.hidden = name !== 'records';
+    screens.hud.hidden = name === 'title' || name === 'workbench' || name === 'levelClear' || name === 'boon' || name === 'records';
   }
 
   let calloutRaf = 0, bannerRaf = 0, comRaf = 0;
@@ -159,7 +164,8 @@ export function createHUD(root) {
 
   function update(dt, S, v) {
     const P = S.player, W = S.waveDef;
-    set('waveNo', `LVL ${S.level} · WAVE ${Math.min(S.wave + 1, WAVES_PER_LEVEL)}/${WAVES_PER_LEVEL}`);
+    const wLbl = S.mode === 'endless' ? `♾️ ENDLESS · WAVE ${S.wave + 1}` : S.mode === 'daily' ? `📅 DAILY · WAVE ${Math.min(S.wave + 1, WAVES_PER_LEVEL)}/${WAVES_PER_LEVEL}` : `LVL ${S.level} · WAVE ${Math.min(S.wave + 1, WAVES_PER_LEVEL)}/${WAVES_PER_LEVEL}`;
+    set('waveNo', wLbl);
     set('waveName', W.name);
     const iq = Math.round(Math.min(0.9, Math.max(0, (S.level - 1) * 0.16 + S.wave * 0.015 - 0.04)) * 100);
     set('levelName', `${S.layout.name} · PEST IQ ${iq}${iq >= 50 ? ' 🧠' : ''}`);
@@ -184,7 +190,7 @@ export function createHUD(root) {
     const ff = S.fridge / S.fridgeMax;
     setStyle('fridgeW', els.fridgeBar, 'width', (ff * 100).toFixed(1) + '%');
     els.fridgeBar.classList.toggle('low', ff < 0.35);
-    setStyle('hpW', els.hpBar, 'width', ((P.hp / PLAYER.hp) * 100).toFixed(1) + '%');
+    setStyle('hpW', els.hpBar, 'width', ((P.hp / (P.hpMax || PLAYER.hp)) * 100).toFixed(1) + '%');
     setStyle('fizzW', els.fizzBar, 'width', (((P.fizz || 0) / (P.fizzMax || 100)) * 100).toFixed(1) + '%');
     const sh = P.shakeT > 0;
     els.shakeGauge.hidden = !sh;
@@ -246,12 +252,55 @@ export function createHUD(root) {
     els.splat.style.opacity = Math.min(1, splatT / 1.2).toFixed(2);
   }
 
-  function gameOver(S) {
-    let best = S.level;
-    try { best = Math.max(best, +(localStorage.getItem('bach.best') || 0)); localStorage.setItem('bach.best', String(best)); } catch {}
+  function gameOver(S, res) {
+    const score = res ? res.score : 0;
+    const ws = wavesSurvived(S);
     set('overTitle', 'YEAH, NAH…');
     set('overSub', `The pests cleaned out the fridge at ${S.layout.name}. Harden up and have another crack.`);
-    set('overStats', `<span>Level reached</span><b>${S.level}</b><span>Best level ever</span><b>${best}</b><span>Waves survived</span><b>${(S.level - 1) * WAVES_PER_LEVEL + S.wave}</b><span>Pests sorted</span><b>${S.stats.kills}</b><span>Yeeted into the compost</span><b>${S.stats.yeets}</b><span>Trap combos</span><b>${S.stats.combos}</b><span>Best combo streak</span><b>${S.combo.best}</b><span>Beers left</span><b>${S.fridge}</b>`, true);
+    set('overScore', `SCORE ${score.toLocaleString()}${res && res.isBest ? ' · NEW BEST!' : ''}`);
+    const extra = S.mode === 'daily' && res ? `<span>Daily Best</span><b>${res.dailyBest.toLocaleString()}</b><span>Daily Streak</span><b>🔥 ${res.streak}</b>` : S.mode === 'endless' ? `<span>Mode</span><b>Endless</b>` : `<span>Level reached</span><b>${S.level}</b>`;
+    set('overStats', `${extra}<span>Waves survived</span><b>${ws}</b><span>Pests sorted</span><b>${S.stats.kills}</b><span>Yeeted into the compost</span><b>${S.stats.yeets}</b><span>Trap combos</span><b>${S.stats.combos}</b><span>Best combo streak</span><b>${S.combo.best}</b><span>Beers left</span><b>${Math.max(0, S.fridge)}</b>`, true);
+    if (els.overAch) els.overAch.innerHTML = res && res.newAch && res.newAch.length ? res.newAch.map((a) => `<span>🎖️ ${a.name} (+${a.reward} 🍺)</span>`).join('') : '';
+  }
+
+  function showBoon(S) {
+    const ids = S.boonOffer || [];
+    set('boonTitle', `WAVE ${S.wave} SORTED — PICK A BOON`);
+    els.boonGrid.innerHTML = ids.map((id, i) => {
+      const b = BOONS.find((x) => x.id === id);
+      const rank = S.boons[id] || 0;
+      const rankTxt = b.instant ? 'Instant' : `Rank ${rank + 1}/${b.max}`;
+      return `<button class="boon-card" data-act="pickBoon" data-idx="${i}"><div class="boon-ico">${b.icon}</div><div class="boon-name">${b.name}</div><div class="boon-desc">${b.desc} · ${rankTxt}</div><div class="boon-key">Press ${i + 1}</div></button>`;
+    }).join('');
+    const owned = Object.entries(S.boons || {}).map(([id, r]) => { const b = BOONS.find((x) => x.id === id); return b ? `${b.icon} ${b.name}${r > 1 ? ` ×${r}` : ''}` : ''; }).filter(Boolean);
+    set('boonOwned', owned.length ? `Active this run: ${owned.join(' · ')}` : 'First upgrade of the run!');
+  }
+
+  function renderTitle(meta) {
+    const today = dateKey();
+    const d = meta.daily[today];
+    set('titleTinnies', String(meta.tinnies));
+    set('titleDaily', d ? `✓ ${d.best.toLocaleString()} · 🔥${meta.streak}` : `🔥 ${meta.streak}`);
+    set('titleEndless', `Best: W${meta.endlessBest}`);
+  }
+
+  function renderRecords(meta) {
+    els.recScores.innerHTML = meta.scores.length
+      ? meta.scores.map((s, i) => `<li><span>#${i + 1} ${s.mode === 'daily' ? '📅' : s.mode === 'endless' ? '♾️' : '🏠'} L${s.level} W${s.wave} (${s.date})</span><b>${s.score.toLocaleString()}</b></li>`).join('')
+      : '<li><span>No runs recorded yet — get stuck in!</span><b>—</b></li>';
+    set('recSummary', `Lifetime: ${meta.life.runs} runs · ${meta.life.kills} sorted · ${meta.life.yeets} yeeted · Endless Best W${meta.endlessBest} · Streak 🔥${meta.streak}`);
+    els.recOutfits.innerHTML = OUTFITS.map((o) => {
+      const ok = outfitUnlocked(meta, o);
+      const sel = meta.outfit === o.id;
+      const req = o.unlock ? (ACHIEVEMENTS.find((a) => a.id === o.unlock)?.name || o.unlock) : 'Starter';
+      return `<button class="outfit-card ${sel ? 'sel' : ''} ${ok ? '' : 'locked'}" data-act="pickOutfit" data-outfit="${o.id}" ${ok ? '' : 'disabled'}><div class="outfit-sw"><i style="background:${o.shirt}"></i><i style="background:${o.shorts}"></i><i style="background:${o.cap}"></i><i style="background:${o.trim}"></i></div><b>${o.name}</b><span>${sel ? 'Equipped' : ok ? 'Click to equip' : `🔒 ${req}`}</span></button>`;
+    }).join('');
+    const done = Object.keys(meta.ach).length;
+    set('recAchCount', `(${done}/${ACHIEVEMENTS.length})`);
+    els.recAch.innerHTML = ACHIEVEMENTS.map((a) => {
+      const ok = !!meta.ach[a.id];
+      return `<div class="ach-row ${ok ? 'done' : ''}"><div><b>${ok ? '✅' : '🔒'} ${a.name}</b><span>${a.desc}</span></div><b>+${a.reward} 🍺</b></div>`;
+    }).join('');
   }
 
   function showLevelClear(S, meta) {
@@ -276,5 +325,5 @@ export function createHUD(root) {
     }).join('');
   }
 
-  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, speech, splat, commentary, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
+  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
 }

@@ -68,9 +68,11 @@ export function makePlayer() {
   const root = new Group(), body = pivot(root, 0, 0, 0);
   const skin = M('#c98a62', { roughness: 0.58 });
   const tat = TM('tatSkin', () => new MeshStandardMaterial({ map: TEX.tattooSkin(), roughness: 0.6 }));
-  const shirt = M('#0a0b0d', { roughness: 0.82 }), shorts = M('#263242', { roughness: 0.88 }), boot = M('#16181a', { roughness: 0.38 });
+  const OWN = (color, o) => stylizeMat(new MeshStandardMaterial({ color, roughness: 0.7, ...o }), 'sty_std', 0.24, 0.16); // per-player, recolourable
+  const shirt = OWN('#0a0b0d', { roughness: 0.82 }), shorts = OWN('#263242', { roughness: 0.88 }), boot = M('#16181a', { roughness: 0.38 });
   const redBand = M('#d82424', { roughness: 0.35 }), leather = M('#5a3a1e', { roughness: 0.7 }), brass = M('#c8a040', { metalness: 0.9, roughness: 0.28 });
-  const hair = M('#382414', { roughness: 0.95 }), capBlue = M('#1d4e89', { roughness: 0.8 }), capGold = M('#f2c41f', { roughness: 0.45 });
+  const hair = M('#382414', { roughness: 0.95 }), capBlue = OWN('#1d4e89', { roughness: 0.8 }), capGold = OWN('#f2c41f', { roughness: 0.45 });
+  root.userData.outfit = { shirt, shorts, cap: capBlue, trim: capGold };
   const swandriMat = TM('swandri', () => new MeshStandardMaterial({ map: TEX.swandri(), roughness: 0.9 }));
 
   // legs + iconic NZ Red Band gumboots
@@ -228,6 +230,13 @@ export function makePlayer() {
   gun.add(muzzleFlash);
   root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, foreR, foreL, hammer, eyes, mullet, flannelL, flannelR, shakeCan, joint, jointGlow, lighter, lighterFlame, gumBubble };
   return root;
+}
+
+// recolour Bazza's kit from an OUTFITS entry ({ shirt, shorts, cap, trim })
+export function applyOutfit(root, o) {
+  const m = root && root.userData.outfit;
+  if (!m || !o) return;
+  for (const k of ['shirt', 'shorts', 'cap', 'trim']) if (o[k]) m[k].color.set(o[k]);
 }
 
 export function makeCanBomb() {

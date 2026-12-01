@@ -186,6 +186,51 @@ export const WORKBENCH_PERKS = [
   { id: 'chipsLen', name: 'Extra Scoop', desc: '+1.0s Rain of Chips duration per rank', max: 3, costs: [1, 2, 3] },
 ];
 
+// ---------------------------------------------------------------- roguelite run boons (pick 1 of 3 every BOON_EVERY waves)
+export const BOON_EVERY = 2;
+export const BOONS = [
+  { id: 'trapDmg', icon: '🔧', name: 'No. 8 Wire Upgrade', desc: '+15% trap damage', max: 5 },
+  { id: 'trapCd', icon: '🌀', name: 'Duct-Tape Springs', desc: '-10% trap cooldowns', max: 4 },
+  { id: 'bounty', icon: '💰', name: 'Op-Shop Haggler', desc: '+15% shrapnel from every kill', max: 5 },
+  { id: 'fizzDmg', icon: '🥤', name: 'Extra Fizzy L&P', desc: '+20% Fizz, pie & can damage', max: 5 },
+  { id: 'fizzRegen', icon: '♻️', name: 'Bottomless Bottle', desc: '+15 max Fizz & +30% Fizz regen', max: 4 },
+  { id: 'discount', icon: '🏷️', name: 'Mates Rates', desc: '-10% trap & upgrade prices', max: 3 },
+  { id: 'chips', icon: '🍟', name: 'Chippie Loyalty Card', desc: 'Rain of Chips charges 25% faster', max: 3 },
+  { id: 'knock', icon: '💨', name: 'Big Yeet Energy', desc: '+20% knockback on everything', max: 3 },
+  { id: 'hp', icon: '🥧', name: 'Mince & Cheese Pie', desc: '+25 max HP for Bazza', max: 3 },
+  { id: 'restock', icon: '🍺', name: 'Dairy Run', desc: 'Instantly +5 beers in the fridge (and +2 max)', max: 99, instant: true },
+  { id: 'cash', icon: '🎟️', name: 'Lotto Scratchie', desc: 'Instantly +400 shrapnel', max: 99, instant: true },
+];
+
+// ---------------------------------------------------------------- Bazza's wardrobe (cosmetic unlocks)
+export const OUTFITS = [
+  { id: 'classic', name: 'Classic Bazza', shirt: '#0a0b0d', shorts: '#263242', cap: '#1d4e89', trim: '#f2c41f', unlock: null },
+  { id: 'allBlacks', name: 'All Blacks Away Kit', shirt: '#050505', shorts: '#050505', cap: '#0a0a0a', trim: '#f4f4f4', unlock: 'yeet100' },
+  { id: 'hiVis', name: 'Council Hi-Vis', shirt: '#d8ff1a', shorts: '#263242', cap: '#ff7a00', trim: '#d0d0d0', unlock: 'lvl3' },
+  { id: 'hawaiian', name: 'Boxing Day Hawaiian', shirt: '#e84d8a', shorts: '#f2e3c0', cap: '#2bb3a3', trim: '#ffd21f', unlock: 'kills1000' },
+  { id: 'camo', name: 'Duck-Shooting Camo', shirt: '#4a5a32', shorts: '#3a3524', cap: '#2e3a22', trim: '#a08850', unlock: 'endless25' },
+  { id: 'sunset', name: 'Raglan Sunset', shirt: '#ff6a3d', shorts: '#3a2a5a', cap: '#ffb03a', trim: '#7a2a8a', unlock: 'streak3' },
+  { id: 'pink', name: 'Pink Shirt Day', shirt: '#ff8fc8', shorts: '#263242', cap: '#ffffff', trim: '#ff3d8f', unlock: 'runs10' },
+  { id: 'gold', name: 'Golden Tinny Legend', shirt: '#c8a020', shorts: '#1a1a1a', cap: '#f2c41f', trim: '#ffffff', unlock: 'combo25' },
+];
+
+// ---------------------------------------------------------------- achievements (Golden Tinny rewards; some unlock outfits)
+export const ACHIEVEMENTS = [
+  { id: 'firstClear', name: 'Sorted, Mate', desc: 'Clear your first level', reward: 2 },
+  { id: 'lvl3', name: 'Bach Hopper', desc: 'Reach level 3 in one run', reward: 3 },
+  { id: 'perfect', name: 'Five Tinny Arvo', desc: 'Clear a level with a 5-tinny rating', reward: 3 },
+  { id: 'combo10', name: 'Combo Cobber', desc: 'Hit a ×10 combo streak', reward: 2 },
+  { id: 'combo25', name: 'Chain Reaction Legend', desc: 'Hit a ×25 combo streak', reward: 4 },
+  { id: 'yeet100', name: 'Compost Connoisseur', desc: 'Yeet 100 pests into pits (lifetime)', reward: 2 },
+  { id: 'kills1000', name: 'Pest Control Professional', desc: 'Sort 1,000 pests (lifetime)', reward: 3 },
+  { id: 'endless10', name: 'Long Weekend', desc: 'Survive 10 waves in Endless', reward: 2 },
+  { id: 'endless25', name: 'Never-Ending Summer', desc: 'Survive 25 waves in Endless', reward: 4 },
+  { id: 'daily1', name: 'Bach of the Day', desc: 'Finish a Daily Challenge', reward: 1 },
+  { id: 'streak3', name: 'Regular at the Bach', desc: 'Play the Daily 3 days in a row', reward: 3 },
+  { id: 'boons5', name: 'Kitted Out', desc: 'Pick 5 boons in a single run', reward: 1 },
+  { id: 'runs10', name: 'Harden Up', desc: 'Play 10 runs', reward: 2 },
+];
+
 // difficulty d = (level-1)*7 + wave: the handcrafted WAVES first, then generated waves that keep escalating
 export function waveFor(d, rnd, bossWave) {
   if (d < WAVES.length) return WAVES[d];

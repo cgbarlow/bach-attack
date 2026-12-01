@@ -88,7 +88,10 @@
     </div>
     <nav class="menu">
       <button class="btn btn-primary" data-act="start">Let's Go, Bro</button>
+      <button class="btn btn-daily" data-act="daily">📅 Daily Challenge <span class="badge" data-bind="titleDaily">🔥 0</span></button>
+      <button class="btn" data-act="endless">♾️ Endless Survival <span class="badge" data-bind="titleEndless">Best: 0</span></button>
       <button class="btn" data-act="workbench">MitarTin Workbench (<span data-bind="titleTinnies">0</span> 🍺)</button>
+      <button class="btn" data-act="records">🏆 Hall of Fame · Wardrobe · Achievements</button>
     </nav>
     <p class="hint">🎵 Click anywhere for music · Click the game to capture the mouse (or right-drag to orbit if your browser won't let it) · WASD · LMB fire · RMB alt-fire · Wheel swap · B build · 1–9 traps · E/U upgrade · G send the next wave</p>
   </section>
@@ -111,6 +114,33 @@
     <nav class="menu"><button class="btn btn-primary" data-act="wbBack">Back</button></nav>
   </section>
 
+  <section id="boon" class="screen screen-boon" hidden>
+    <h2 class="screen-heading" data-bind="boonTitle">PICK A BOON</h2>
+    <p class="sub">Choose one upgrade for this run · click a card or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></p>
+    <div class="boon-grid" data-bind="boonGrid"></div>
+    <p class="sub boon-owned" data-bind="boonOwned"></p>
+  </section>
+
+  <section id="records" class="screen screen-records" hidden>
+    <h2 class="screen-heading">Hall of Fame</h2>
+    <div class="records-cols">
+      <div class="records-col">
+        <h3>🏆 Top Runs</h3>
+        <ol class="score-list" data-bind="recScores"></ol>
+        <p class="sub" data-bind="recSummary"></p>
+      </div>
+      <div class="records-col">
+        <h3>👕 Bazza's Wardrobe</h3>
+        <div class="outfit-grid" data-bind="recOutfits"></div>
+      </div>
+      <div class="records-col">
+        <h3>🎖️ Achievements <span data-bind="recAchCount"></span></h3>
+        <div class="ach-list" data-bind="recAch"></div>
+      </div>
+    </div>
+    <nav class="menu"><button class="btn btn-primary" data-act="recBack">Back</button></nav>
+  </section>
+
   <section id="pause" class="screen screen-pause" hidden>
     <h2 class="screen-heading">Smoko</h2>
     <p class="sub">Game paused — the pests are also on a tea break.</p>
@@ -129,8 +159,14 @@
   <section id="over" class="screen screen-over" hidden>
     <h2 class="screen-heading" data-bind="overTitle"></h2>
     <p class="sub" data-bind="overSub"></p>
+    <div class="score-big" data-bind="overScore"></div>
     <div class="stats" data-bind="overStats"></div>
-    <nav class="menu"><button class="btn btn-primary" data-act="restart">Go Again (Enter)</button></nav>
+    <div class="ach-pop" data-bind="overAch"></div>
+    <nav class="menu">
+      <button class="btn btn-primary" data-act="restart">Go Again (Enter)</button>
+      <button class="btn" data-act="share">📋 Share Result</button>
+      <button class="btn" data-act="menu">Main Menu</button>
+    </nav>
   </section>
 </div>
 

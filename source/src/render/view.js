@@ -1,7 +1,7 @@
 // View: mirrors sim.state into three.js objects every frame, runs the third-person camera rig (sphere-swept so walls
 // and beams push it in), and turns sim events into particles, sounds and HUD pops. Never mutates the sim.
 import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, RingGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending, DoubleSide } from 'three';
-import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal } from './models.js';
+import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal, applyOutfit } from './models.js';
 import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID, AFFIXES } from '../contracts.js';
 import { sweepSphere, heightAt } from '../sim/world.js';
 import { TEX } from './textures.js';
@@ -1530,5 +1530,5 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     audio.setMower(near < 40 ? 1 - near / 40 : 0);
   }
 
-  return { update, updateCamera, titleCamera, handle, reset, cam, BZ, get hitMark() { return hitMark; } };
+  return { update, updateCamera, titleCamera, handle, reset, cam, BZ, setOutfit: (o) => applyOutfit(player, o), get hitMark() { return hitMark; } };
 }

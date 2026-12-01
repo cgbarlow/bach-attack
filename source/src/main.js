@@ -17,26 +17,9 @@ import { createGamepad } from './gamepad.js';
 import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
-import { CAMERA, TRAPS, WORKBENCH_PERKS } from './contracts.js';
+import { CAMERA, TRAPS, WORKBENCH_PERKS, OUTFITS } from './contracts.js';
+import { loadMeta, saveMeta, dailySeed, dateKey, checkAchievements, finalizeRun, shareText, outfitUnlocked } from './meta.js';
 
-const META_KEY = 'bach.meta';
-function loadMeta() {
-  const def = { tinnies: 0, perks: { shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 } };
-  try {
-    const raw = JSON.parse(localStorage.getItem(META_KEY) || 'null');
-    if (raw && Number.isFinite(raw.tinnies) && raw.tinnies >= 0) {
-      def.tinnies = Math.floor(raw.tinnies);
-      if (raw.perks && typeof raw.perks === 'object') {
-        for (const p of WORKBENCH_PERKS) {
-          const v = raw.perks[p.id];
-          if (Number.isFinite(v)) def.perks[p.id] = Math.max(0, Math.min(p.max, Math.floor(v)));
-        }
-      }
-    }
-  } catch {}
-  return def;
-}
-function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch {} }
 const meta = loadMeta();
 
 const params = new URLSearchParams(location.search);
@@ -105,12 +88,36 @@ function resume() {
   setState('playing');
   input.requestLock();
 }
-let wbReturn = 'title';
-function restart() {
-  sim.reset(meta.perks, params.get('seed') ? undefined : randomSeed()); view.reset(); fixed.reset(); commentator.reset();
+let wbReturn = 'title', lastRunRes = null;
+function applyCurrentOutfit() { view.setOutfit(OUTFITS.find((o) => o.id === meta.outfit) || OUTFITS[0]); }
+function startMode(mode) {
+  const s = mode === 'daily' ? dailySeed() : (params.get('seed') ? +params.get('seed') : randomSeed());
+  sim.reset(meta.perks, s, mode); view.reset(); fixed.reset(); commentator.reset();
   cmd = blankCmd();
   Object.assign(ctl, { yaw: sim.state.layout.playerSpawn.yaw, pitch: 12, build: false, trap: 0, rot: 0 });
-  overTimer = 0;
+  overTimer = 0; lastRunRes = null;
+  audio.init();
+  audio.levelMusic();
+  setState('playing');
+  input.requestLock();
+  if (mode === 'daily') hud.banner(`DAILY CHALLENGE · ${dateKey()}`, 'Same maze for everyone today — one shot at glory!', '#3fd0ff');
+  else if (mode === 'endless') hud.banner('ENDLESS SURVIVAL', 'Waves never stop — dairy restocks every 10 waves!', '#ffd21f');
+  else hud.banner('BUILD YOUR DEFENCES', 'Press B or 1–9 to place traps · G to send the first wave', '#ffd21f');
+}
+function pickBoon(idx) {
+  if (state !== 'boon') return;
+  sim.chooseBoon(idx);
+  audio.init(); audio.play('combo', 2, 0.05);
+  setState('playing');
+  input.requestLock();
+}
+function restart() {
+  const mode = sim.state.mode || 'campaign';
+  const nextSeed = mode === 'daily' ? dailySeed() : (params.get('seed') ? undefined : randomSeed());
+  sim.reset(meta.perks, nextSeed, mode); view.reset(); fixed.reset(); commentator.reset();
+  cmd = blankCmd();
+  Object.assign(ctl, { yaw: sim.state.layout.playerSpawn.yaw, pitch: 12, build: false, trap: 0, rot: 0 });
+  overTimer = 0; lastRunRes = null;
   audio.init();
   audio.levelMusic();
   setState('playing');
@@ -132,8 +139,23 @@ uiRoot.addEventListener('click', (e) => {
   if (!b) return;
   const a = b.dataset.act;
   if (a === 'start') startGame();
+  else if (a === 'daily') startMode('daily');
+  else if (a === 'endless') startMode('endless');
   else if (a === 'resume') resume();
   else if (a === 'restart') restart();
+  else if (a === 'menu') { hud.renderTitle(meta); setState('title'); }
+  else if (a === 'share' && lastRunRes) {
+    const txt = shareText(sim.state, lastRunRes);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => hud.toast('Result copied to clipboard!'), () => hud.toast('Copy failed — check console'));
+    else hud.toast('Result ready in console');
+  }
+  else if (a === 'pickBoon') pickBoon(+b.dataset.idx);
+  else if (a === 'records') { wbReturn = state; hud.renderRecords(meta); setState('records'); }
+  else if (a === 'recBack') { setState(wbReturn); }
+  else if (a === 'pickOutfit') {
+    const o = OUTFITS.find((x) => x.id === b.dataset.outfit);
+    if (o && outfitUnlocked(meta, o)) { meta.outfit = o.id; saveMeta(meta); applyCurrentOutfit(); hud.renderRecords(meta); hud.toast(`Equipped ${o.name}`); }
+  }
   else if (a === 'mute') audio.init(), audio.toggleMute();
   else if (a === 'music') audio.init(), audio.toggleMusic();
   else if (a === 'mode') input.forceMode(input.mode === 'lock' ? 'drag' : 'lock');
@@ -149,8 +171,8 @@ uiRoot.addEventListener('click', (e) => {
     const pid = b.dataset.perk, P = WORKBENCH_PERKS.find((x) => x.id === pid);
     const rank = meta.perks[pid] || 0;
     if (P && rank < P.max && meta.tinnies >= P.costs[rank]) {
-      meta.tinnies -= P.costs[rank]; meta.perks[pid] = rank + 1; saveMeta();
-      sim.setPerks(meta.perks); hud.renderWorkbench(meta);
+      meta.tinnies -= P.costs[rank]; meta.perks[pid] = rank + 1; saveMeta(meta);
+      sim.setPerks(meta.perks); hud.renderWorkbench(meta); hud.renderTitle(meta);
       audio.init(); audio.play('combo', rank + 1, 0.05);
     }
   }
@@ -167,6 +189,13 @@ function handleKeys(inp) {
   if (p.has('KeyN')) { audio.init(); hud.toast(audio.toggleMusic() ? 'Music on — chur' : 'Music off'); }
   if (p.has('Backspace') && state !== 'title') { restart(); return; }
   if (state === 'over') { if (p.has('Enter') || p.has('NumpadEnter')) restart(); return; }
+  if (state === 'boon') {
+    if (p.has('Digit1') || p.has('Numpad1')) pickBoon(0);
+    else if (p.has('Digit2') || p.has('Numpad2')) pickBoon(1);
+    else if (p.has('Digit3') || p.has('Numpad3')) pickBoon(2);
+    return;
+  }
+  if (state === 'records') { if (p.has('Escape')) setState(wbReturn); return; }
   if (state === 'levelClear') { if (p.has('Enter') || p.has('NumpadEnter')) { sim.setPerks(meta.perks); sim.nextLevel(); setState('playing'); input.requestLock(); } return; }
   if (state === 'workbench') { if (p.has('Escape')) setState(wbReturn); return; }
   if (state === 'paused') { if (p.has('KeyP') || p.has('Escape')) resume(); return; }
@@ -241,8 +270,16 @@ function frame(dt) {
   view.handle(events, S);
   for (const e of events) commentator.onEvent(e, S.t); // game time, so bursts respect slow-mo and frame rate
   for (const e of events) {
-    if (e.type === 'lost') { overTimer = 1.6; audio.play('lose'); hud.gameOver(S); }
-    if (e.type === 'levelClear') { meta.tinnies += e.tinnies || 1; saveMeta(); hud.showLevelClear(S, meta); setState('levelClear'); if (document.pointerLockElement) input.releaseLock(); }
+    if (e.type === 'lost') { overTimer = 1.6; audio.play('lose'); lastRunRes = finalizeRun(meta, S); hud.gameOver(S, lastRunRes); hud.renderTitle(meta); hud.renderWorkbench(meta); }
+    if (e.type === 'levelClear') {
+      meta.tinnies += e.tinnies || 1;
+      const got = checkAchievements(meta, S, { levelsCleared: S.levelsCleared, rating: S.levelRating });
+      saveMeta(meta);
+      for (const a of got) hud.toast(`🎖️ ${a.name} (+${a.reward} 🍺)`);
+      hud.showLevelClear(S, meta); hud.renderTitle(meta); setState('levelClear');
+      if (document.pointerLockElement) input.releaseLock();
+    }
+    if (e.type === 'boonOffer' && state === 'playing') { hud.showBoon(S); setState('boon'); if (document.pointerLockElement) input.releaseLock(); }
     if (e.type === 'levelStart') { audio.levelMusic(); ctl.yaw = S.layout.playerSpawn.yaw; ctl.pitch = 14; ctl.build = false; }
   }
   if (overTimer > 0) { overTimer -= dt; if (overTimer <= 0 && state === 'playing') { setState('over'); if (document.pointerLockElement) input.releaseLock(); } }
@@ -278,7 +315,9 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+applyCurrentOutfit();
 hud.renderWorkbench(meta);
+hud.renderTitle(meta);
 hud.show('title');
 audio.titleMusic(); // starts on the first click/key (browser autoplay rules)
 document.getElementById('boot').classList.add('done');
