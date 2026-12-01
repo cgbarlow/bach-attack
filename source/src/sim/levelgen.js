@@ -234,11 +234,29 @@ export function generateLevel(n, seed) {
 
 function laneXAt(lane, z, doors) { for (const L of lane) if (z <= L.z1) return L.lx; return lane[lane.length - 1].lx; }
 
-// shared post-processing: compost heaps per pit, a stable id
+// shared post-processing: pit themes, signs, and a stable id
+const PIT_THEMES = ['shark', 'mud', 'mulcher', 'compost'];
+const PIT_SIGN = {
+  shark: ['CAUTION:', 'SHARK', 'TIDE POOL'],
+  mud: ['CAUTION:', 'ROTORUA', 'MUD PIT'],
+  mulcher: ['CAUTION:', 'RUSTY', 'MULCHER'],
+  compost: ['CAUTION:', 'COMPOST', 'GULLY'],
+};
 let nextId = 1;
 function finish(L) {
   L.id = nextId++;
   L.signs ||= [];
+  L.pits ||= [];
+  for (let i = 0; i < L.pits.length; i++) {
+    const p = L.pits[i];
+    if (!p.theme) p.theme = PIT_THEMES[((L.seed || 0) + i) % PIT_THEMES.length];
+  }
+  for (const s of L.signs) {
+    if (s.lines && s.lines[0] === 'CAUTION:' && s.lines[1] === 'COMPOST') {
+      const near = L.pits.find((p) => s.z >= p.z0 - 2 && s.z <= p.z1 + 2 && s.x >= p.x0 - 3 && s.x <= p.x1 + 3) || L.pits[0];
+      if (near && PIT_SIGN[near.theme]) s.lines = PIT_SIGN[near.theme];
+    }
+  }
   L.routes ||= L.paths.map((pts, door) => ({ door, pts }));
   L.forks ||= 0;
   L.houses ||= L.boxes.filter((b) => b.look === 'bach');

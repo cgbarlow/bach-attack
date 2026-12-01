@@ -198,7 +198,7 @@ export function createScene(canvas) {
   let petalBounds = { x0: -20, x1: 20, z0: -20, z1: 20 };
 
   // ================================================================== level (rebuilt for every generated map)
-  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0;
+  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0, pitActors = [];
   const DOOR_SIGNS = [[['GULLS', 'GO HOME'], '#ffffff', '#c22'], [['MIND', 'THE MOWER'], '#ffd21f', '#111'], [['NO', 'POSSUMS'], '#ffffff', '#1d4ea8'], [['BEWARE', 'OF THE', 'GULL'], '#ffd21f', '#111'], [['TRADES', 'ENTRANCE'], '#ffffff', '#333'], [['SHUT THE', 'GATE!'], '#ff5a3c', '#fff']];
 
   function disposeLevel(g) {
@@ -212,6 +212,7 @@ export function createScene(canvas) {
   function buildLevel(L) {
     if (level) disposeLevel(level);
     current = L;
+    pitActors = [];
     level = new Group(); scene.add(level);
     const add = (geo, mat, x, y, z, o = {}) => addTo(o.parent || level, geo, mat, x, y, z, o);
     const sign = (lines, w, h, x, y, z, ry, bg = '#ffd21f', fg = '#111') => add(new PlaneGeometry(w, h), std({ map: TEX.sign(lines, bg, fg), roughness: 0.7 }), x, y, z, { ry, cast: false });
@@ -369,12 +370,78 @@ export function createScene(canvas) {
       add(new ConeGeometry(0.14, 0.32, 10), std({ color: '#d8302a' }), 0, 0.72, 0, { parent: gn });
     }
 
-    // ---- compost heaps + banana peels in every gully
+    // ---- themed pit contents: shark tide-pool, Rotorua mud pool, rusty scrapyard mulcher, or compost & worms
     const heap = std({ map: TEX.compost(), roughness: 1 }), peel = std({ color: '#f2cf3a', roughness: 0.6 });
+    const tideMat = new MeshBasicMaterial({ color: '#1ca8c9', transparent: true, opacity: 0.72, depthWrite: false });
+    const sharkMat = std({ color: '#465460', roughness: 0.45 }), eelMat = std({ color: '#2b4a3a', roughness: 0.35 });
+    const mudMat = std({ color: '#6e5a4a', roughness: 0.2 }), mudBubbleMat = std({ color: '#7c6654', roughness: 0.25 }), sulfurMat = std({ color: '#c9b83a', roughness: 0.85 });
+    const rustBladeMat = std({ color: '#8a3e1f', metalness: 0.65, roughness: 0.55 }), scrapMat = std({ color: '#6c747a', metalness: 0.7, roughness: 0.5 });
+    const wormMat = std({ color: '#e87a8a', roughness: 0.35 }), jandalBlue = std({ color: '#2b6ef0', roughness: 0.6 });
     for (const p of L.pits) {
-      const w = p.x1 - p.x0, d = p.z1 - p.z0, n = Math.max(1, Math.round(w * d / 40));
-      for (let i = 0; i < n; i++) { const r = 1.4 + rand() * 1.2; const m = add(new SphereGeometry(1, 16, 10), heap, p.x0 + r * 0.6 + rand() * Math.max(0.1, w - r * 1.2), -7, p.z0 + r * 0.6 + rand() * Math.max(0.1, d - r * 1.2), { cast: false }); m.scale.set(r, r * 0.45, r); }
-      for (let i = 0; i < 8; i++) add(new BoxGeometry(0.35, 0.06, 0.12), peel, p.x0 + 0.4 + rand() * (w - 0.8), -6.85 + rand() * 0.3, p.z0 + 0.4 + rand() * (d - 0.8), { ry: i, cast: false });
+      const w = p.x1 - p.x0, d = p.z1 - p.z0, cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2;
+      const theme = p.theme || 'compost';
+      if (theme === 'shark') {
+        const pool = add(new PlaneGeometry(w - 0.1, d - 0.1), tideMat, cx, -6.05, cz, { rx: -Math.PI / 2, cast: false });
+        pool.renderOrder = 3;
+        for (let i = 0; i < 6; i++) {
+          const rock = add(new SphereGeometry(0.6 + rand() * 0.5, 8, 6), M.steel, p.x0 + 0.7 + rand() * Math.max(0.2, w - 1.4), -6.85, p.z0 + 0.7 + rand() * Math.max(0.2, d - 1.4), { cast: false });
+          rock.scale.set(1.2, 0.5, 1);
+        }
+        const nSharks = Math.max(2, Math.min(4, Math.round((w * d) / 45)));
+        for (let i = 0; i < nSharks; i++) {
+          const fin = new Group();
+          addTo(fin, new ConeGeometry(0.22, 0.72, 4), sharkMat, 0, 0.28, 0, { rx: -0.25, cast: false });
+          addTo(fin, new BoxGeometry(0.24, 0.18, 0.9), sharkMat, 0, -0.05, 0.05, { cast: false });
+          level.add(fin);
+          pitActors.push({ kind: 'shark', mesh: fin, cx, cz, rx: Math.max(1.0, w * 0.34), rz: Math.max(1.2, d * 0.36), spd: (0.7 + i * 0.25) * (i % 2 ? -1 : 1), ph: i * 2.1 });
+        }
+        for (let i = 0; i < 2; i++) {
+          const eel = new Group();
+          for (let s = 0; s < 3; s++) addTo(eel, new SphereGeometry(0.14 - s * 0.02, 7, 5), eelMat, 0, 0, s * 0.28, { cast: false });
+          level.add(eel);
+          pitActors.push({ kind: 'eel', mesh: eel, cx, cz, rx: Math.max(0.8, w * 0.28), rz: Math.max(1.0, d * 0.32), spd: 1.2 + i * 0.4, ph: i * 3.1 });
+        }
+      } else if (theme === 'mud') {
+        const pool = add(new PlaneGeometry(w - 0.1, d - 0.1), mudMat, cx, -6.05, cz, { rx: -Math.PI / 2, cast: false });
+        pool.renderOrder = 3;
+        for (let i = 0; i < 5; i++) {
+          const rock = add(new SphereGeometry(0.5 + rand() * 0.4, 7, 5), sulfurMat, p.x0 + 0.6 + rand() * Math.max(0.2, w - 1.2), -6.1, p.z0 + 0.6 + rand() * Math.max(0.2, d - 1.2), { cast: false });
+          rock.scale.set(1.2, 0.4, 1);
+        }
+        for (let i = 0; i < 7; i++) {
+          const bx = p.x0 + 1 + rand() * Math.max(0.4, w - 2), bz = p.z0 + 1 + rand() * Math.max(0.4, d - 2);
+          const b = add(new SphereGeometry(0.32, 10, 8), mudBubbleMat, bx, -6.05, bz, { cast: false });
+          pitActors.push({ kind: 'bubble', mesh: b, spd: 0.7 + rand() * 0.6, ph: rand() * 6.28 });
+        }
+      } else if (theme === 'mulcher') {
+        for (let i = 0; i < 8; i++) add(new CylinderGeometry(0.14, 0.14, 0.32, 8), scrapMat, p.x0 + 0.6 + rand() * Math.max(0.2, w - 1.2), -6.85, p.z0 + 0.6 + rand() * Math.max(0.2, d - 1.2), { rx: Math.PI / 2, ry: rand() * 3, cast: false });
+        for (let i = 0; i < 4; i++) add(new BoxGeometry(1.4, 0.12, 0.35), M.planksDark, p.x0 + 1 + rand() * Math.max(0.4, w - 2), -6.9, p.z0 + 1 + rand() * Math.max(0.4, d - 2), { ry: rand() * 3, cast: false });
+        const nBlades = Math.max(2, Math.min(4, Math.round((w * d) / 42)));
+        for (let i = 0; i < nBlades; i++) {
+          const spin = new Group();
+          const bz = p.z0 + ((i + 0.5) / nBlades) * d;
+          spin.position.set(cx, -6.45, bz);
+          addTo(spin, new CylinderGeometry(0.35, 0.42, 0.5, 10), scrapMat, 0, -0.25, 0, { cast: false });
+          const blLen = Math.min(w * 0.78, 5.2);
+          addTo(spin, new BoxGeometry(blLen, 0.08, 0.36), rustBladeMat, 0, 0, 0, { cast: false });
+          addTo(spin, new BoxGeometry(0.36, 0.08, blLen), rustBladeMat, 0, 0.02, 0, { cast: false });
+          level.add(spin);
+          pitActors.push({ kind: 'blade', mesh: spin, spd: (i % 2 ? -1 : 1) * (5.5 + i * 1.1) });
+        }
+      } else {
+        const n = Math.max(1, Math.round(w * d / 40));
+        for (let i = 0; i < n; i++) { const r = 1.4 + rand() * 1.2; const m = add(new SphereGeometry(1, 16, 10), heap, p.x0 + r * 0.6 + rand() * Math.max(0.1, w - r * 1.2), -7, p.z0 + r * 0.6 + rand() * Math.max(0.1, d - r * 1.2), { cast: false }); m.scale.set(r, r * 0.45, r); }
+        for (let i = 0; i < 8; i++) add(new BoxGeometry(0.35, 0.06, 0.12), peel, p.x0 + 0.4 + rand() * (w - 0.8), -6.85 + rand() * 0.3, p.z0 + 0.4 + rand() * (d - 0.8), { ry: i, cast: false });
+        add(new BoxGeometry(0.38, 0.08, 0.22), jandalBlue, cx + 0.8, -6.85, cz - 0.6, { ry: 0.7, cast: false });
+        for (let i = 0; i < 4; i++) {
+          const worm = new Group();
+          const wx = p.x0 + 1 + rand() * Math.max(0.4, w - 2), wz = p.z0 + 1 + rand() * Math.max(0.4, d - 2);
+          worm.position.set(wx, -6.78, wz);
+          for (let s = 0; s < 4; s++) addTo(worm, new SphereGeometry(0.13, 8, 6), wormMat, (s - 1.5) * 0.2, 0, 0, { cast: false });
+          level.add(worm);
+          pitActors.push({ kind: 'worm', mesh: worm, baseY: -6.78, ph: i * 1.7 });
+        }
+      }
     }
 
     // ---- harakeke and trees around the section
@@ -519,6 +586,25 @@ export function createScene(canvas) {
     }
     petalMesh.instanceMatrix.needsUpdate = true;
     if (clothesline) clothesline.rotation.y += dt * 0.25;
+    for (let i = 0; i < pitActors.length; i++) {
+      const a = pitActors[i];
+      if (a.kind === 'shark' || a.kind === 'eel') {
+        const ang = t * a.spd + a.ph;
+        const x = a.cx + Math.cos(ang) * a.rx, z = a.cz + Math.sin(ang) * a.rz;
+        const dx = -Math.sin(ang) * a.rx * a.spd, dz = Math.cos(ang) * a.rz * a.spd;
+        a.mesh.position.set(x, a.kind === 'shark' ? -6.02 + Math.sin(t * 3 + a.ph) * 0.04 : -6.18, z);
+        a.mesh.rotation.y = Math.atan2(dx, dz);
+      } else if (a.kind === 'bubble') {
+        const cy = ((t * a.spd + a.ph) % 1);
+        const s = cy < 0.8 ? 0.15 + (cy / 0.8) * 1.1 : 0.01;
+        a.mesh.scale.set(s, s * 0.75, s);
+      } else if (a.kind === 'blade') {
+        a.mesh.rotation.y += a.spd * dt;
+      } else if (a.kind === 'worm') {
+        a.mesh.rotation.y = Math.sin(t * 2.5 + a.ph) * 0.6;
+        a.mesh.position.y = a.baseY + Math.abs(Math.sin(t * 4.5 + a.ph)) * 0.18;
+      }
+    }
     lanes.visible = S.phase === 'build';
     if (lanes.visible) laneMat.opacity = 0.35 + 0.25 * Math.sin(t * 4);
     // fridge health ring: green → amber → red, pulses faster when low

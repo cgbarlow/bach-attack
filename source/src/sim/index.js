@@ -1286,11 +1286,14 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         else { e.onGround = false; e.airT += h; }
       }
       if (Math.hypot(e.vx, e.vz) > 0.4 && e.mode !== 'shoot') e.yaw += angDiff(e.yaw, Math.atan2(-e.vx, -e.vz)) * Math.min(1, 10 * h);
-      // ---- yeeted into the compost
+      // ---- yeeted into the pit
       if (e.y < PIT.killY) {
+        const pits = S.layout.pits || [];
+        let pit = pits.find((p) => e.x >= p.x0 - 1 && e.x <= p.x1 + 1 && e.z >= p.z0 - 1 && e.z <= p.z1 + 1);
+        if (!pit && pits.length) pit = pits[0];
         tag(e, 'pit');
         kill(e, 'pit');
-        ev('yeet', { x: e.x, y: e.y, z: e.z, etype: e.type });
+        ev('yeet', { id: e.id, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, yaw: e.yaw, etype: e.type, theme: (pit && pit.theme) || 'compost' });
         continue;
       }
       // ---- Dairy Ram Raider detonation on contact with Bazza

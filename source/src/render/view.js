@@ -39,6 +39,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   player.add(freezeBlock);
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
+  const fallingPests = []; // pests mid-plunge into a pit for cartoon tumble + splash/chomp gag
   const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
   const PREWARM = { gull: 14, magpie: 5, shaman: 2, possum: 5, raider: 3, mower: 3, boss: 2 };
   for (const type of Object.keys(enemyPool)) {
@@ -134,8 +135,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   function reset() {
-    for (const [, e] of enemies) { e.root.visible = false; e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
+    for (const [, e] of enemies) { e.root.visible = false; e.root.rotation.set(0, 0, 0); e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
     enemies.clear();
+    for (const fp of fallingPests) { fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.bar.visible = false; enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar }); }
+    fallingPests.length = 0;
     for (const [, r] of traps) scene.remove(r);
     traps.clear();
   }
@@ -651,9 +654,48 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       }
     }
     for (const [id, v] of enemies) if (!seen.has(id)) {
-      v.root.visible = false; v.bar.visible = false;
+      v.root.visible = false; v.root.rotation.set(0, 0, 0); v.bar.visible = false;
       enemyPool[v.type].push({ root: v.root, bar: v.bar });
       enemies.delete(id);
+    }
+    for (let i = fallingPests.length - 1; i >= 0; i--) {
+      const fp = fallingPests[i];
+      fp.t += dt;
+      fp.vy -= 18 * dt;
+      fp.x += fp.vx * dt; fp.y += fp.vy * dt; fp.z += fp.vz * dt;
+      fp.v.root.position.set(fp.x, fp.y, fp.z);
+      fp.v.root.rotation.set(fp.t * 9, fp.t * 7, fp.t * 11);
+      const Pp = fp.v.root.userData.parts;
+      if (Pp.legs) for (let li = 0; li < Pp.legs.length; li++) Pp.legs[li].rotation.x = Math.sin(fp.t * 28 + li * 2) * 1.1;
+      if (Pp.wings) { Pp.wings[0].rotation.z = Math.sin(fp.t * 32) * 1.0; Pp.wings[1].rotation.z = -Math.sin(fp.t * 32) * 1.0; }
+      if (fp.y <= -6.2 || fp.t > 1.2) {
+        fp.v.root.visible = false;
+        fp.v.root.rotation.set(0, 0, 0);
+        enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar });
+        fallingPests.splice(i, 1);
+        const th = fp.theme;
+        if (th === 'shark') {
+          audio.play('splat', null, 0.08);
+          fx.emit(fp.x, -6.0, fp.z, 34, { color: ['#1ca8c9', '#7fe3ff', '#ffffff'], speed: 7, up: 5, life: 0.9, size: 0.28, gravity: 11 });
+          spawnRing(fp.x, -6.0, fp.z, 3.2, '#7fe3ff', 0.55);
+          hud.floater(['CHOMP!', 'SHARK BAIT!', 'EEL SNACK!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+        } else if (th === 'mud') {
+          audio.play('squelch', null, 0.08);
+          fx.emit(fp.x, -6.0, fp.z, 30, { color: ['#6e5a4a', '#a88c6f', '#c9b83a', '#ffffff'], speed: 5.5, up: 4, life: 1.0, size: 0.3, gravity: 9 });
+          spawnRing(fp.x, -6.0, fp.z, 2.8, '#a88c6f', 0.55);
+          hud.floater(['GLOOP!', 'MUD BATH!', 'SPA DAY!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+        } else if (th === 'mulcher') {
+          audio.play('clang', null, 0.08); audio.play('mowerChew', null, 0.06);
+          fx.emit(fp.x, -6.3, fp.z, 36, { color: ['#ff8a1a', '#ffd21f', '#8a3e1f', '#ffffff'], speed: 8.5, up: 5.5, life: 0.85, size: 0.24, gravity: 12 });
+          spawnRing(fp.x, -6.3, fp.z, 3.0, '#ff8a1a', 0.45);
+          hud.floater(['MULCHED!', 'SHREDDED!', 'LAWN DART!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+        } else {
+          audio.play('splat', null, 0.08);
+          fx.emit(fp.x, -6.6, fp.z, 28, { color: ['#3d2a17', '#6b5a2a', '#f2cf3a', '#e87a8a'], speed: 6, up: 4.5, life: 0.95, size: 0.28, gravity: 11 });
+          spawnRing(fp.x, -6.6, fp.z, 2.6, '#8a9a3a', 0.5);
+          hud.floater(['COMPOSTED!', 'WORM FOOD!', 'YEET!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+        }
+      }
     }
   }
 
@@ -908,11 +950,29 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (e.how !== 'pit') hud.floater('+' + e.bounty + (e.mult > 1 ? ` ×${e.mult}` : ''), e.mult > 1 ? 'crit' : 'money', e.x, e.y + 1.4, e.z);
           break;
         }
-        case 'yeet':
-          hud.floater('YEET!', 'yeet', e.x, -1.5, e.z);
+        case 'yeet': {
           audio.play('yeet', null, 0.1);
-          fx.emit(e.x, -6.6, e.z, 22, { color: ['#3d2a17', '#6b5a2a', '#c9a227', '#8a9a3a'], speed: 5, up: 4, life: 1, size: 0.3, gravity: 12 });
+          const th = e.theme || 'compost';
+          const v = enemies.get(e.id);
+          const lines = e.etype === 'boss'
+            ? ['THIS PIT IS UNCONSENTED!!', 'MY CLIPBOARD!!']
+            : th === 'shark' ? ['NOT THE SHARKS!!', 'EELS?! NOOOO!', 'I CAN\'T SWIM, BRO!']
+            : th === 'mud' ? ['MUD IN ME EYES!', 'NOT THE ROTORUA SPA!', 'SO WARM... WAIT NO!']
+            : th === 'mulcher' ? ['WATCH THE BLADES!!', 'NOT THE LAWNMOWER!!', 'AAAHHH MY FEATHERS!']
+            : ['TELL MUM I LOVE CHIPS!', 'BANANA PEELS?!', 'EEWWW COMPOST!'];
+          const line = lines[Math.floor(Math.random() * lines.length)];
+          if (v) {
+            enemies.delete(e.id);
+            v.bar.visible = false;
+            const fp = { v, type: e.etype, x: e.x, y: e.y, z: e.z, vx: (e.vx || 0) * 0.4, vy: Math.min(-2, e.vy || -2), vz: (e.vz || 0) * 0.4, theme: th, t: 0 };
+            fallingPests.push(fp);
+            hud.speech(line, () => (fp.t <= 1.2 ? { x: fp.x, y: fp.y + 1.4, z: fp.z } : null), 'pest', 1.2);
+          } else {
+            hud.floater('YEET!', 'yeet', e.x, -1.5, e.z);
+            fx.emit(e.x, -6.6, e.z, 22, { color: ['#3d2a17', '#6b5a2a', '#c9a227', '#8a9a3a'], speed: 5, up: 4, life: 1, size: 0.3, gravity: 12 });
+          }
           break;
+        }
         case 'combo':
           hud.callout(e.text, `${e.chain}  +${e.bonus}`);
           if (e.n >= 3 || Math.random() < 0.3) bazzaSay(BAZZA_HYPE);
