@@ -919,6 +919,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('combo', e.n, 0.08);
           hud.floater(`${e.n}-HIT COMBO`, 'crit', e.x, e.y + 2, e.z);
           break;
+        case 'synergy':
+          if (floaters-- > 0) hud.floater(e.text, 'crit', e.x, e.y, e.z);
+          fx.emit(e.x, e.y - 0.3, e.z, 10, { color: [e.color || '#ffd21f', '#ffffff'], speed: 4.5, up: 2, life: 0.45, size: 0.16, gravity: 5 });
+          break;
         case 'pickup': audio.play('coin', null, 0.05); if (floaters-- > 0) hud.floater('+' + e.v, 'money', e.x, e.y + 0.4, e.z); break;
         case 'trap': trapEvent(e); break;
         case 'fridge': {

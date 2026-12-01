@@ -174,7 +174,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     }
     if (near) {
       q.sellId = near.id;
-      q.sellVal = Math.round(near.spent * SELL_REFUND);
+      q.sellVal = Math.round(near.spent * (S.phase === 'wave' ? 0.6 : SELL_REFUND));
       q.upTier = near.tier || 1;
       if (q.upTier < 3) { q.upId = near.id; q.upCost = upgradeCost(near); }
       else if (near.type === 'barricade' && near.hp < near.maxHp) { q.upId = near.id; q.upCost = 35; q.upRepair = true; }
@@ -255,9 +255,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
   function sellTrap(id) {
     const i = S.traps.findIndex((t) => t.id === id);
     if (i < 0) return false;
-    if (S.phase === 'wave') { ev('deny', { text: 'Yeah nah, can\'t flog it mid-wave' }); return false; }
     const tr = S.traps[i];
-    const v = Math.round(tr.spent * SELL_REFUND);
+    const v = Math.round(tr.spent * (S.phase === 'wave' ? 0.6 : SELL_REFUND));
     S.money += v; S.traps.splice(i, 1);
     if (tr.type === 'barricade') { S.barricadesCount = Math.max(0, S.barricadesCount - 1); removeBarricadeBox(tr.id); }
     ev('trap', { act: 'sell', trap: tr, value: v });
@@ -387,6 +386,18 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     }
     let mult = 1;
     if (e.gravyT > 0 && (src === 'sizzle' || src === 'zapper' || src === 'pie' || src === 'canBomb')) mult *= 1.25;
+    if (dmg > 0) {
+      if (src === 'zapper' && (e.onWet || e.chain.includes('wet'))) {
+        mult *= 1.45; e.stunT = Math.max(e.stunT, 0.5);
+        ev('synergy', { text: 'ELECTRO-SKID!', color: '#66ccff', x: e.x, y: e.y + D.height + 0.4, z: e.z });
+      } else if (src === 'sizzle' && (e.mar || e.chain.includes('marmite')) && e.affix !== 'fireproof') {
+        mult *= 1.4; e.burnT = Math.max(e.burnT, 3.0);
+        ev('synergy', { text: 'FLAMING MARMITE!', color: '#ff7a1a', x: e.x, y: e.y + D.height + 0.4, z: e.z });
+      } else if ((src === 'jandal' || src === 'gate' || src === 'stomper') && (!e.onGround || e.chain.includes('catapult'))) {
+        mult *= 1.35;
+        ev('synergy', { text: 'AIRBORNE SLAM!', color: '#ffd21f', x: e.x, y: e.y + D.height + 0.4, z: e.z });
+      }
+    }
     if (e.affix === 'fireproof' && src === 'sizzle') mult *= 0.35;
     if (e.affix === 'armored') {
       if (src === 'fizz' || src === 'jandal') mult *= 0.65;

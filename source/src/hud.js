@@ -216,7 +216,7 @@ export function createHUD(root) {
       const T = TRAPS[v.trap];
       const dirTxt = T.dirs === 4 ? ['East →', 'South ↓', 'West ←', 'North ↑'][v.rot % 4] : T.dirs === 3 ? ['Straight', 'Angled Right', 'Angled Left'][v.rot % 3] : '';
       const upTxt = q.upId ? ` · E/U ${q.upRepair ? 'repair' : 'T' + (q.upTier + 1)} (${q.upCost})` : '';
-      const sellTxt = q.sellId && S.phase !== 'wave' ? ` · X sell (+${q.sellVal})` : '';
+      const sellTxt = q.sellId ? ` · X sell (+${q.sellVal})` : '';
       const txt = q.ok ? `${T.name} — ${q.cost}${dirTxt ? ` · ${dirTxt} (R)` : ''}` : (q.reason + upTxt + sellTxt);
       set('placeTip', txt);
       els.placeTip.className = 'place-tip ' + (q.ok || q.upId ? 'ok' : 'bad');
