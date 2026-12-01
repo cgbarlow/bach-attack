@@ -145,6 +145,20 @@ export const ENEMIES = {
     boss: true, shockCd: 5.5, shockR: 7.0, ticketCd: 2.6, demolishCd: 5.2, ticketDmg: 6, demolishDmg: 14, ticketRange: 34, demolishRange: 26 },
 };
 
+// ---------------------------------------------------------------- wave mutators & elite affixes
+export const WAVE_MUTATORS = [
+  { id: 'turbo', name: 'TURBO ARVO', desc: '+22% pest speed!', color: '#ff8a1a', speedMul: 1.22 },
+  { id: 'lowgrav', name: 'LOW-GRAVITY GULLS', desc: 'Extra knockback & floaty yeets!', color: '#7fe3ff', gravMul: 0.58, knockMul: 1.45 },
+  { id: 'alphas', name: 'ALPHA STAMPEDE', desc: 'Extra Feral Alpha elites!', color: '#ffd21f', eliteBonus: 0.25 },
+  { id: 'armored', name: 'HEAVY METAL', desc: 'More Armored & Fireproof pests!', color: '#a8b8c8', affixBonus: 0.28 },
+  { id: 'pinata', name: 'SHRAPNEL FRENZY', desc: '+50% shrapnel drops!', color: '#4dff7a', bountyMul: 1.5 },
+];
+export const AFFIXES = {
+  fireproof: { label: 'FIREPROOF', color: '#ff6a1a' },
+  unstoppable: { label: 'UNSTOPPABLE', color: '#44ddff' },
+  armored: { label: 'ARMORED', color: '#b8c8d8' },
+};
+
 // ---------------------------------------------------------------- waves
 // groups: [type, count, every(s), door L|R|A(lternate), startDelay(s)]
 export const WAVES = [

@@ -2,7 +2,7 @@
 // and beams push it in), and turns sim events into particles, sounds and HUD pops. Never mutates the sim.
 import { Vector3, Quaternion, Matrix4, Euler, InstancedMesh, MeshStandardMaterial, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, RingGeometry, MeshBasicMaterial, Group, ConeGeometry, CircleGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute, Line, LineBasicMaterial, AdditiveBlending, DoubleSide } from 'three';
 import { makePlayer, ENEMY_MODEL, makeHealthBar, makeTrap, makeGhost, makeFlyingJandal } from './models.js';
-import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID } from '../contracts.js';
+import { CAMERA, ENEMIES, TRAPS, TRAP_BY_ID, AFFIXES } from '../contracts.js';
 import { sweepSphere, heightAt } from '../sim/world.js';
 import { TEX } from './textures.js';
 
@@ -497,7 +497,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       v.pop = Math.max(0, v.pop - dt * 6);
       const sp = Math.hypot(e.vx, e.vz);
       v.roll += sp * dt;
-      const s = 1 + v.pop * 0.15;
+      const s = (1 + v.pop * 0.15) * (e.elite ? 1.22 : 1);
       R.scale.set(s, s * (1 - v.pop * 0.1), s);
       // stun wobble / airborne tumble / hilarious beer-steal belly laugh
       if (e.stealing > 0) {
@@ -628,16 +628,26 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       if (e.burnT > 0 && Math.random() < dt * 25 * fxScale) fx.emit(e.x, e.y + D.height * 0.6, e.z, 1, { color: ['#ff7a1a', '#ffd23a', '#ff3a1a'], speed: 1, life: 0.5, size: 0.25, gravity: -3 });
       if ((e.mar || e.gravyRootT > 0) && Math.random() < dt * 10 * fxScale) fx.emit(e.x, e.y + 0.15, e.z, 1, { color: e.gravyRootT > 0 ? ['#4d260b', '#8a4a1a', '#ffffff'] : '#2c1606', speed: 0.6, up: e.gravyRootT > 0 ? 1.5 : 0, life: 0.6, size: 0.18, gravity: e.gravyRootT > 0 ? -1 : 4 });
       if (e.stunT > 0 && Math.random() < dt * 10 * fxScale) fx.emit(e.x + Math.cos(t * 9) * 0.4, e.y + D.height + 0.25, e.z + Math.sin(t * 9) * 0.4, 1, { color: '#ffe14a', speed: 0.2, life: 0.4, size: 0.16, gravity: 0 });
-      // health bar
+      if ((e.elite || e.affix) && Math.random() < dt * 4 * fxScale) {
+        const col = e.elite ? '#ffd21f' : AFFIXES[e.affix].color;
+        fx.emit(e.x + (Math.random() - 0.5) * 0.7, e.y + 0.4 + Math.random() * D.height, e.z + (Math.random() - 0.5) * 0.7, 1, {
+          color: [col, '#ffffff'], speed: 0.7, up: 0.9, life: 0.45, size: 0.15, gravity: -0.5,
+        });
+      }
+      // health bar (always shown on damaged pests, Alpha Elites, or Affixed pests)
       const bar = v.bar;
-      const showBar = e.hp < e.maxHp;
+      const showBar = e.hp < e.maxHp || !!e.elite || !!e.affix;
       if (bar.visible !== showBar) bar.visible = showBar;
       if (showBar) {
-        bar.position.set(e.x, e.y + D.height + 0.45, e.z);
+        bar.position.set(e.x, e.y + D.height * (e.elite ? 1.22 : 1) + 0.45, e.z);
         bar.quaternion.copy(camera.quaternion);
         const f = Math.max(0, e.hp / e.maxHp);
         bar.userData.fg.scale.x = f;
-        bar.userData.fg.material.color.setRGB(f < 0.5 ? 1 : 2 * (1 - f), f > 0.5 ? 1 : f * 2, 0.25);
+        if (f >= 0.99 && (e.elite || e.affix)) {
+          bar.userData.fg.material.color.set(e.elite ? '#ffd21f' : AFFIXES[e.affix].color);
+        } else {
+          bar.userData.fg.material.color.setRGB(f < 0.5 ? 1 : 2 * (1 - f), f > 0.5 ? 1 : f * 2, 0.25);
+        }
       }
     }
     for (const [id, v] of enemies) if (!seen.has(id)) {
@@ -927,7 +937,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           fx.emit(S.layout.goal.x, 1.5, S.layout.goal.z + 1, 18, { color: ['#ffd21f', '#ffffff', '#7fe3ff'], speed: 5, up: 3, life: 0.9, size: 0.22, gravity: 8 });
           break;
         }
-        case 'waveStart': audio.play('horn'); hud.banner(`WAVE ${e.wave + 1}: ${e.name.toUpperCase()}`, 'Here they come — chuck another snag on!', '#ffd21f'); break;
+        case 'waveStart': audio.play('horn'); hud.banner(`WAVE ${e.wave + 1}: ${e.name.toUpperCase()}`, e.mutator ? `⚡ ${e.mutator.name} — ${e.mutator.desc}` : 'Here they come — chuck another snag on!', e.mutator ? e.mutator.color : '#ffd21f'); break;
         case 'levelClear': audio.play('win'); hud.banner(`LEVEL ${e.level} SORTED!`, 'Chucking the traps in the ute — new bach incoming…', '#4dff7a'); break;
         case 'levelStart': audio.play('horn'); hud.banner(`LEVEL ${e.level}`, `${e.name}${S.layout.forks ? ' · watch the forks — they\'ll take the other path' : ''}`, '#ffd21f'); hud.toast(`Traps refunded: +${e.refund} shrapnel · fridge restocked from the dairy`); break;
         case 'waveClear': audio.play('clear'); hud.banner('WAVE CLEARED — CHUR!', `+${e.bonus} shrapnel · build up, then press G`, '#4dff7a'); break;
@@ -955,7 +965,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           cam.shake = Math.max(cam.shake, 0.05);
           break;
         case 'squawk': if (t - lastSquawk > 0.7) { lastSquawk = t; audio.play('squawk'); } break;
-        case 'spawn': fx.emit(e.x, 0.3, e.z, 8, { color: ['#d8d2bf', '#aaaaaa'], speed: 2, life: 0.6, size: 0.4, gravity: 0, grow: 0.5, alpha: 0.6 }); break;
+        case 'spawn':
+          fx.emit(e.x, 0.3, e.z, e.elite ? 14 : 8, { color: e.elite ? ['#ffd21f', '#ffffff'] : ['#d8d2bf', '#aaaaaa'], speed: e.elite ? 3 : 2, life: 0.6, size: 0.4, gravity: 0, grow: 0.5, alpha: 0.6 });
+          if (e.elite && floaters-- > 0) hud.floater('ALPHA!', 'crit', e.x, 1.8, e.z);
+          else if (e.affix && floaters-- > 0) hud.floater(AFFIXES[e.affix].label, 'trap', e.x, 1.6, e.z);
+          break;
         case 'land': fx.emit(e.x, e.y + 0.1, e.z, e.etype === 'mower' ? 14 : 6, { color: ['#c8b89a', '#8a7a5a'], speed: 2.5, life: 0.6, size: 0.35, gravity: 1, grow: 0.5, alpha: 0.6 }); break;
         case 'jandalHit': audio.play('slap', null, 0.04); hud.floater('SLAP!', 'trap', e.x, e.y + 0.6, e.z); fx.emit(e.x, e.y, e.z, 10, { color: ['#ffffff', '#2f6ff0'], speed: 4, life: 0.4, size: 0.15, gravity: 5 }); cam.shake = Math.max(cam.shake, 0.04); break;
         case 'jandalLand': audio.play('thud', null, 0.08); fx.emit(e.x, e.y + 0.05, e.z, 6, { color: ['#c8b89a', '#8a7a5a'], speed: 1.5, life: 0.5, size: 0.3, gravity: 1, grow: 0.4, alpha: 0.6 }); break;
