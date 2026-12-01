@@ -207,7 +207,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   // ---- BAZZA: athletic stride, forward articulated arms, & funny Kiwi hero idles
-  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, walkPh: 0, sw: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
+  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, walkPh: 0, sw: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, idleSlot: -1, antic: -1, idlePhaseT: 0, smokeCd: 0, gumPopped: false, chat: 4 };
   const BAZZA_IDLE = ['Cold ones are safe with me.', 'Shreddin\' the bach, bro!', 'Come at me, seagulls!', 'Ready when you are, mate.', 'Just warming up the guns.', 'Chur, send \'em!'];
   const BAZZA_HYPE = ['CHUR!', 'Sweet as, bro!', 'Hard out!', 'Too easy!', 'Mean as!', 'Yeah the boys!', 'Ka pai!', 'Get wrecked!', 'Oi oi oi!', 'She\'ll be right!'];
   const BAZZA_HURT = ['OI!', 'Aw, mate!', 'Me mullet!', 'Not the face!', 'Rude!', 'Ow, ya egg!'];
@@ -238,6 +238,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       PP.pie.visible = P.weapon === 'pie';
       if (PP.muzzleFlash) PP.muzzleFlash.visible = false;
       if (PP.shakeCan) PP.shakeCan.visible = false;
+      if (PP.joint) PP.joint.visible = false;
+      if (PP.lighter) PP.lighter.visible = false;
+      if (PP.gumBubble) PP.gumBubble.visible = false;
       if (Math.random() < 0.35) {
         fx.emit(ip.x + (Math.random() - 0.5) * 0.8, ip.y + 0.4 + Math.random() * 1.5, ip.z + (Math.random() - 0.5) * 0.8, 1, {
           color: ['#6ef7ff', '#24ff7a', '#ffffff'], speed: 0.8, up: 0.6, life: 0.45, size: 0.14, gravity: -0.6,
@@ -272,17 +275,46 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (PP.flannelR) PP.flannelR.rotation.x = 0.15 + sw * 0.28 + Math.sin(ph + 1.5) * 0.16 * sw;
     const dvy = (P.vy - BZ.lastVy) / Math.max(dt, 1e-3); BZ.lastVy = P.vy; BZ.lastSp = sp;
     wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 1.5, -dvy * 0.05, dt);
-    // funny & engaging hero idles after 3 s
+    // funny & engaging hero idles after 2.2 s (randomly lighting a joint, blowing bubble gum, or classic Kiwi antics)
     const busy = sp > 0.5 || S.t - P.firedT < 1.5 || ctl.build || P.dead || !P.onGround;
     BZ.idleT = busy ? 0 : BZ.idleT + dt;
-    const anticT = BZ.idleT - 3;
+    const anticT = BZ.idleT - 2.2;
     const callIn = S.rain.active && S.rain.t < 2.2;
-    const antic = callIn ? 0 : anticT > 0 ? Math.floor(anticT / 4) % 4 : -1;
-    if (antic !== BZ.antic) { BZ.antic = antic; if (antic >= 0 && !callIn) bazzaSay(BAZZA_IDLE, true); }
+    let antic = -1;
+    if (callIn) {
+      antic = 0;
+    } else if (anticT > 0) {
+      const slot = Math.floor(anticT / 4.5);
+      if (slot !== BZ.idleSlot) {
+        BZ.idleSlot = slot;
+        BZ.idlePhaseT = 0;
+        BZ.smokeCd = 0;
+        BZ.gumPopped = false;
+        const pool = [4, 4, 5, 5, 0, 1, 2, 3].filter((x) => x !== BZ.antic);
+        antic = pool[Math.floor(Math.random() * pool.length)];
+      } else {
+        antic = BZ.antic;
+      }
+      BZ.idlePhaseT += dt;
+    } else {
+      BZ.idleSlot = -1;
+      BZ.idlePhaseT = 0;
+    }
+    if (antic !== BZ.antic) {
+      BZ.antic = antic;
+      if (antic >= 0 && !callIn) {
+        if (antic === 4) bazzaSay(['Quick smoko break, bro.', 'Chur, herbal Kiwi calm.', 'Just sparkin\' one up.'], true);
+        else if (antic === 5) bazzaSay(['Check out this bubble, mate!', 'Hubba hubba!', 'Sweet as, bro!'], true);
+        else bazzaSay(BAZZA_IDLE, true);
+      }
+    }
     const shaking = P.shakeT > 0;
     const throwing = S.t - (P.throwT || -9) < 0.28;
-    PP.gun.visible = !ctl.build && (antic !== 0 && antic !== 3) && !shaking && !throwing;
+    PP.gun.visible = !ctl.build && (antic !== 0 && antic !== 3 && antic !== 4 && antic !== 5) && !shaking && !throwing;
     if (PP.hammer) PP.hammer.visible = ctl.build && !shaking && !throwing && antic < 0;
+    if (PP.joint) PP.joint.visible = antic === 4 && !shaking && !throwing && !ctl.build;
+    if (PP.lighter) PP.lighter.visible = antic === 4 && BZ.idlePhaseT < 1.55 && !shaking && !throwing && !ctl.build;
+    if (PP.gumBubble) PP.gumBubble.visible = antic === 5 && !shaking && !throwing && !ctl.build;
     if (PP.muzzleFlash) {
       muzzleT = Math.max(0, muzzleT - dt);
       const mfOn = muzzleT > 0 && PP.gun.visible;
@@ -355,6 +387,54 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       PP.foreL.rotation.set(1.15 - jL * 0.85, -0.2, 0);
       PP.body.position.y = Math.abs(s) * 0.045;
       PP.torso.rotation.y = s * 0.16;
+    } else if (antic === 4) { // lighting a joint & taking chilled puffs
+      const lighting = BZ.idlePhaseT < 1.55;
+      if (lighting) {
+        PP.armL.rotation.set(1.18, -0.45, 0);
+        PP.foreL.rotation.set(1.38, -0.15, 0);
+        PP.armR.rotation.set(1.12, 0.42, 0);
+        PP.foreR.rotation.set(1.36 + Math.sin(t * 18) * 0.05, 0.18, 0);
+        if (PP.lighterFlame) PP.lighterFlame.scale.setScalar(0.82 + Math.sin(t * 48) * 0.25);
+        if (PP.jointGlow) PP.jointGlow.scale.setScalar(0.9 + Math.sin(t * 30) * 0.25);
+      } else {
+        const puff = Math.sin((BZ.idlePhaseT - 1.55) * 2.4);
+        PP.armL.rotation.set(0.88 + Math.max(0, puff) * 0.3, -0.42, 0);
+        PP.foreL.rotation.set(0.92 + Math.max(0, puff) * 0.46, -0.15, 0);
+        PP.armR.rotation.set(0.25, 0.15, -0.15);
+        PP.foreR.rotation.set(0.35, 0.1, 0);
+        if (PP.jointGlow) PP.jointGlow.scale.setScalar(0.85 + Math.max(0, puff) * 0.4);
+        BZ.smokeCd -= dt;
+        if (BZ.smokeCd <= 0) {
+          BZ.smokeCd = 0.22;
+          const fy = -Math.sin(ip.yaw), fz = -Math.cos(ip.yaw);
+          fx.emit(ip.x + fy * 0.26, ip.y + 1.88, ip.z + fz * 0.26, 2, {
+            color: ['#e8eef2', '#cfd8df', '#ffffff'], speed: 0.45, up: 0.9, life: 1.1, size: 0.16, gravity: -0.7, grow: 0.22, alpha: 0.55,
+          });
+        }
+      }
+      PP.neck.rotation.x = lighting ? 0.12 : -0.06 + Math.sin(t * 2.2) * 0.05;
+    } else if (antic === 5) { // blowing & popping pink bubble gum
+      PP.armR.rotation.set(0.28, 0.22, -0.22);
+      PP.foreR.rotation.set(0.55, 0.35, 0);
+      PP.armL.rotation.set(0.28, -0.22, 0.22);
+      PP.foreL.rotation.set(0.55, -0.35, 0);
+      const cyc = (BZ.idlePhaseT % 2.2) / 2.2;
+      if (cyc < 0.8) {
+        BZ.gumPopped = false;
+        const gs = 0.14 + (cyc / 0.8) * 0.95;
+        if (PP.gumBubble) PP.gumBubble.scale.setScalar(gs);
+        PP.neck.rotation.x = -0.06 * (cyc / 0.8);
+      } else {
+        if (PP.gumBubble) PP.gumBubble.visible = false;
+        if (!BZ.gumPopped) {
+          BZ.gumPopped = true;
+          const fy = -Math.sin(ip.yaw), fz = -Math.cos(ip.yaw);
+          fx.emit(ip.x + fy * 0.24, ip.y + 1.82, ip.z + fz * 0.24, 14, {
+            color: ['#ff66aa', '#ffb3d6', '#ffffff'], speed: 2.8, up: 1.2, life: 0.45, size: 0.14, gravity: 5,
+          });
+          hud.floater('POP!', 'crit', ip.x, ip.y + 2.2, ip.z);
+        }
+      }
     } else {
       // natural forward-facing two-handed weapon hold
       PP.armR.rotation.set(0.86 + rk * 0.18 + sb, 0.28, 0);

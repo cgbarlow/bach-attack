@@ -61,14 +61,14 @@ export function googly(parent, x, y, z, r, list, spread = 1) {
 const TM = (key, f) => { if (!mats.has(key)) mats.set(key, f()); return mats.get(key); };
 
 // ------------------------------------------------------------------ player: BAZZA, Heroic Kiwi Tradie & Bach Legend
-// Athletic sun-bronzed hero: backwards navy/gold cap & swept Kiwi mullet, wraparound sunnies, trimmed beard, dark singlet
-// with "BAZZA 08" back print, El in Pea pressurizer twin-tank backpack, Swandri bush-shirt tied around waist, tradie shorts
-// with tape measure, fern-tattooed arms and iconic NZ Red Band gumboots.
+// Athletic sun-bronzed hero: backwards navy/gold cap & swept Kiwi mullet, wraparound sunnies, trimmed beard, tight
+// black t-shirt with "BAZZA 08" back print, El in Pea pressurizer twin-tank backpack, Swandri bush-shirt tied around
+// waist, tradie shorts with tape measure, fern-tattooed forearms and iconic NZ Red Band gumboots.
 export function makePlayer() {
   const root = new Group(), body = pivot(root, 0, 0, 0);
   const skin = M('#c98a62', { roughness: 0.58 });
   const tat = TM('tatSkin', () => new MeshStandardMaterial({ map: TEX.tattooSkin(), roughness: 0.6 }));
-  const singlet = M('#1f252c', { roughness: 0.9 }), shorts = M('#263242', { roughness: 0.88 }), boot = M('#16181a', { roughness: 0.38 });
+  const shirt = M('#0a0b0d', { roughness: 0.82 }), shorts = M('#263242', { roughness: 0.88 }), boot = M('#16181a', { roughness: 0.38 });
   const redBand = M('#d82424', { roughness: 0.35 }), leather = M('#5a3a1e', { roughness: 0.7 }), brass = M('#c8a040', { metalness: 0.9, roughness: 0.28 });
   const hair = M('#382414', { roughness: 0.95 }), capBlue = M('#1d4e89', { roughness: 0.8 }), capGold = M('#f2c41f', { roughness: 0.45 });
   const swandriMat = TM('swandri', () => new MeshStandardMaterial({ map: TEX.swandri(), roughness: 0.9 }));
@@ -102,14 +102,15 @@ export function makePlayer() {
     part(f, G('bzSwandSlv', () => new CylinderGeometry(0.065, 0.052, 0.36, 10)), swandriMat, s * 0.03, -0.17, 0.04, { rx: 0.22, rz: s * 0.14, cast: false });
   }
 
-  // athletic V-taper torso + BAZZA 08 jersey back + El in Pea Fizz Pressurizer backpack
+  // athletic V-taper torso + tight black t-shirt + BAZZA 08 jersey back + El in Pea Fizz Pressurizer backpack
   const torso = pivot(body, 0, 1.08, 0);
   const belly = pivot(torso, 0, 0.08, 0);
-  part(belly, G('bzWaist', () => new CylinderGeometry(0.265, 0.23, 0.22, 18)), singlet, 0, 0.02, 0, { sz: 0.78 });
-  part(torso, G('bzChest', () => new CylinderGeometry(0.35, 0.26, 0.42, 20)), singlet, 0, 0.34, 0, { sz: 0.76 });
-  part(torso, G('bzPecs', () => new SphereGeometry(0.30, 18, 12)), singlet, 0, 0.43, -0.03, { sy: 0.56, sz: 0.74 });
-  part(torso, G('bzShoulders', () => new SphereGeometry(0.32, 18, 12)), skin, 0, 0.55, 0.02, { sx: 1.06, sy: 0.42, sz: 0.68 });
-  part(torso, G('bzChur', () => new PlaneGeometry(0.24, 0.12)), TM('churLbl', () => new MeshStandardMaterial({ map: TEX.label('CHUR!', '#1f252c', '#f2c41f'), roughness: 0.9 })), 0.06, 0.38, -0.238, { ry: Math.PI, cast: false });
+  part(belly, G('bzWaist', () => new CylinderGeometry(0.265, 0.23, 0.22, 18)), shirt, 0, 0.02, 0, { sz: 0.78 });
+  part(torso, G('bzChest', () => new CylinderGeometry(0.35, 0.26, 0.42, 20)), shirt, 0, 0.34, 0, { sz: 0.76 });
+  part(torso, G('bzPecs', () => new SphereGeometry(0.30, 18, 12)), shirt, 0, 0.43, -0.03, { sy: 0.56, sz: 0.74 });
+  part(torso, G('bzShoulders', () => new SphereGeometry(0.32, 18, 12)), shirt, 0, 0.55, 0.02, { sx: 1.06, sy: 0.42, sz: 0.68 });
+  part(torso, G('bzCollar', () => new TorusGeometry(0.115, 0.022, 8, 18)), shirt, 0, 0.60, -0.01, { rx: Math.PI / 2, cast: false });
+  part(torso, G('bzChur', () => new PlaneGeometry(0.24, 0.12)), TM('churLbl', () => new MeshStandardMaterial({ map: TEX.label('CHUR!', '#0a0b0d', '#f2c41f'), roughness: 0.9 })), 0.06, 0.38, -0.238, { ry: Math.PI, cast: false });
   // pounamu greenstone pendant
   part(torso, G('bzCord', () => new TorusGeometry(0.145, 0.006, 4, 20, Math.PI)), M('#2a1a10'), 0, 0.58, -0.11, { rx: 1.2, rz: Math.PI, cast: false });
   part(torso, G('bzPounamu', () => new CapsuleGeometry(0.024, 0.05, 4, 8)), M('#24c864', { roughness: 0.15, emissive: '#0c3a1c', emissiveIntensity: 0.4 }), 0, 0.42, -0.26, { cast: false });
@@ -156,18 +157,31 @@ export function makePlayer() {
   part(head, G('bzCapBand', () => new CylinderGeometry(0.168, 0.172, 0.035, 18)), capGold, 0, 0.085, 0, { cast: false });
   part(head, G('bzCapBtn', () => new SphereGeometry(0.02, 8, 6)), capGold, 0, 0.25, 0, { cast: false });
   part(head, G('bzCapBrim', () => new CylinderGeometry(0.16, 0.16, 0.018, 16, 1, false, -Math.PI * 0.45, Math.PI * 0.9)), capGold, 0, 0.075, 0.12, { rx: 0.12, sz: 1.35 });
-  // tattooed arms with articulated elbow joints (armR/L -> foreR/L, positive rotation.x bends forward)
+  // tight black short sleeves + tattooed forearms with articulated elbow joints
   const armR = pivot(torso, 0.34, 0.5, 0), armL = pivot(torso, -0.34, 0.5, 0);
   const foreR = pivot(armR, 0, -0.30, 0), foreL = pivot(armL, 0, -0.30, 0);
   armR.rotation.order = armL.rotation.order = foreR.rotation.order = foreL.rotation.order = 'YXZ';
   for (const [a, f] of [[armR, foreR], [armL, foreL]]) {
-    part(a, G('bzDelt', () => new SphereGeometry(0.1, 14, 10)), skin, 0, -0.02, 0);
-    part(a, G('bzUpper', () => new CylinderGeometry(0.085, 0.072, 0.28, 12)), tat, 0, -0.16, 0);
-    part(a, G('bzBicep', () => new SphereGeometry(0.075, 12, 8)), tat, 0, -0.14, -0.04, { sy: 1.4 });
+    part(a, G('bzDelt', () => new SphereGeometry(0.104, 14, 10)), shirt, 0, -0.02, 0);
+    part(a, G('bzSleeve', () => new CylinderGeometry(0.095, 0.088, 0.17, 12)), shirt, 0, -0.09, 0);
+    part(a, G('bzUpper', () => new CylinderGeometry(0.082, 0.072, 0.15, 12)), tat, 0, -0.22, 0);
+    part(a, G('bzBicep', () => new SphereGeometry(0.072, 12, 8)), tat, 0, -0.20, -0.03, { sy: 1.25 });
     part(f, G('bzElbow', () => new SphereGeometry(0.07, 10, 8)), tat, 0, 0, 0, { cast: false });
     part(f, G('bzFore', () => new CylinderGeometry(0.07, 0.055, 0.28, 12)), tat, 0, -0.14, 0);
     part(f, G('bzFist', () => new SphereGeometry(0.065, 12, 8)), skin, 0, -0.30, 0, { sy: 0.85 });
   }
+  // idle props: rolled joint (left hand), flickering lighter (right hand), and pink bubble gum (mouth)
+  const joint = pivot(foreL, 0, -0.29, -0.06);
+  part(joint, G('bzJointPaper', () => new CylinderGeometry(0.012, 0.007, 0.11, 8)), M('#f2efe4', { roughness: 0.9 }), 0, 0, -0.04, { rx: Math.PI / 2, cast: false });
+  const jointGlow = part(joint, G('bzJointEmber', () => new SphereGeometry(0.013, 8, 6)), M('#ff4a11', { emissive: '#ff3300', emissiveIntensity: 2.5 }), 0, 0, -0.098, { cast: false });
+  joint.visible = false;
+  const lighter = pivot(foreR, 0, -0.29, -0.06);
+  part(lighter, G('bzLighterBody', () => new BoxGeometry(0.028, 0.055, 0.02)), M('#d82424', { roughness: 0.35, metalness: 0.4 }), 0, 0, 0, { cast: false });
+  part(lighter, G('bzLighterCap', () => new BoxGeometry(0.03, 0.014, 0.022)), M('#c8d0d8', { metalness: 0.85, roughness: 0.2 }), 0, 0.032, 0, { cast: false });
+  const lighterFlame = part(lighter, G('bzFlame', () => new ConeGeometry(0.016, 0.05, 8)), M('#ffaa22', { emissive: '#ff7700', emissiveIntensity: 3.2 }), 0, 0.062, 0, { cast: false });
+  lighter.visible = false;
+  const gumBubble = part(head, G('bzGum', () => new SphereGeometry(0.12, 16, 12)), TM('gumMat', () => new MeshPhysicalMaterial({ color: '#ff66aa', emissive: '#55102a', emissiveIntensity: 0.25, roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.9 })), 0, -0.08, -0.185, { cast: false });
+  gumBubble.visible = false;
   // arm poses are set by the view (two-handed hold aimed at the cannon's grip / fore-end)
   // the El in Pea FIZZ CANNON: glass pressure tank of fizzy yellow, brass fittings, gauges, hose, flared nozzle
   const gun = pivot(torso, 0.14, 0.3, -0.4);
@@ -212,7 +226,7 @@ export function makePlayer() {
   muzzleFlash.visible = false;
   muzzleFlash.castShadow = false;
   gun.add(muzzleFlash);
-  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, foreR, foreL, hammer, eyes, mullet, flannelL, flannelR, shakeCan };
+  root.userData.parts = { body, legs, torso, belly, neck, head, gun, fizz, pie, muzzleFlash, armR, armL, foreR, foreL, hammer, eyes, mullet, flannelL, flannelR, shakeCan, joint, jointGlow, lighter, lighterFlame, gumBubble };
   return root;
 }
 
