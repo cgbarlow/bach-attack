@@ -123,10 +123,10 @@ export const TRAPS = [
     blurb: 'Blocks lanes and funnels pests into killboxes. Raiders & trapped pests can smash it.' },
   { id: 'hoist', key: '0', name: 'Whirligig Hills Hoist AA', mount: 'any', cost: 260, dirs: 1, color: '#8ac926',
     blurb: 'Auto-spinning clothesline AA turret. Rapid-fires pegs & socks at flyers! Floor or roof.',
-    cd: 0.42, dmg: 14, range: 16, aa: true },
+    cd: 0.42, dmg: 9, range: 16, aa: true },
   { id: 'laserkiwi', key: '-', name: 'Laser Kiwi Scarecrow', mount: 'any', cost: 340, dirs: 1, color: '#24ff7a',
     blurb: 'Iconic Laser Kiwi AA tower. Zaps flyers from afar — targets Shaggy Shamans first! Floor or roof.',
-    cd: 1.15, dmg: 42, range: 24, aa: true },
+    cd: 1.15, dmg: 22, range: 24, aa: true },
 ];
 export const UPGRADE_COST_MUL = [0, 0.6, 1.0];
 export const TRAP_BY_ID = Object.fromEntries(TRAPS.map((t) => [t.id, t]));
