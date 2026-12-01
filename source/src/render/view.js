@@ -351,7 +351,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     // crisp athletic stride + smooth sin^2 bounce (no sharp cusp) + subtle turn banking
     PP.body.rotation.z = Math.sin(ph) * 0.032 * sw - Math.max(-0.12, Math.min(0.12, dyaw * 0.3));
     const strideBob = 0.5 - 0.5 * Math.cos(ph * 2);
-    PP.body.position.y = strideBob * 0.036 * sw;
+    PP.body.position.y = 0.025 * sw + strideBob * 0.036 * sw;
     PP.torso.rotation.x = (P.dashT > 0 ? -0.45 : -0.10 * sw) - (ctl.pitch * D2R) * 0.25 * (P.onGround ? 1 : 0.5);
     // smooth frame-rate-independent head follow (no explicit Euler spring buzz)
     const hk = 1 - Math.exp(-12 * dt);

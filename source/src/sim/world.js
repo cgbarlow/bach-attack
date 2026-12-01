@@ -6,12 +6,21 @@ export const boxes = [];
 export function setLevelBoxes(list) { boxes.length = 0; for (const b of list) boxes.push(b); }
 
 // highest walkable top under (x,z) that is at most stepUp above y (so you can step onto it)
+function roofTopAt(x, z, b) {
+  const top = b.max[1];
+  if (b.look !== 'bach' && b.look !== 'bachblue' && b.look !== 'bachyellow') return top;
+  const sx = b.max[0] - b.min[0], sz = b.max[2] - b.min[2];
+  const alongZ = sz >= sx, span = alongZ ? sx : sz, half = span / 2 + 0.4, rise = Math.min(2.2, span * 0.25);
+  const d = alongZ ? Math.abs(x - (b.min[0] + b.max[0]) * 0.5) : Math.abs(z - (b.min[2] + b.max[2]) * 0.5);
+  return top + Math.max(0, 1 - d / half) * rise + 0.08;
+}
+
 export function heightAt(x, z, y = 1e9, stepUp = 0.7) {
   let best = -100;
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i], mn = b.min, mx = b.max;
     if (x < mn[0] || x > mx[0] || z < mn[2] || z > mx[2]) continue;
-    const top = mx[1];
+    const top = roofTopAt(x, z, b);
     if (top <= y + stepUp && top > best) best = top;
   }
   return best;
