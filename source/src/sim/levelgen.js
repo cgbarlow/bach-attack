@@ -57,17 +57,19 @@ export function generateLevel(n, seed) {
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const even = (v) => Math.round(v / 2) * 2;
 
-  const w = even(R(42, 52));
+  const w = even(R(46, 56));
   const X0 = -Math.round(w / 2) + 2, X1 = X0 + w;
   const A = X0 + 2, Bx = X1 - 2; // full arena width with clean 2m perimeter margin
   const Z0 = -32;
 
-  // ---- feature sequence (S-bends, splits, & courtyards across full arena width)
-  const feats = ['GULLY', 'CARPORT', 'COURTYARD', 'SPLIT'];
-  const extra = RI(2, 4);
+  // ---- feature sequence (switchback mazes, 3-lane crossroads, splits, gullies & courtyards)
+  const feats = ['MAZE', 'GULLY', 'CARPORT', 'COURTYARD', 'SPLIT'];
+  const extra = RI(1, 2);
   for (let i = 0; i < extra; i++) {
-    const splits = feats.filter((f) => f === 'SPLIT').length;
-    const pool = splits < 3 ? ['COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT', 'SPLIT'] : ['COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT'];
+    const branchCount = feats.filter((f) => f === 'SPLIT' || f === 'CROSSROAD').length;
+    const pool = branchCount < 2
+      ? ['MAZE', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT', 'SPLIT', 'CROSSROAD']
+      : ['MAZE', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT'];
     feats.push(pick(pool));
   }
   for (let i = feats.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [feats[i], feats[j]] = [feats[j], feats[i]]; }
@@ -78,17 +80,95 @@ export function generateLevel(n, seed) {
   const spawnDepth = 12;
   bands.push({ z0: z, z1: z + spawnDepth, pits: [] });
   z += spawnDepth;
-  const lane = []; // per feature {lx, z0, z1, type}
+  const lane = []; // per feature {lx, exitLx?, branches?: [[{x,z},...]], pts?: [{x,z},...], z0, z1, type}
   const houseLooks = ['bach', 'bachblue', 'bachyellow', 'shed', 'brick'];
+  let prevExitX = (A + Bx) / 2;
   for (let k = 0; k < feats.length; k++) {
     const type = feats[k];
     if (k > 0) { bands.push({ z0: z, z1: z + 6, pits: [] }); z += 6; } // junction: room to zig-zag around hedges/pits
     let len, lx;
     const f0 = z;
-    if (type === 'GULLY') {
+    if (type === 'MAZE') {
+      // Switchback labyrinth: 2-3 horizontal legs separated by solid baffle walls
+      const legs = rnd() < 0.55 ? 3 : 2;
+      const legLen = even(R(7, 9));
+      len = legs * legLen;
+      const xL = Math.round(R(A + 3.5, A + 7.5) * 2) / 2;
+      const xR = Math.round(R(Bx - 7.5, Bx - 3.5) * 2) / 2;
+      let goRight = prevExitX < (A + Bx) / 2;
+      const pts = [{ x: prevExitX < (A + Bx) / 2 ? xL : xR, z: f0 - 0.6 }];
+      for (let i = 0; i < legs; i++) {
+        const lz0 = f0 + i * legLen, lz1 = lz0 + legLen, lzm = (lz0 + lz1) / 2;
+        const fromX = goRight ? xL : xR;
+        const toX = goRight ? xR : xL;
+        pts.push({ x: fromX, z: lzm });
+        pts.push({ x: toX, z: lzm });
+        if (i < legs - 1) {
+          // Baffle wall blocks most of the width, leaving a 6m opening at toX
+          const gap = 6.4;
+          const bw0 = goRight ? A : Math.min(Bx - 4, toX + gap * 0.55);
+          const bw1 = goRight ? Math.max(A + 4, toX - gap * 0.55) : Bx;
+          const look = pick(['hedge', 'brick', 'bach', 'shed']);
+          const bh = look === 'hedge' ? 2.4 : look === 'brick' ? 2.8 : 3.6;
+          const hb = B(bw0, 0, lz1 - 1.0, bw1, bh, lz1 + 1.0, 'wall', look);
+          boxes.push(hb);
+          if (look === 'bach') houses.push(hb);
+        }
+        if (i === 1) {
+          // Pergola roof over a mid-maze turn for ceiling traps
+          const rx0 = Math.max(A + 1, Math.min(fromX, toX) - 2);
+          const rx1 = Math.min(Bx - 1, Math.max(fromX, toX) + 2);
+          boxes.push(B(rx0, 2.8, lz0 + 1.2, rx1, 3.3, lz1 - 1.2, 'roof', 'carportroof'));
+        }
+        goRight = !goRight;
+      }
+      pts.push({ x: pts[pts.length - 1].x, z: f0 + len + 0.6 });
+      bands.push({ z0: f0, z1: f0 + len, pits: [] });
+      decorSigns.push({ lines: pick([['MAZE', 'AHEAD', 'GOOD LUCK'], ['NO', 'SHORTCUTS', 'BRO']]), x: (A + Bx) / 2, y: 2.8, z: f0 + 0.5, ry: Math.PI });
+      lx = pts[0].x;
+      const exitLx = pts[pts.length - 1].x;
+      prevExitX = exitLx;
+      lane.push({ lx, exitLx, pts, z0: f0, z1: f0 + len, type });
+      z = f0 + len;
+      continue;
+    } else if (type === 'CROSSROAD') {
+      // 3-lane braided hub with 2 parallel obstacle islands (left/center/right)
+      len = even(R(18, 24));
+      const mid = Math.round(((A + Bx) / 2 + R(-1.5, 1.5)) * 2) / 2;
+      const iw = R(4.2, 5.4);
+      const hA0 = Math.round((mid - iw - 3.2) * 2) / 2, hA1 = hA0 + iw;
+      const hB0 = Math.round((mid + 3.2) * 2) / 2, hB1 = hB0 + iw;
+      const lxL = Math.round(((A + hA0) / 2) * 2) / 2;
+      const lxC = Math.round(((hA1 + hB0) / 2) * 2) / 2;
+      const lxR = Math.round(((hB1 + Bx) / 2) * 2) / 2;
+      const hbA = B(hA0, 0, f0, hA1, 4.0, f0 + len, 'wall', pick(['bach', 'bachblue', 'brick']));
+      const hbB = B(hB0, 0, f0, hB1, 3.6, f0 + len, 'wall', pick(['shed', 'bachyellow', 'hedge']));
+      boxes.push(hbA, hbB);
+      if (hbA.look.startsWith('bach')) houses.push(hbA);
+      if (hbB.look.startsWith('bach')) houses.push(hbB);
+      // Center lane gets a pergola roof; one outer lane gets a raised deck
+      boxes.push(B(hA1, 2.8, f0 + 2, hB0, 3.3, f0 + len - 2, 'roof', 'carportroof'));
+      if (rnd() < 0.5) boxes.push(B(A, 0, f0, hA0, 0.6, f0 + len, 'deck', 'deck'));
+      else boxes.push(B(hB1, 0, f0, Bx, 0.6, f0 + len, 'deck', 'deck'));
+      bands.push({ z0: f0, z1: f0 + len, pits: [] });
+      decorSigns.push({ lines: ['3-WAY', 'CHOKE', 'POINT'], x: lxC, y: 3.9, z: f0 + 1.8, ry: Math.PI });
+      lx = lxC;
+      prevExitX = lxC;
+      lane.push({
+        lx,
+        branches: [
+          [{ x: lxL, z: f0 - 0.6 }, { x: lxL, z: f0 + len + 0.6 }],
+          [{ x: lxC, z: f0 - 0.6 }, { x: lxC, z: f0 + len + 0.6 }],
+          [{ x: lxR, z: f0 - 0.6 }, { x: lxR, z: f0 + len + 0.6 }],
+        ],
+        z0: f0, z1: f0 + len, type,
+      });
+      z = f0 + len;
+      continue;
+    } else if (type === 'GULLY') {
       len = even(R(20, 28));
-      const s = rnd() < 0.5 ? 1 : -1; // pit on +x side when s = 1
-      lx = s > 0 ? R(A + 6.5, Bx - 9.5) : R(A + 9.5, Bx - 6.5);
+      const s = prevExitX < (A + Bx) / 2 ? 1 : -1; // alternate side across arena
+      lx = s > 0 ? R(A + 6.5, Bx - 10.5) : R(A + 10.5, Bx - 6.5);
       lx = Math.round(lx * 2) / 2;
       const d0 = lx - 3.5, d1 = lx + 3.5;
       const [hx0, hx1] = s > 0 ? [A, d0] : [d1, Bx];
@@ -104,7 +184,8 @@ export function generateLevel(n, seed) {
       decorSigns.push({ lines: ['CAUTION:', 'COMPOST', 'GULLY'], x: (px0 + px1) / 2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
     } else if (type === 'BRIDGE') {
       len = even(R(14, 20));
-      lx = Math.round(R(A + 6, Bx - 6) * 2) / 2;
+      const preferRight = prevExitX < (A + Bx) / 2;
+      lx = Math.round((preferRight ? R((A + Bx) / 2 + 2, Bx - 7) : R(A + 7, (A + Bx) / 2 - 2)) * 2) / 2;
       const d0 = lx - 2, d1 = lx + 2;
       boxes.push(B(d0, 0, f0, d1, 0.6, f0 + len, 'deck', 'deck'));
       for (const [px0, px1] of [[A, d0], [d1, Bx]]) {
@@ -115,19 +196,20 @@ export function generateLevel(n, seed) {
       bands.push({ z0: f0, z1: f0 + len, pits: [[A, d0], [d1, Bx]] });
       decorSigns.push({ lines: ['DODGY', 'BRIDGE', '(sorry)'], x: d0 - 1.2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
     } else if (type === 'CARPORT') {
-      len = even(R(12, 18));
-      lx = Math.round(R(A + 6, Bx - 6) * 2) / 2;
+      len = even(R(14, 18));
+      const preferRight = prevExitX < (A + Bx) / 2;
+      lx = Math.round((preferRight ? R((A + Bx) / 2 + 1, Bx - 7) : R(A + 7, (A + Bx) / 2 - 1)) * 2) / 2;
       const look = pick(['carportwall', 'shed', 'bach', 'brick']);
-      boxes.push(B(A, 0, f0, lx - 4, 3.4, f0 + len, 'wall', look));
-      boxes.push(B(lx + 4, 0, f0, Bx, 3.4, f0 + len, 'wall', pick(['shed', 'carportwall', 'brick'])));
-      boxes.push(B(lx - 4, 2.8, f0 + 1, lx + 4, 3.3, f0 + len, 'roof', 'carportroof'));
+      boxes.push(B(A, 0, f0, lx - 4.5, 3.4, f0 + len, 'wall', look));
+      boxes.push(B(lx + 4.5, 0, f0, Bx, 3.4, f0 + len, 'wall', pick(['shed', 'carportwall', 'brick'])));
+      boxes.push(B(lx - 4.5, 2.8, f0 + 1, lx + 4.5, 3.3, f0 + len, 'roof', 'carportroof'));
       bands.push({ z0: f0, z1: f0 + len, pits: [] });
       decorSigns.push({ lines: pick([['SLOW', 'PESTS AT', 'PLAY'], ['NO', 'PARKING', 'EVER'], ['MIND', 'YA HEAD']]), x: lx, y: 3.95, z: f0 + 0.9, ry: Math.PI });
     } else if (type === 'SPLIT') {
       // a fork: a house in the middle with a lane down each side. One side is a raised deck, the other runs under a
       // pergola (ceiling traps), and the house walls face both lanes (wall traps). Pests pick a side.
       len = even(R(20, 28));
-      const cw = R(5, 6.5), c = Math.round(((A + Bx) / 2 + R(-1.2, 1.2)) * 2) / 2;
+      const cw = R(5.5, 7), c = Math.round(((A + Bx) / 2 + R(-2.2, 2.2)) * 2) / 2;
       const h0 = c - cw / 2, h1 = c + cw / 2;
       const lxL = Math.round(((A + h0) / 2) * 2) / 2, lxR = Math.round(((h1 + Bx) / 2) * 2) / 2;
       const look = pick(['bach', 'bachblue', 'bachyellow']);
@@ -140,21 +222,45 @@ export function generateLevel(n, seed) {
       boxes.push(B(rx0, 2.8, f0 + 2, rx1, 3.3, f0 + len - 2, 'roof', 'carportroof'));
       bands.push({ z0: f0, z1: f0 + len, pits: [] });
       decorSigns.push({ lines: pick([['SHORTCUT', '(maybe)'], ['THIS WAY', 'OR THAT'], ['LEFT?', 'RIGHT?']]), x: c, y: 2.6, z: f0 - 0.08, ry: Math.PI });
-      lx = c; lane.push({ lx, lxs: [lxL, lxR], z0: f0, z1: f0 + len, type }); z = f0 + len; continue;
-    } else { // COURTYARD
-      len = even(R(12, 18));
-      lx = Math.round(R(A + 4, Bx - 4) * 2) / 2;
-      const n2 = RI(2, 4);
-      for (let i = 0; i < n2; i++) {
-        const side = rnd() < 0.5 ? -1 : 1, sx = R(1.6, 3), sz = R(1.6, 3.5);
-        const cx = side > 0 ? R(lx + 3.6 + sx / 2, Math.max(lx + 3.7 + sx / 2, Bx - sx / 2 - 0.2)) : R(Math.min(lx - 3.7 - sx / 2, A + sx / 2 + 0.2), lx - 3.6 - sx / 2);
-        if (cx - sx / 2 < A || cx + sx / 2 > Bx) continue;
-        const cz = R(f0 + sz / 2 + 0.5, f0 + len - sz / 2 - 0.5);
-        boxes.push(B(cx - sx / 2, 0, cz - sz / 2, cx + sx / 2, rnd() < 0.5 ? 1.8 : 2.4, cz + sz / 2, 'wall', pick(['hedge', 'brick', 'shed'])));
+      lx = c; prevExitX = c;
+      lane.push({
+        lx,
+        branches: [
+          [{ x: lxL, z: f0 - 0.6 }, { x: lxL, z: f0 + len + 0.6 }],
+          [{ x: lxR, z: f0 - 0.6 }, { x: lxR, z: f0 + len + 0.6 }],
+        ],
+        z0: f0, z1: f0 + len, type,
+      });
+      z = f0 + len; continue;
+    } else { // COURTYARD — slalom hedge maze with staggered chicane walls
+      len = even(R(18, 22));
+      const mid = (A + Bx) / 2;
+      const side0 = prevExitX < mid ? 1 : -1;
+      const xA = Math.round(R(A + 4.5, mid - 2.5) * 2) / 2;
+      const xB = Math.round(R(mid + 2.5, Bx - 4.5) * 2) / 2;
+      const pts = [];
+      const slaloms = 3;
+      const stepZ = len / (slaloms + 1);
+      for (let i = 0; i < slaloms; i++) {
+        const cz = f0 + stepZ * (i + 1);
+        const blockLeft = (i % 2 === 0) ? side0 > 0 : side0 < 0;
+        const passX = blockLeft ? xB : xA;
+        const bw0 = blockLeft ? A + 1 : Math.min(Bx - 4, passX + 4.4);
+        const bw1 = blockLeft ? Math.max(A + 4, passX - 4.4) : Bx - 1;
+        boxes.push(B(bw0, 0, cz - 0.9, bw1, rnd() < 0.5 ? 2.0 : 2.6, cz + 0.9, 'wall', pick(['hedge', 'brick', 'shed'])));
+        pts.push({ x: passX, z: cz - 2.1 });
+        pts.push({ x: passX, z: cz + 2.1 });
       }
       bands.push({ z0: f0, z1: f0 + len, pits: [] });
+      lx = pts[0].x;
+      const exitLx = pts[pts.length - 1].x;
+      prevExitX = exitLx;
+      lane.push({ lx, exitLx, pts, z0: f0, z1: f0 + len, type });
+      z = f0 + len;
+      continue;
     }
-    lane.push({ lx, z0: f0, z1: f0 + len, type });
+    prevExitX = lx;
+    lane.push({ lx, exitLx: lx, z0: f0, z1: f0 + len, type });
     z = f0 + len;
   }
   bands.push({ z0: z, z1: z + 4, pits: [] }); z += 4;
@@ -188,27 +294,34 @@ export function generateLevel(n, seed) {
 
   // ---- goal: fridge + pie warmer in the south yard
   const last = lane[lane.length - 1];
-  const gx = Math.min(Bx - 4, Math.max(A + 3, last.lx));
+  const lastX = last.exitLx ?? last.lx;
+  const gx = Math.min(Bx - 4, Math.max(A + 3, lastX));
   const fz = Z1 - 4.3;
   boxes.push(B(gx - 1.2, 0, fz - 0.7, gx + 1.2, 2.2, fz + 0.7, 'fridge', 'fridge'));
   boxes.push(B(gx + 1.5, 0, fz - 0.5, gx + 2.7, 1.1, fz + 0.5, 'prop', 'piewarmer'));
   const goal = { x: gx, z: fz - 1.4, r: 1.5 };
 
-  // ---- enemy routes: door → merge → each feature (straight down its lane, shifting in the junctions) → fridge.
-  //      Forks multiply the routes: every door gets one route per combination of fork sides.
+  // ---- enemy routes: door → merge → each feature (including switchback pts & multi-lane branches) → fridge.
   let combos = [[]];
-  for (const L of lane) { const opts = L.lxs || [L.lx]; const next = []; for (const c of combos) for (const x of opts) next.push([...c, x]); combos = next; }
+  for (const L of lane) {
+    const opts = L.branches || [L.pts || [{ x: L.lx, z: L.z0 - 0.8 }, { x: L.lx, z: L.z1 + 0.8 }]];
+    const next = [];
+    for (const c of combos) for (const pts of opts) next.push([...c, pts]);
+    combos = next;
+  }
   const routes = [];
   doors.forEach((d, di) => {
     for (const c of combos) {
       const p = [{ x: d.x, z: Z0 + 9 }]; // clear of the door dividers before turning
       lane.forEach((L, k) => {
+        const seg = c[k];
         if (k > 0) {
-          p.push({ x: c[k - 1], z: lane[k - 1].z1 + 2.0 });
-          p.push({ x: c[k], z: L.z0 - 2.4 });
+          const prevSeg = c[k - 1];
+          const prevEnd = prevSeg[prevSeg.length - 1];
+          p.push({ x: prevEnd.x, z: lane[k - 1].z1 + 2.0 });
+          p.push({ x: seg[0].x, z: L.z0 - 2.4 });
         }
-        p.push({ x: c[k], z: L.z0 - 0.8 });
-        p.push({ x: c[k], z: L.z1 + 0.8 });
+        for (const pt of seg) p.push({ x: pt.x, z: pt.z });
       });
       p.push({ x: gx, z: goal.z - 1.5 });
       p.push({ x: gx, z: goal.z });
@@ -225,32 +338,61 @@ export function generateLevel(n, seed) {
   boxes.push(B(cbx - 1, 0, Z0 + 4.2, cbx + 1, 0.9, Z0 + 5.7, 'prop', 'chillybin'));
   const owner = pick(OWNERS), place = pick(PLACES);
   const g = lane.find((L) => L.type === 'GULLY');
+
+  // Helper to verify a ground spot (y=0) is clear of walls, decks, props, and compost pits
+  const isClearGround = (x, zz, pad = 1.0) => {
+    if (x < A + pad || x > Bx - pad || zz < Z0 + pad || zz > Z1 - pad) return false;
+    for (const p of pits) if (x >= p.x0 - pad && x <= p.x1 + pad && zz >= p.z0 - pad && zz <= p.z1 + pad) return false;
+    for (const b of boxes) {
+      if (b.kind === 'ground' || b.kind === 'roof') continue;
+      if (x >= b.min[0] - pad && x <= b.max[0] + pad && zz >= b.min[2] - pad && zz <= b.max[2] + pad) return false;
+    }
+    return true;
+  };
+  const findClearNear = (tx, tz, pad = 1.0) => {
+    if (isClearGround(tx, tz, pad)) return { x: tx, z: tz };
+    for (let r = 1.5; r <= 12; r += 1.5) {
+      for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2;
+        const cx = tx + Math.cos(ang) * r, cz = tz + Math.sin(ang) * r;
+        if (isClearGround(cx, cz, pad)) return { x: cx, z: cz };
+      }
+    }
+    return { x: gx, z: goal.z - 2.5 };
+  };
+
   const envHazards = [];
   const hKinds = ['bbq', 'wasp', 'power'];
   const hCds = { bbq: 14, wasp: 12, power: 10 };
-  for (let i = 0; i < Math.min(5, lane.length); i++) {
+  for (let i = 0; i < Math.min(6, lane.length); i++) {
     const L = lane[i];
-    const kind = hKinds[(i + n) % hKinds.length];
-    const side = (i % 2 ? 1 : -1) * 2.8;
-    const hx = Math.max(A + 1.8, Math.min(Bx - 1.8, L.lx + side));
-    const hz = (L.z0 + L.z1) / 2;
-    envHazards.push({ id: i + 1, kind, x: hx, y: 0, z: hz, r: 1.55, cd: 0, maxCd: hCds[kind] });
+    const kind = hKinds[(i + n + Math.floor(rnd() * 3)) % hKinds.length];
+    const side = (rnd() < 0.5 ? 1 : -1) * R(2.2, 3.6);
+    const refX = L.pts ? L.pts[Math.floor(L.pts.length / 2)].x : L.lx;
+    const pos = findClearNear(Math.max(A + 2, Math.min(Bx - 2, refX + side)), (L.z0 + L.z1) / 2, 1.2);
+    envHazards.push({ id: i + 1, kind, x: pos.x, y: 0, z: pos.z, r: 1.55, cd: 0, maxCd: hCds[kind] });
   }
-  const northX = doors[0].x, southX = Math.min(Bx - 2.5, gx + 4.5);
+  const northPt = findClearNear(doors[0].x, Z0 + 9, 1.1);
+  const southPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4.5 : -4.5), fz - 4.5, 1.1);
   const midL = lane[Math.floor(lane.length / 2)];
+  const midZ = (midL.z0 + midL.z1) / 2;
+  const westPt = findClearNear(A + 2.5, midZ, 1.1);
+  const eastPt = findClearNear(Bx - 2.5, midZ, 1.1);
+  const warpL = findClearNear(gx - 3.2, fz - 3.2, 1.1);
+  const warpR = findClearNear(gx + 3.2, fz - 3.2, 1.1);
   const portals = [
-    { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: southX, y: 0, z: fz - 4.5, destX: northX, destZ: Z0 + 9 },
-    { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: northX, y: 0, z: Z0 + 9, destX: southX, destZ: fz - 4.5 },
-    { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: A + 2.5, y: 0, z: (midL.z0 + midL.z1) / 2, destX: Bx - 2.5, destZ: (midL.z0 + midL.z1) / 2 },
-    { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: Bx - 2.5, y: 0, z: (midL.z0 + midL.z1) / 2, destX: A + 2.5, destZ: (midL.z0 + midL.z1) / 2 },
-    { id: 'W1', kind: 'warp', color: '#c44dff', x: Math.max(A + 2, gx - 3.2), y: 0, z: fz - 3.2, destX: doors[0].x, destZ: Z0 + 9 },
-    { id: 'W2', kind: 'warp', color: '#c44dff', x: Math.min(Bx - 2, gx + 3.2), y: 0, z: fz - 3.2, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
+    { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: southPt.x, y: 0, z: southPt.z, destX: northPt.x, destZ: northPt.z },
+    { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: northPt.x, y: 0, z: northPt.z, destX: southPt.x, destZ: southPt.z },
+    { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: westPt.x, y: 0, z: westPt.z, destX: eastPt.x, destZ: eastPt.z },
+    { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: eastPt.x, y: 0, z: eastPt.z, destX: westPt.x, destZ: westPt.z },
+    { id: 'W1', kind: 'warp', color: '#c44dff', x: warpL.x, y: 0, z: warpL.z, destX: doors[0].x, destZ: Z0 + 9 },
+    { id: 'W2', kind: 'warp', color: '#c44dff', x: warpR.x, y: 0, z: warpR.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
   ];
-  const spawnX = Math.max(A + 2.5, Math.min(Bx - 2.5, gx + 4));
+  const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9);
   return finish({
     n, seed, name: `${owner}${owner.endsWith('s') ? '\'' : '\'s'} ${pick(SUFFIX)}, ${place}`,
-    boxes, doors, paths, routes, goal, forks: lane.filter((L) => L.lxs).length,
-    playerSpawn: { x: spawnX, y: 0, z: fz - 3.5, yaw: 0 },
+    boxes, doors, paths, routes, goal, forks: lane.filter((L) => L.branches).length,
+    playerSpawn: { x: spawnPt.x, y: 0, z: spawnPt.z, yaw: 0 },
     arena: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, pits, fridge: { x: gx, z: fz },
     envHazards, portals,
     extras: {

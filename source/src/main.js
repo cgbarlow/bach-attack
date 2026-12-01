@@ -50,7 +50,8 @@ try { gfx = createScene(canvas); } catch (err) {
 }
 const { renderer, scene, camera } = gfx;
 const post = createPost(renderer, scene, camera, params);
-const sim = createSim({ seed: +(params.get('seed') || (Date.now() % 1e9)), classic: !!params.get('classic'), perks: meta.perks }); // randomized level 1 on every load
+const randomSeed = () => ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) || 1;
+const sim = createSim({ seed: +(params.get('seed') || randomSeed()), classic: !!params.get('classic'), perks: meta.perks }); // randomized level 1 on every load
 const fx = createFX(scene);
 const audio = createAudio();
 const hud = createHUD(uiRoot);
@@ -106,7 +107,7 @@ function resume() {
 }
 let wbReturn = 'title';
 function restart() {
-  sim.reset(meta.perks); view.reset(); fixed.reset(); commentator.reset();
+  sim.reset(meta.perks, params.get('seed') ? undefined : randomSeed()); view.reset(); fixed.reset(); commentator.reset();
   cmd = blankCmd();
   Object.assign(ctl, { yaw: sim.state.layout.playerSpawn.yaw, pitch: 12, build: false, trap: 0, rot: 0 });
   overTimer = 0;

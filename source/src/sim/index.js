@@ -47,8 +47,9 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     P_PERKS = Object.assign({ shrapnel: 0, trapCd: 0, fizzMax: 0, cheapCade: 0, chipsLen: 0 }, next || {});
   }
 
-  function reset(nextPerks) {
+  function reset(nextPerks, nextSeed) {
     if (nextPerks) setPerks(nextPerks);
+    if (nextSeed !== undefined) seed = nextSeed;
     rng = mulberry32(seed);
     const layout = classic ? classicLevel() : generateLevel(1, seed);
     setLevelBoxes(layout.boxes);
