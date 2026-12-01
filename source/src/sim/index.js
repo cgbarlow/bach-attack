@@ -9,7 +9,7 @@
 // The renderer never mutates state; the controller only talks to the sim through cmd.
 import {
   PLAYER, WEAPONS, FIZZ, TRAPS, TRAP_BY_ID, UPGRADE_COST_MUL, TRAP_TAG, WEAPON_TAG, ENEMIES, ECONOMY, PIT, SELL_REFUND, GRID, CALLOUTS,
-  WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS, WAVE_MUTATORS, BOONS, BOON_EVERY,
+  WAVES_PER_LEVEL, waveFor, waveDifficulty, CHIPS, FEVER, WAVE_MUTATORS, BOONS, BOON_EVERY,
 } from '../contracts.js';
 import { boxes, heightAt, collideCylinder, ceilingAt, raycast, solidAt, setLevelBoxes } from './world.js';
 import { classicLevel, generateLevel } from './levelgen.js';
@@ -77,6 +77,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       envHazards: (layout.envHazards || []).map((hz) => ({ ...hz })),
       portals: layout.portals || [],
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
+      fever: { meter: 0, active: false, t: 0, ext: 0, idleT: 0 },
       spawnQ: [], spawned: 0, waveTotal: 0, mutator: null,
       combo: { streak: 0, streakT: 0, best: 0, links: 0 },
       stats: { kills: 0, yeets: 0, combos: 0, leaks: 0 },
@@ -407,10 +408,23 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     if (e.chain.length >= 2 && e.chain.length <= 6 && e.chain.some(isTrapTag)) comboLink(e);
   }
 
+  function addFever(amt) {
+    const F = S.fever;
+    if (!F || amt <= 0) return;
+    F.idleT = 0;
+    if (F.active) return;
+    F.meter = Math.min(FEVER.max, F.meter + amt);
+    if (F.meter >= FEVER.max) {
+      F.active = true; F.meter = FEVER.max; F.t = FEVER.duration; F.ext = 0;
+      ev('feverStart', { duration: FEVER.duration });
+    }
+  }
+
   function comboLink(e) {
     const n = e.chain.length;
     const C = S.combo;
     C.streak++; C.streakT = 4; C.links++; S.stats.combos++;
+    addFever(FEVER.comboGain);
     if (C.streak > C.best) C.best = C.streak;
     const bonus = Math.round(3 * n * (1 + 0.1 * Math.min(C.streak, 10)));
     const pool = CALLOUTS[Math.min(n - 2, CALLOUTS.length - 1)];
@@ -469,12 +483,13 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     e.hp -= finalDmg; e.hurtT = S.t;
     if (o && (o.kx || o.kz || o.ky)) {
       const m = D.mass;
-      const km = (S.mutator?.knockMul || 1) * (1 + 0.2 * bn('knock'));
+      const km = (S.mutator?.knockMul || 1) * (1 + 0.2 * bn('knock')) * (S.fever.active ? FEVER.knockMul : 1);
       e.vx += ((o.kx || 0) * km) / m; e.vz += ((o.kz || 0) * km) / m; e.vy += ((o.ky || 0) * km) / Math.sqrt(m);
       if (o.ky && e.vy > 0.5) e.onGround = false;
     }
     e.lastSrc = src;
     tag(e, src);
+    if (o && o.crit) addFever(FEVER.critGain);
     ev('hit', { id: e.id, etype: e.type, x: e.x, y: e.y + D.height * 0.7, z: e.z, dmg: finalDmg, crit: !!(o && o.crit), src });
     if (e.hp <= 0) kill(e, src);
   }
@@ -489,9 +504,13 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (S.chipMeter >= CHIPS.need) ev('chipsReady', {});
     }
     const chainMult = e.chain.length >= 4 ? 2.0 : e.chain.length === 3 ? 1.5 : 1.0;
-    const bounty = Math.round(D.bounty * chainMult * (e.bountyMul || 1) * (S.mutator?.bountyMul || 1) * (1 + 0.15 * bn('bounty')));
+    const bounty = Math.round(D.bounty * chainMult * (e.bountyMul || 1) * (S.mutator?.bountyMul || 1) * (1 + 0.15 * bn('bounty')) * (S.fever.active ? FEVER.bountyMul : 1));
     S.money += bounty; S.stats.kills++;
-    if (how === 'pit') S.stats.yeets++;
+    if (how === 'pit') { S.stats.yeets++; addFever(FEVER.yeetGain); }
+    if (S.fever.active && S.fever.ext < FEVER.maxExt) {
+      const add = Math.min(FEVER.extPerKill, FEVER.maxExt - S.fever.ext);
+      S.fever.t += add; S.fever.ext += add;
+    }
     if (e.chain.length >= 2) S.player.fizz = Math.min(S.player.fizzMax, S.player.fizz + FIZZ.comboGain);
     if (e.chain.length >= 3) dropPickup(e.x, e.y + 0.8, e.z, 12 * e.chain.length);
     if (D.boss) {
@@ -548,14 +567,16 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     const tf = Math.min(dist, 60) / W.speed;
     const lift = 0.5 * W.gravity * tf;
     S.shots.push({ id: S.nextId++, w: P.weapon, x: mx, y: my, z: mz, vx: dx * W.speed, vy: dy * W.speed + lift, vz: dz * W.speed, life: W.life });
-    P.fireCd = W.every; P.firedT = S.t; P.faceAimT = 0.7;
+    P.fireCd = S.fever.active ? W.every / FEVER.fireRateMul : W.every; P.firedT = S.t; P.faceAimT = 0.7;
     ev('fire', { w: P.weapon, x: mx, y: my, z: mz, dx, dy, dz });
   }
 
   function altFire(cmd, charge = 0) {
     const P = S.player, W = WEAPONS[P.weapon];
-    if (P.fizz < W.altCost) { ev('deny', { text: `Need ${W.altCost} Fizz for ${W.altName}!` }); return; }
-    P.fizz -= W.altCost;
+    if (!S.fever.active) {
+      if (P.fizz < W.altCost) { ev('deny', { text: `Need ${W.altCost} Fizz for ${W.altName}!` }); return; }
+      P.fizz -= W.altCost;
+    }
     const fy = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = -fz, rz = fy;
     const mx = P.x + fy * 0.55 + rx * 0.38, my = P.y + 1.42, mz = P.z + fz * 0.55 + rz * 0.38;
     const hit = raycastAll(cmd.rayO, cmd.rayD, 150);
@@ -595,7 +616,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         let dx = wx, dz = wz;
         if (wl < 0.1) { dx = -Math.sin(P.yaw); dz = -Math.cos(P.yaw); }
         const l = Math.hypot(dx, dz) || 1;
-        P.dashX = dx / l; P.dashZ = dz / l; P.dashT = PLAYER.dashTime; P.dashCd = PLAYER.dashCd;
+        P.dashX = dx / l; P.dashZ = dz / l; P.dashT = PLAYER.dashTime; P.dashCd = S.fever.active ? PLAYER.dashCd * FEVER.dashCdMul : PLAYER.dashCd;
         ev('dash', { x: P.x, y: P.y, z: P.z });
       }
     }
@@ -607,7 +628,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (P.dashT <= 0) { P.vx *= 0.35; P.vz *= 0.35; }
     } else {
       const a = (P.onGround ? PLAYER.accel : PLAYER.airAccel) * h;
-      const pSpd = PLAYER.speed * (P.slowT > 0 ? 0.55 : 1);
+      const pSpd = PLAYER.speed * (P.slowT > 0 ? 0.55 : 1) * (S.fever.active ? FEVER.speedMul : 1);
       const tx = wx * pSpd - P.vx, tz = wz * pSpd - P.vz;
       const tl = Math.hypot(tx, tz);
       if (tl <= a) { P.vx += tx; P.vz += tz; } else { P.vx += (tx / tl) * a; P.vz += (tz / tl) * a; }
@@ -654,7 +675,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     if (!frozen && !cmd.build) {
       if (P.weapon === 'fizz') {
         if (cmd.altHold && P.fireCd <= 0) {
-          if (P.shakeT === 0 && P.fizz < WEAPONS.fizz.altCost) {
+          if (P.shakeT === 0 && !S.fever.active && P.fizz < WEAPONS.fizz.altCost) {
             if (cmd.altFire) ev('deny', { text: `Need ${WEAPONS.fizz.altCost} Fizz for ${WEAPONS.fizz.altName}!` });
           } else {
             P.shakeT += h; P.faceAimT = 0.25; P.shakeSfxT -= h;
@@ -710,7 +731,8 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     const cs = cdScale();
     for (const tr of S.traps) {
       if (tr.type === 'barricade') continue;
-      tr.cd -= h;
+      const oc = S.fever.active && Math.hypot(tr.x - S.player.x, tr.z - S.player.z) <= FEVER.overclockR ? FEVER.overclockMul : 1;
+      tr.cd -= h * oc;
       if (tr.disabledT > 0) { tr.disabledT -= h; if (tr.disabledT <= 0) ev('trap', { act: 'enable', trap: tr }); tr.inside.clear(); continue; }
       const T = TRAP_BY_ID[tr.type], tier = tr.tier || 1;
       if (T.aa) {
@@ -1046,6 +1068,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
   function triggerEnvHazard(hz) {
     if (!hz || hz.cd > 0) return;
     hz.cd = hz.maxCd;
+    addFever(FEVER.hazardGain);
     const targets = [];
     if (hz.kind === 'bbq') {
       for (const e of S.enemies) {
@@ -1889,6 +1912,14 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     stepShots(h);
     S.enemies = S.enemies.filter((e) => !e.dead);
     if (S.combo.streakT > 0) { S.combo.streakT -= h; if (S.combo.streakT <= 0) S.combo.streak = 0; }
+    const F = S.fever;
+    if (F.active) {
+      F.t -= h;
+      if (F.t <= 0) { F.active = false; F.t = 0; F.meter = 0; ev('feverEnd', {}); }
+    } else if (F.meter > 0 && S.phase === 'wave') {
+      F.idleT += h;
+      if (F.idleT > FEVER.idleDelay) F.meter = Math.max(0, F.meter - FEVER.decayPerSec * h);
+    }
 
     if (S.phase === 'build') {
       S.buildT -= h;

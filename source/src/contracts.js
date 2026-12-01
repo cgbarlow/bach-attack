@@ -177,6 +177,12 @@ export const WAVES_PER_LEVEL = 10;
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;
 // RAIN OF CHIPS super: kill points needed to charge it (chip kills don't count), and how long it pours
 export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, shaman: 4, possum: 2, raider: 3, mower: 5, boss: 10 }, windup: 1.2, duration: 4.5 };
+export const FEVER = {
+  max: 100, duration: 8, maxExt: 4, extPerKill: 0.5, idleDelay: 4, decayPerSec: 8,
+  comboGain: 12, yeetGain: 18, hazardGain: 20, critGain: 8,
+  fireRateMul: 1.4, speedMul: 1.25, dashCdMul: 0.5, knockMul: 1.35, bountyMul: 2,
+  overclockR: 10, overclockMul: 1.4,
+};
 
 export const WORKBENCH_PERKS = [
   { id: 'shrapnel', name: 'Bulk Shrapnel', desc: '+100 starting shrapnel per rank', max: 3, costs: [1, 2, 3] },

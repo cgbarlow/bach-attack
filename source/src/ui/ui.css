@@ -317,3 +317,12 @@ button { font-family: inherit; }
 .score-big { font: 32px var(--font-display); color: var(--accent); letter-spacing: 1px; margin: 4px 0 8px; text-shadow: 0 3px 0 #8a3a18; }
 .ach-pop { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; max-width: 680px; }
 .ach-pop span { background: rgba(77, 255, 122, .18); border: 1px solid #4dff7a; color: #b8ffcb; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+.fever-gauge { position: absolute; right: 140px; bottom: 20px; width: 132px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; pointer-events: none; text-align: center; }
+.fever-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; margin-bottom: 4px; }
+.fever-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a1a, #ffd21f, #3fd0ff); transition: width .12s; }
+.fever-label { font: 800 11px var(--font); letter-spacing: .6px; color: var(--muted); }
+.fever-gauge.on { border-color: #ffd21f; box-shadow: 0 0 18px rgba(255, 210, 31, .55); animation: pulse .35s infinite alternate; }
+.fever-gauge.on .fever-label { color: #ffd21f; }
+.fever-edge { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; box-shadow: inset 0 0 85px rgba(255, 210, 31, .45), inset 0 0 36px rgba(63, 208, 255, .32); }
+.fever-edge.on { opacity: 1; }
+.ui.touch-on .fever-gauge { display: none; }

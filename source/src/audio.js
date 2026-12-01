@@ -134,6 +134,7 @@ export function createAudio() {
       o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(master); [o, o2, lfo].forEach((x) => { x.start(t); x.stop(t + 1.2); });
     },
     chipsReady() { const t = now(); [784, 988, 1175, 1568].forEach((f, i) => tone('square', f, f, 0.12, 0.09, t + i * 0.08)); noise(0.6, 0.12, 'highpass', 3000, 6000, 0.5, t + 0.3); },
+    fever() { const t = now(); [523, 659, 784, 1046, 1318].forEach((f, i) => tone('sawtooth', f, f * 1.02, 0.16, 0.12, t + i * 0.055)); tone('sine', 130, 65, 0.4, 0.35, t); },
     chipsCall() { // a rising whoosh + drumroll-into-cymbal for the wind-up
       const t = now();
       noise(1.3, 0.35, 'bandpass', 300, 4000, 1.5, t);

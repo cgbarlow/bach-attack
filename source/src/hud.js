@@ -1,5 +1,5 @@
 // Minimal DOM HUD. Reads sim state (never writes it); main.js forwards UI actions through callbacks.
-import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, WORKBENCH_PERKS, BOONS, OUTFITS, ACHIEVEMENTS } from './contracts.js';
+import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, FEVER, WORKBENCH_PERKS, BOONS, OUTFITS, ACHIEVEMENTS } from './contracts.js';
 import { dateKey, outfitUnlocked, wavesSurvived } from './meta.js';
 
 const ICON = { gull: '🐦', magpie: '🐦‍⬛', shaman: '🪶', possum: '🐾', raider: '🐏', mower: '🚜', boss: '👷' };
@@ -248,6 +248,14 @@ export function createHUD(root) {
     els.chipGauge.classList.toggle('ready', ready);
     set('chipText', S.rain.active ? 'POURING!' : ready ? 'READY! PRESS' : `RAIN OF CHIPS ${Math.floor(cf * 100)}%`);
     els.rainOverlay.classList.toggle('on', S.rain.active);
+    const F = S.fever;
+    if (F) {
+      const fp = F.active ? (F.t / FEVER.duration) * 100 : (F.meter / FEVER.max) * 100;
+      setStyle('feverW', els.feverBar, 'width', Math.min(100, Math.max(0, fp)).toFixed(1) + '%');
+      els.feverGauge.classList.toggle('on', F.active);
+      els.feverEdge.classList.toggle('on', F.active);
+      set('feverText', F.active ? `🔥 FEVER ${F.t.toFixed(1)}s` : `FEVER ${Math.floor(fp)}%`);
+    }
     splatT = Math.max(0, splatT - dt);
     els.splat.style.opacity = Math.min(1, splatT / 1.2).toFixed(2);
   }

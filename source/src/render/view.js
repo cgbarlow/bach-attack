@@ -270,7 +270,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
     camera.position.set(o3.x - f.x * cam.dist + sx, o3.y - f.y * cam.dist + sy, o3.z - f.z * cam.dist);
     camera.lookAt(camera.position.x + f.x, camera.position.y + f.y, camera.position.z + f.z);
-    const fov = CAMERA.fov + cam.kick;
+    const fov = CAMERA.fov + cam.kick + (S.fever && S.fever.active ? 6 : 0);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     player.visible = cam.dist > 0.8 || P.dead;
   }
@@ -317,6 +317,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const P = S.player;
     const ip = interpPlayer(P, alpha);
     player.position.set(ip.x, ip.y, ip.z);
+    if (S.fever && S.fever.active && !P.dead && Math.random() < 0.45) {
+      fx.emit(ip.x, ip.y + 0.8 + Math.random() * 0.8, ip.z, 1, { color: ['#ffd21f', '#3fd0ff', '#fff7a8'], speed: 1.8, up: 1.5, life: 0.35, size: 0.16, gravity: -1 });
+    }
     player.rotation.y = ip.yaw;
     const frozen = (P.freezeT || 0) > 0 && !P.dead;
     freezeBlock.visible = frozen;
@@ -1336,6 +1339,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('chipsReady');
           hud.banner('RAIN OF CHIPS READY!', 'Press F (or click the chip box) to call it in', '#ffd21f');
           bazzaSay('CHIPS ARE READY, BRO!', true);
+          break;
+        case 'feverStart':
+          audio.play('fever'); cam.shake = 0.28; cam.kick += 6;
+          hud.banner('CHUR FEVER!!', 'Unlimited Fizz · +40% Fire Rate · 2× Shrapnel · Trap Overclock!', '#ffd21f');
+          bazzaSay('CHUR FEVER, BRO!!', true);
+          spawnRing(S.player.x, S.player.y + 0.2, S.player.z, 5.5, '#ffd21f', 0.6);
+          break;
+        case 'feverEnd':
+          hud.toast('Chur Fever ended — keep the combos rolling!');
           break;
         case 'chipsStart':
           audio.play('chipsCall'); cam.shake = 0.35; cam.kick += 10;
