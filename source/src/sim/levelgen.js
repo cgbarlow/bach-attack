@@ -33,6 +33,20 @@ export function classicLevel() {
     extras: { ute: { x: 11.25, z: 26.45, ry: 0 }, clothesline: { x: 7.5, z: -18 }, bee: { x: 1.2, y: 0.6, z: 9.2 }, gnome: { x: 10.3, z: -15.3 }, couch: { x: 5.3, z: 21.5 }, chillybin: { x: -10.5, z: -26.25 } },
     flax: [[-12, -15], [-12, 22], [-6.5, 28.5], [15.5, -29], [-12, -29.5], [5, 28.6]],
     signs: [{ lines: ['CAUTION:', 'COMPOST', 'GULLY'], x: 2.6, y: 1.5, z: -8.6, ry: 0 }, { lines: ['SLOW', 'PESTS AT', 'PLAY'], x: -1, y: 3.95, z: 10.9, ry: 0 }],
+    envHazards: [
+      { id: 1, kind: 'bbq', x: -3.5, y: 0, z: -12, r: 1.5, cd: 0, maxCd: 14 },
+      { id: 2, kind: 'power', x: 1.0, y: 0, z: -15, r: 1.6, cd: 0, maxCd: 10 },
+      { id: 3, kind: 'wasp', x: -4.2, y: 0, z: 2, r: 1.5, cd: 0, maxCd: 12 },
+      { id: 4, kind: 'bbq', x: 2.2, y: 0, z: 15, r: 1.5, cd: 0, maxCd: 14 },
+    ],
+    portals: [
+      { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: 13.5, y: 0, z: 20, destX: -9.5, destZ: -20 },
+      { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: -9.5, y: 0, z: -20, destX: 13.5, destZ: 20 },
+      { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: -10.5, y: 0, z: 22, destX: 13.5, destZ: -12 },
+      { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: 13.5, y: 0, z: -12, destX: -10.5, destZ: 22 },
+      { id: 'W1', kind: 'warp', color: '#c44dff', x: 2.4, y: 0, z: 20.5, destX: -1.5, destZ: -21 },
+      { id: 'W2', kind: 'warp', color: '#c44dff', x: -4.2, y: 0, z: 20.5, destX: 1.5, destZ: -21 },
+    ],
   });
 }
 
@@ -43,14 +57,12 @@ export function generateLevel(n, seed) {
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const even = (v) => Math.round(v / 2) * 2;
 
-  const w = even(R(44, 54));
+  const w = even(R(42, 52));
   const X0 = -Math.round(w / 2) + 2, X1 = X0 + w;
-  const porchSide = rnd() < 0.5 ? 1 : -1; // +1: porch along the east edge
-  const PW = 6;
-  const A = porchSide > 0 ? X0 : X0 + PW, Bx = porchSide > 0 ? X1 - PW : X1; // lane region [A, Bx]
+  const A = X0 + 2, Bx = X1 - 2; // full arena width with clean 2m perimeter margin
   const Z0 = -32;
 
-  // ---- feature sequence (~3x bigger stage so players can build deep multi-trap killboxes)
+  // ---- feature sequence (S-bends, splits, & courtyards across full arena width)
   const feats = ['GULLY', 'CARPORT', 'COURTYARD', 'SPLIT'];
   const extra = RI(2, 4);
   for (let i = 0; i < extra; i++) {
@@ -70,7 +82,7 @@ export function generateLevel(n, seed) {
   const houseLooks = ['bach', 'bachblue', 'bachyellow', 'shed', 'brick'];
   for (let k = 0; k < feats.length; k++) {
     const type = feats[k];
-    if (k > 0) { bands.push({ z0: z, z1: z + 4, pits: [] }); z += 4; } // junction: the lane can shift sideways here
+    if (k > 0) { bands.push({ z0: z, z1: z + 6, pits: [] }); z += 6; } // junction: room to zig-zag around hedges/pits
     let len, lx;
     const f0 = z;
     if (type === 'GULLY') {
@@ -162,28 +174,17 @@ export function generateLevel(n, seed) {
     if (x < X1) boxes.push(B(x, -8, b.z0, X1, 0, b.z1, 'ground', 'grass'));
   }
 
-  // ---- boundary: garage (north), hedge on the porch side, fences elsewhere
+  // ---- boundary: garage (north), paling fences/hedges around perimeter
   boxes.push(B(X0 - 1, 0, Z0 - 2, X1 + 1, 4, Z0, 'wall', 'garage'));
-  boxes.push(B(X1, 0, Z0 - 2, X1 + 2, porchSide > 0 ? 4.5 : 2.4, Z1 + 2, 'wall', porchSide > 0 ? 'hedge' : 'fence'));
-  boxes.push(B(X0 - 2, 0, Z0 - 2, X0, porchSide < 0 ? 4.5 : 2.4, Z1 + 2, 'wall', porchSide < 0 ? 'hedge' : 'fence'));
+  boxes.push(B(X1, 0, Z0 - 2, X1 + 2, 3.2, Z1 + 2, 'wall', 'hedge'));
+  boxes.push(B(X0 - 2, 0, Z0 - 2, X0, 2.4, Z1 + 2, 'wall', 'fence'));
   boxes.push(B(X0 - 1, 0, Z1, X1 + 1, 2.4, Z1 + 2, 'wall', 'fence'));
 
-  // ---- doors (1-3) + dividers
-  const nd = rnd() < 0.2 ? 1 : rnd() < 0.7 ? 2 : 3;
+  // ---- doors (2-3) + dividers
+  const nd = rnd() < 0.55 ? 2 : 3;
   const doors = [];
   for (let i = 0; i < nd; i++) doors.push({ x: Math.round((A + (i + 1) * (Bx - A) / (nd + 1)) * 2) / 2, z: Z0 + 1.5 });
   for (let i = 0; i < nd - 1; i++) { const mx = (doors[i].x + doors[i + 1].x) / 2; boxes.push(B(mx - 1, 0, Z0, mx + 1, 3.2, Z0 + 8, 'wall', 'brick')); }
-
-  // ---- porch catwalk with steps at both ends + see-through rail on the lane side
-  const px0 = porchSide > 0 ? X1 - PW : X0, px1 = px0 + PW;
-  const pz0 = Z0 + spawnDepth + 2, pz1 = Z1 - 8;
-  boxes.push(B(px0, 0, pz0, px1, 2.4, pz1, 'porch', 'porch'));
-  for (let i = 1; i <= 3; i++) {
-    boxes.push(B(px0, 0, pz0 - 0.6 * i, px1, 2.4 - 0.6 * i, pz0 - 0.6 * (i - 1), 'step', 'step'));
-    boxes.push(B(px0, 0, pz1 + 0.6 * (i - 1), px1, 2.4 - 0.6 * i, pz1 + 0.6 * i, 'step', 'step'));
-  }
-  const rx = porchSide > 0 ? px0 : px1 - 0.25;
-  boxes.push(B(rx, 2.4, pz0 + 1, rx + 0.25, 3.4, pz1 - 1, 'rail', 'rail'));
 
   // ---- goal: fridge + pie warmer in the south yard
   const last = lane[lane.length - 1];
@@ -201,7 +202,14 @@ export function generateLevel(n, seed) {
   doors.forEach((d, di) => {
     for (const c of combos) {
       const p = [{ x: d.x, z: Z0 + 9 }]; // clear of the door dividers before turning
-      lane.forEach((L, k) => { p.push({ x: c[k], z: L.z0 - 0.8 }); p.push({ x: c[k], z: L.z1 + 0.8 }); });
+      lane.forEach((L, k) => {
+        if (k > 0) {
+          p.push({ x: c[k - 1], z: lane[k - 1].z1 + 2.0 });
+          p.push({ x: c[k], z: L.z0 - 2.4 });
+        }
+        p.push({ x: c[k], z: L.z0 - 0.8 });
+        p.push({ x: c[k], z: L.z1 + 0.8 });
+      });
       p.push({ x: gx, z: goal.z - 1.5 });
       p.push({ x: gx, z: goal.z });
       routes.push({ door: di, pts: p });
@@ -217,15 +225,38 @@ export function generateLevel(n, seed) {
   boxes.push(B(cbx - 1, 0, Z0 + 4.2, cbx + 1, 0.9, Z0 + 5.7, 'prop', 'chillybin'));
   const owner = pick(OWNERS), place = pick(PLACES);
   const g = lane.find((L) => L.type === 'GULLY');
+  const envHazards = [];
+  const hKinds = ['bbq', 'wasp', 'power'];
+  const hCds = { bbq: 14, wasp: 12, power: 10 };
+  for (let i = 0; i < Math.min(5, lane.length); i++) {
+    const L = lane[i];
+    const kind = hKinds[(i + n) % hKinds.length];
+    const side = (i % 2 ? 1 : -1) * 2.8;
+    const hx = Math.max(A + 1.8, Math.min(Bx - 1.8, L.lx + side));
+    const hz = (L.z0 + L.z1) / 2;
+    envHazards.push({ id: i + 1, kind, x: hx, y: 0, z: hz, r: 1.55, cd: 0, maxCd: hCds[kind] });
+  }
+  const northX = doors[0].x, southX = Math.min(Bx - 2.5, gx + 4.5);
+  const midL = lane[Math.floor(lane.length / 2)];
+  const portals = [
+    { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: southX, y: 0, z: fz - 4.5, destX: northX, destZ: Z0 + 9 },
+    { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: northX, y: 0, z: Z0 + 9, destX: southX, destZ: fz - 4.5 },
+    { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: A + 2.5, y: 0, z: (midL.z0 + midL.z1) / 2, destX: Bx - 2.5, destZ: (midL.z0 + midL.z1) / 2 },
+    { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: Bx - 2.5, y: 0, z: (midL.z0 + midL.z1) / 2, destX: A + 2.5, destZ: (midL.z0 + midL.z1) / 2 },
+    { id: 'W1', kind: 'warp', color: '#c44dff', x: Math.max(A + 2, gx - 3.2), y: 0, z: fz - 3.2, destX: doors[0].x, destZ: Z0 + 9 },
+    { id: 'W2', kind: 'warp', color: '#c44dff', x: Math.min(Bx - 2, gx + 3.2), y: 0, z: fz - 3.2, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
+  ];
+  const spawnX = Math.max(A + 2.5, Math.min(Bx - 2.5, gx + 4));
   return finish({
     n, seed, name: `${owner}${owner.endsWith('s') ? '\'' : '\'s'} ${pick(SUFFIX)}, ${place}`,
     boxes, doors, paths, routes, goal, forks: lane.filter((L) => L.lxs).length,
-    playerSpawn: { x: (px0 + px1) / 2, y: 2.4, z: (pz0 + pz1) / 2, yaw: porchSide > 0 ? Math.PI / 2 : -Math.PI / 2 },
-    arena: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, pits, fridge: { x: gx, z: fz }, porchSide,
+    playerSpawn: { x: spawnX, y: 0, z: fz - 3.5, yaw: 0 },
+    arena: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, pits, fridge: { x: gx, z: fz },
+    envHazards, portals,
     extras: {
       ute: { x: ux, z: Z1 - 2.35, ry: 0 }, clothesline: rnd() < 0.7 ? { x: offLane(Z0 + 9), z: Z0 + 9.5 } : null,
       bee: g ? { x: g.lx + (rnd() < 0.5 ? -2.8 : 2.8), y: 0.6, z: g.z1 - 0.8 } : null,
-      gnome: { x: porchSide > 0 ? px0 - 0.7 : px1 + 0.7, z: pz0 - 1.5 }, couch: { x: ux, z: Z1 - 7 }, chillybin: { x: cbx, z: Z0 + 4.95 },
+      gnome: { x: Math.max(A + 1.5, gx - 4.5), z: fz - 1 }, couch: { x: ux, z: Z1 - 7 }, chillybin: { x: cbx, z: Z0 + 4.95 },
     },
     flax: [[X0 + 1, Z0 + 3], [X1 - 1, Z0 + 3], [X0 + 1, Z1 - 1.5], [X1 - 1, Z1 - 1.5], [(X0 + X1) / 2 + 6, Z1 - 1.2]],
     signs: decorSigns, houses,

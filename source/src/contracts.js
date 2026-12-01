@@ -44,15 +44,9 @@ export const BOXES = [
   B(3, 0, 10, 11, 3.4, 19, 'wall', 'shed'),
   B(-5, 2.8, 11, 3, 3.3, 19, 'roof', 'carportroof'),
 
-  // player porch / catwalk along the east, overlooking the gully, with steps at both ends
-  B(11, 0, -14, 17, 2.4, 22, 'porch', 'porch'),
-  B(11, 0, -14.6, 17, 1.8, -14, 'step', 'step'),
-  B(11, 0, -15.2, 17, 1.2, -14.6, 'step', 'step'),
-  B(11, 0, -15.8, 17, 0.6, -15.2, 'step', 'step'),
-  B(11, 0, 22, 17, 1.8, 22.6, 'step', 'step'),
-  B(11, 0, 22.6, 17, 1.2, 23.2, 'step', 'step'),
-  B(11, 0, 23.2, 17, 0.6, 23.8, 'step', 'step'),
-  B(11, 2.4, -8, 11.25, 3.4, 10, 'rail', 'rail'), // porch railing on the gully side (shoot over it)
+  // east courtyard S-bend chicane walls (reclaiming the old porch space)
+  B(11, 0, -4, 15, 2.4, 4, 'wall', 'brick'),
+  B(11, 0, 12, 15, 2.4, 18, 'wall', 'hedge'),
 
   // the core objective and friends
   B(-2.2, 0, 25, 0.2, 2.2, 26.4, 'fridge', 'fridge'),
@@ -74,7 +68,7 @@ export const PATHS = {
   R: [{ x: 7, z: -23 }, ...LANE],
 };
 export const GOAL = { x: -1, z: 24.3, r: 1.5 };
-export const PLAYER_SPAWN = { x: 14, y: 2.4, z: 2, yaw: Math.PI * 0.5 }; // on the porch, facing west over the gully
+export const PLAYER_SPAWN = { x: 4.5, y: 0, z: 21.5, yaw: 0 }; // South Yard near the Fridge, facing North down the lanes
 
 // ---------------------------------------------------------------- feel
 export const PLAYER = {

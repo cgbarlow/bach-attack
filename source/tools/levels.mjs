@@ -11,7 +11,7 @@ for (let k = 0; k < N; k++) {
   S.layout = L; setLevelBoxes(L.boxes);
   Object.assign(S.player, { x: L.playerSpawn.x, y: L.playerSpawn.y, z: L.playerSpawn.z });
   const issues = [];
-  if (Math.abs(heightAt(L.playerSpawn.x, L.playerSpawn.z, 3) - 2.4) > 0.01) issues.push('spawn not on porch');
+  if (Math.abs(heightAt(L.playerSpawn.x, L.playerSpawn.z, 3) - L.playerSpawn.y) > 0.05) issues.push('spawn height mismatch');
   // trap placement probes: a wall trap on some house face, a ceiling trap under a roof, a floor trap on a deck
   const deck = L.boxes.find((b) => b.kind === 'deck'), roof = L.boxes.find((b) => b.kind === 'roof');
   const mid = (b, a) => (b.min[a] + b.max[a]) / 2;

@@ -1177,6 +1177,32 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (floaters-- > 0) hud.floater(e.text, 'crit', e.x, e.y, e.z);
           fx.emit(e.x, e.y - 0.3, e.z, 10, { color: [e.color || '#ffd21f', '#ffffff'], speed: 4.5, up: 2, life: 0.45, size: 0.16, gravity: 5 });
           break;
+        case 'envHazard':
+          if (e.kind === 'bbq') {
+            audio.play('raiderBoom', null, 0.08);
+            cam.shake = Math.max(cam.shake, 0.28);
+            fx.emit(e.x, e.y + 0.5, e.z, 44, { color: ['#ff5a1a', '#ffd21f', '#ffffff', '#333333'], speed: 8.5, up: 4.5, life: 0.9, size: 0.28, gravity: 9 });
+            spawnRing(e.x, e.y, e.z, 4.6, '#ff5a1a', 0.48);
+            hud.floater('BBQ KABOOM!', 'crit', e.x, e.y + 1.8, e.z);
+          } else if (e.kind === 'wasp') {
+            audio.play('squawk', null, 0.08);
+            fx.emit(e.x, e.y + 1.2, e.z, 36, { color: ['#ffd21f', '#1a1a1a', '#ff8a1a'], speed: 6, up: 2.5, life: 1.0, size: 0.18, gravity: 1 });
+            spawnRing(e.x, e.y, e.z, 4.2, '#ffd21f', 0.5);
+            hud.floater('WASP SWARM!', 'crit', e.x, e.y + 1.8, e.z);
+          } else {
+            audio.play('zap', null, 0.08);
+            for (const g of e.targets || []) bolt(e.x, e.y + 0.25, e.z, g.x, g.y, g.z, '#38d8ff', 0.35);
+            fx.emit(e.x, e.y + 0.3, e.z, 28, { color: ['#38d8ff', '#cfefff', '#ffffff'], speed: 6.5, up: 3, life: 0.55, size: 0.2, gravity: 4 });
+            spawnRing(e.x, e.y, e.z, 5.0, '#38d8ff', 0.42);
+            hud.floater('LIVE WIRE ZAP!', 'crit', e.x, e.y + 1.8, e.z);
+          }
+          break;
+        case 'portal':
+          audio.play('swap', null, 0.06);
+          fx.emit(e.x, e.y + 0.8, e.z, 22, { color: [e.color || '#38d8ff', '#ffffff'], speed: 4.5, up: 2.5, life: 0.55, size: 0.2, gravity: -1 });
+          fx.emit(e.tx, e.ty + 0.8, e.tz, 22, { color: [e.color || '#38d8ff', '#ffffff'], speed: 4.5, up: 2.5, life: 0.55, size: 0.2, gravity: -1 });
+          hud.floater(e.who === 'pest' ? 'WARPED BACK!' : 'PORTAL!', 'crit', e.tx, e.ty + 1.8, e.tz);
+          break;
         case 'pickup': audio.play('coin', null, 0.05); if (floaters-- > 0) hud.floater('+' + e.v, 'money', e.x, e.y + 0.4, e.z); break;
         case 'trap': trapEvent(e); break;
         case 'fridge': {

@@ -66,6 +66,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         lastHurt: -99, faceAimT: 0, moving: 0, firedT: -9,
       },
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
+      envHazards: (layout.envHazards || []).map((hz) => ({ ...hz })),
+      portals: layout.portals || [],
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
       spawnQ: [], spawned: 0, waveTotal: 0, mutator: null,
       combo: { streak: 0, streakT: 0, best: 0, links: 0 },
@@ -538,6 +540,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     const P = S.player;
     P.prevX = P.x; P.prevY = P.y; P.prevZ = P.z; P.prevYaw = P.yaw;
     P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h;
+    P.portalCd = Math.max(0, (P.portalCd || 0) - h);
     P.slowT = Math.max(0, (P.slowT || 0) - h);
     P.freezeT = Math.max(0, (P.freezeT || 0) - h);
     if (P.dead) {
@@ -590,6 +593,19 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     else if (wasGround && P.vy <= 0 && y0 - g < 0.35 && y0 - g > 0) { P.y = g; P.vy = 0; P.onGround = true; } // stick to small drops
     else P.onGround = false;
     if (P.y < PIT.killY) { respawnPlayer('Out of the compost, ya egg!'); return; }
+    if (!frozen && P.portalCd <= 0 && S.portals) {
+      for (const p of S.portals) {
+        if (p.kind !== 'player') continue;
+        if (Math.hypot(P.x - p.x, P.z - p.z) < 1.35 && Math.abs(P.y - p.y) < 1.5) {
+          const ny = Math.max(0, heightAt(p.destX, p.destZ, 4, 0.7));
+          const ox = P.x, oy = P.y, oz = P.z;
+          P.x = P.prevX = p.destX; P.z = P.prevZ = p.destZ; P.y = P.prevY = ny;
+          P.portalCd = 1.8;
+          ev('portal', { who: 'player', x: ox, y: oy, z: oz, tx: P.x, ty: P.y, tz: P.z, color: p.color });
+          break;
+        }
+      }
+    }
 
     if (!frozen) {
       // facing: aim direction when firing / strafing / building, else the way we walk
@@ -992,8 +1008,48 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     ev('msg', { text: 'SHAMAN SACRIFICE! Bazza is frozen solid for 1.5s!', small: true });
   }
 
+  function triggerEnvHazard(hz) {
+    if (!hz || hz.cd > 0) return;
+    hz.cd = hz.maxCd;
+    const targets = [];
+    if (hz.kind === 'bbq') {
+      for (const e of S.enemies) {
+        if (e.dead || e.stealing > 0) continue;
+        const dx = e.x - hz.x, dz = e.z - hz.z, dd = Math.hypot(dx, dz);
+        if (dd > 4.6 + ENEMIES[e.type].radius) continue;
+        const hd = dd || 1;
+        if (!e.shielded && e.affix !== 'fireproof') { e.burnT = Math.max(e.burnT, 3.5); e.burnDps = Math.max(e.burnDps, 14); }
+        damage(e, 85 * (1 - 0.35 * clamp(dd / 4.6, 0, 1)), 'bbq', { kx: (dx / hd) * 12, kz: (dz / hd) * 12, ky: 5, crit: true });
+      }
+    } else if (hz.kind === 'wasp') {
+      for (const e of S.enemies) {
+        if (e.dead || e.stealing > 0) continue;
+        const dd = Math.hypot(e.x - hz.x, e.z - hz.z);
+        if (dd > 4.2 + ENEMIES[e.type].radius) continue;
+        if (!e.shielded) {
+          e.stunT = Math.max(e.stunT, 3.5);
+          e.burnT = Math.max(e.burnT, 3.0); e.burnDps = Math.max(e.burnDps, 15);
+        }
+        damage(e, 35, 'wasp', { crit: true });
+      }
+    } else if (hz.kind === 'power') {
+      let left = 4;
+      for (const e of S.enemies) {
+        if (left <= 0 || e.dead || e.stealing > 0) continue;
+        const dd = Math.hypot(e.x - hz.x, e.z - hz.z);
+        if (dd > 5.0 + ENEMIES[e.type].radius) continue;
+        left--;
+        if (!e.shielded) e.stunT = Math.max(e.stunT, 1.4);
+        targets.push({ x: e.x, y: e.y + ENEMIES[e.type].height * 0.6, z: e.z });
+        damage(e, 55, 'power', { crit: true });
+      }
+    }
+    ev('envHazard', { kind: hz.kind, x: hz.x, y: hz.y, z: hz.z, targets });
+  }
+
   function stepEnemies(h, cmd) {
     const P = S.player;
+    for (const hz of S.envHazards) hz.cd = Math.max(0, hz.cd - h);
     // Shaggy Shaman spirit shield aura pass
     for (const e of S.enemies) { e.shielded = false; e.shieldShamanId = 0; }
     for (const s of S.enemies) {
@@ -1336,6 +1392,29 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         ev('yeet', { id: e.id, x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, yaw: e.yaw, etype: e.type, theme: (pit && pit.theme) || 'compost' });
         continue;
       }
+      // ---- environmental level hazards & back-to-start warp portals (triggered when flicked/knocked/hurt into them)
+      e.warpCd = Math.max(0, (e.warpCd || 0) - h);
+      const flicked = e.onWet || (S.t - e.hurtT) < 1.5 || Math.hypot(e.vx, e.vz) > D.speed * 1.35 || e.vy > 2.5;
+      if (flicked) {
+        for (const hz of S.envHazards) {
+          if (hz.cd > 0) continue;
+          if (Math.hypot(e.x - hz.x, e.z - hz.z) < hz.r + D.radius * 0.4 && Math.abs(e.y - hz.y) < 1.8) {
+            triggerEnvHazard(hz);
+          }
+        }
+        if (!e.dead && e.warpCd <= 0 && !D.boss && S.portals) {
+          for (const p of S.portals) {
+            if (p.kind !== 'warp') continue;
+            if (Math.hypot(e.x - p.x, e.z - p.z) < 1.45 && Math.abs(e.y - p.y) < 1.8) {
+              const ox = e.x, oy = e.y, oz = e.z;
+              e.x = p.destX; e.z = p.destZ; e.y = 0.2; e.wp = 0; e.warpCd = 6.0;
+              tag(e, 'portal');
+              ev('portal', { who: 'pest', id: e.id, x: ox, y: oy, z: oz, tx: e.x, ty: e.y, tz: e.z, color: p.color });
+              break;
+            }
+          }
+        }
+      }
       // ---- Dairy Ram Raider detonation on contact with Bazza
       if (e.type === 'raider' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.55 && Math.abs(P.y - e.y) < 2.2) {
         detonateRaider(e);
@@ -1616,6 +1695,9 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (hit.t < len + W.radius - 1e-6 || s.life <= 0) {
         s.dead = true;
         const hx = hit.x, hy = hit.y, hz = hit.z;
+        for (const hObj of S.envHazards) {
+          if (hObj.cd <= 0 && Math.hypot(hx - hObj.x, hz - hObj.z) < 1.65 && Math.abs(hy - hObj.y) < 2.0) triggerEnvHazard(hObj);
+        }
         for (const tr of S.traps) {
           if (tr.audited && Math.hypot(hx - tr.x, hz - tr.z) < 1.9 && Math.abs(hy - tr.y) < 1.9) {
             tr.audited = false; tr.disabledT = 0; ev('trap', { act: 'unstick', trap: tr });
@@ -1812,6 +1894,8 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     S.traps = []; S.flyers = []; S.shots = []; S.cones = []; S.pickups = []; S.enemies = []; S.chips = []; S.hazards = []; S.barricadesCount = 0; S.rain.active = false; S.mutator = null;
     S.level++; S.wave = 0; S.levelElapsed = 0; S.levelRating = 0;
     S.layout = generateLevel(S.level, (rng() * 1e9) | 0);
+    S.envHazards = (S.layout.envHazards || []).map((hz) => ({ ...hz }));
+    S.portals = S.layout.portals || [];
     setLevelBoxes(S.layout.boxes);
     rebuildNav();
     S.fridge = Math.min(S.fridgeMax, S.fridge + ECONOMY.restock);

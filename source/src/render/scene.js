@@ -3,7 +3,7 @@
 // clothesline, compost heaps, trees. buildLevel() runs again whenever the sim swaps in a newly generated map.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, PointLight, FogExp2, Color, Mesh, Group,
-  BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, PlaneGeometry, TorusGeometry, CircleGeometry, IcosahedronGeometry,
+  BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, PlaneGeometry, TorusGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, DoubleSide, AgXToneMapping, SRGBColorSpace,
   PCFSoftShadowMap, Vector3, Shape, ExtrudeGeometry, PMREMGenerator, InstancedMesh, Object3D, BufferGeometry, Float32BufferAttribute,
 } from 'three';
@@ -198,7 +198,7 @@ export function createScene(canvas) {
   let petalBounds = { x0: -20, x1: 20, z0: -20, z1: 20 };
 
   // ================================================================== level (rebuilt for every generated map)
-  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0, pitActors = [];
+  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0, pitActors = [], envHazardMeshes = new Map(), portalMeshes = [];
   const DOOR_SIGNS = [[['GULLS', 'GO HOME'], '#ffffff', '#c22'], [['MIND', 'THE MOWER'], '#ffd21f', '#111'], [['NO', 'POSSUMS'], '#ffffff', '#1d4ea8'], [['BEWARE', 'OF THE', 'GULL'], '#ffd21f', '#111'], [['TRADES', 'ENTRANCE'], '#ffffff', '#333'], [['SHUT THE', 'GATE!'], '#ff5a3c', '#fff']];
 
   function disposeLevel(g) {
@@ -213,6 +213,8 @@ export function createScene(canvas) {
     if (level) disposeLevel(level);
     current = L;
     pitActors = [];
+    envHazardMeshes.clear();
+    portalMeshes = [];
     level = new Group(); scene.add(level);
     const add = (geo, mat, x, y, z, o = {}) => addTo(o.parent || level, geo, mat, x, y, z, o);
     const sign = (lines, w, h, x, y, z, ry, bg = '#ffd21f', fg = '#111') => add(new PlaneGeometry(w, h), std({ map: TEX.sign(lines, bg, fg), roughness: 0.7 }), x, y, z, { ry, cast: false });
@@ -368,6 +370,37 @@ export function createScene(canvas) {
       add(new CylinderGeometry(0.16, 0.2, 0.4, 10), std({ color: '#2f6fe0' }), 0, 0.2, 0, { parent: gn });
       add(new SphereGeometry(0.13, 12, 10), std({ color: '#f2c6a0' }), 0, 0.5, 0, { parent: gn });
       add(new ConeGeometry(0.14, 0.32, 10), std({ color: '#d8302a' }), 0, 0.72, 0, { parent: gn });
+    }
+
+    // ---- environmental level hazards (BBQ gas bottle, Angry Wasp Nest, Live Power-Line Puddle)
+    for (const hz of L.envHazards || []) {
+      const g = new Group(); g.position.set(hz.x, hz.y || 0, hz.z); level.add(g);
+      const ringCol = hz.kind === 'bbq' ? '#ff5a1a' : hz.kind === 'wasp' ? '#ffd21f' : '#38d8ff';
+      const warnRing = add(new RingGeometry(1.15, 1.45, 24), new MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.48, side: DoubleSide, depthWrite: false }), 0, 0.04, 0, { parent: g, rx: -Math.PI / 2, cast: false });
+      const activeGroup = new Group(); g.add(activeGroup);
+      if (hz.kind === 'bbq') {
+        add(new CylinderGeometry(0.32, 0.34, 0.78, 12), std({ color: '#d82820', roughness: 0.4, metalness: 0.35 }), 0, 0.4, 0, { parent: activeGroup });
+        add(new CylinderGeometry(0.16, 0.16, 0.16, 10), M.steel, 0, 0.85, 0, { parent: activeGroup, cast: false });
+        add(new BoxGeometry(0.56, 0.06, 0.4), M.dark, 0, 0.96, 0, { parent: activeGroup, cast: false });
+      } else if (hz.kind === 'wasp') {
+        add(new CylinderGeometry(0.08, 0.1, 1.9, 8), M.planksDark, 0, 0.95, 0, { parent: activeGroup });
+        add(new BoxGeometry(0.7, 0.08, 0.08), M.planksDark, 0.25, 1.85, 0, { parent: activeGroup, cast: false });
+        add(new SphereGeometry(0.34, 12, 10), std({ color: '#d8b46a', roughness: 0.9 }), 0.45, 1.55, 0, { parent: activeGroup, sy: 1.25 });
+      } else {
+        add(new CylinderGeometry(0.12, 0.14, 1.6, 8), M.planksDark, -0.7, 0.2, 0, { parent: activeGroup, rz: 1.28 });
+        add(new CircleGeometry(1.1, 20), new MeshBasicMaterial({ color: '#38d8ff', transparent: true, opacity: 0.55, depthWrite: false }), 0, 0.03, 0, { parent: activeGroup, rx: -Math.PI / 2, cast: false });
+      }
+      envHazardMeshes.set(hz.id, { activeGroup, warnRing });
+    }
+
+    // ---- teleport portals (cyan/orange player fast-travel, purple pest back-to-start warp)
+    for (const p of L.portals || []) {
+      const g = new Group(); g.position.set(p.x, p.y || 0, p.z); level.add(g);
+      const col = p.color || '#38d8ff';
+      const outer = add(new TorusGeometry(1.1, 0.1, 8, 28), new MeshBasicMaterial({ color: col }), 0, 0.08, 0, { parent: g, rx: Math.PI / 2, cast: false });
+      const disc = add(new CircleGeometry(1.0, 24), new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.36, side: DoubleSide, depthWrite: false }), 0, 0.05, 0, { parent: g, rx: -Math.PI / 2, cast: false });
+      const arch = add(new TorusGeometry(0.95, 0.07, 8, 24, Math.PI), new MeshBasicMaterial({ color: col }), 0, 0.2, 0, { parent: g, cast: false });
+      portalMeshes.push({ outer, disc, arch, kind: p.kind });
     }
 
     // ---- themed pit contents: shark tide-pool, Rotorua mud pool, rusty scrapyard mulcher, or compost & worms
@@ -586,6 +619,20 @@ export function createScene(canvas) {
     }
     petalMesh.instanceMatrix.needsUpdate = true;
     if (clothesline) clothesline.rotation.y += dt * 0.25;
+    for (const hz of S.envHazards || []) {
+      const hm = envHazardMeshes.get(hz.id);
+      if (hm) {
+        const ready = hz.cd <= 0;
+        hm.activeGroup.visible = ready;
+        hm.warnRing.material.opacity = ready ? 0.38 + 0.25 * Math.sin(t * 6 + hz.id) : 0.1;
+      }
+    }
+    for (let i = 0; i < portalMeshes.length; i++) {
+      const pm = portalMeshes[i];
+      pm.outer.rotation.z += dt * (pm.kind === 'warp' ? -2.4 : 1.8);
+      pm.arch.rotation.y += dt * 1.1;
+      pm.disc.material.opacity = 0.28 + 0.16 * Math.sin(t * 5 + i);
+    }
     for (let i = 0; i < pitActors.length; i++) {
       const a = pitActors[i];
       if (a.kind === 'shark' || a.kind === 'eel') {
