@@ -737,7 +737,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
             const dmg = [T.dmg, 130, 175][tier - 1];
             ev('trap', { act: 'fire', trap: tr });
             for (const e of now) {
-              if (e.type === 'raider' && !e.dead && e.stealing <= 0) { tag(e, 'gate'); detonateRaider(e); continue; }
+              if (e.type === 'raider' && !e.dead && e.stealing <= 0 && !e.shielded) { tag(e, 'gate'); detonateRaider(e); continue; }
               if (!e.shielded) e.stunT = T.stun;
               damage(e, dmg, 'gate', { ky: -2 });
             }
@@ -930,7 +930,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const r2 = ENEMIES.shaman.shieldR * ENEMIES.shaman.shieldR;
       let cnt = 0;
       for (const g of S.enemies) {
-        if (g.dead || g.id === s.id || g.type === 'shaman' || g.stealing > 0) continue;
+        if (g.dead || g.id === s.id || g.stealing > 0) continue;
         const dx = g.x - s.x, dz = g.z - s.z;
         if (dx * dx + dz * dz <= r2) { g.shielded = true; g.shieldShamanId = s.id; cnt++; }
       }
@@ -1047,7 +1047,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         } else if (e.onGround && e.stunT <= 0 && e.gravyRootT <= 0 && e.trapChewCd <= 0) {
           for (const tr of S.traps) {
             if (tr.mount !== 'floor' || tr.type === 'barricade') continue;
-            if (Math.abs(e.x - tr.x) < 1.25 + D.radius * 0.35 && Math.abs(e.z - tr.z) < 1.25 + D.radius * 0.35 && Math.abs(e.y - tr.y) < 0.6) {
+            if (Math.hypot(e.x - tr.x, e.z - tr.z) < 1.8 && Math.abs(e.y - tr.y) < 0.75) {
               if (!e.chewTried) e.chewTried = new Set();
               if (e.chewTried.has(tr.id)) continue;
               e.chewTried.add(tr.id);
