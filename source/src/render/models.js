@@ -62,7 +62,7 @@ const TM = (key, f) => { if (!mats.has(key)) mats.set(key, f()); return mats.get
 
 // ------------------------------------------------------------------ player: BAZZA, Heroic Kiwi Tradie & Bach Legend
 // Athletic sun-bronzed hero: backwards navy/gold cap & swept Kiwi mullet, wraparound sunnies, trimmed beard, dark singlet
-// with "BAZZA 08" back print, L&P pressurizer twin-tank backpack, Swandri bush-shirt tied around waist, tradie shorts
+// with "BAZZA 08" back print, El in Pea pressurizer twin-tank backpack, Swandri bush-shirt tied around waist, tradie shorts
 // with tape measure, fern-tattooed arms and iconic NZ Red Band gumboots.
 export function makePlayer() {
   const root = new Group(), body = pivot(root, 0, 0, 0);
@@ -102,7 +102,7 @@ export function makePlayer() {
     part(f, G('bzSwandSlv', () => new CylinderGeometry(0.065, 0.052, 0.36, 10)), swandriMat, s * 0.03, -0.17, 0.04, { rx: 0.22, rz: s * 0.14, cast: false });
   }
 
-  // athletic V-taper torso + BAZZA 08 jersey back + L&P Fizz Pressurizer backpack
+  // athletic V-taper torso + BAZZA 08 jersey back + El in Pea Fizz Pressurizer backpack
   const torso = pivot(body, 0, 1.08, 0);
   const belly = pivot(torso, 0, 0.08, 0);
   part(belly, G('bzWaist', () => new CylinderGeometry(0.265, 0.23, 0.22, 18)), singlet, 0, 0.02, 0, { sz: 0.78 });
@@ -113,7 +113,7 @@ export function makePlayer() {
   // pounamu greenstone pendant
   part(torso, G('bzCord', () => new TorusGeometry(0.145, 0.006, 4, 20, Math.PI)), M('#2a1a10'), 0, 0.58, -0.11, { rx: 1.2, rz: Math.PI, cast: false });
   part(torso, G('bzPounamu', () => new CapsuleGeometry(0.024, 0.05, 4, 8)), M('#24c864', { roughness: 0.15, emissive: '#0c3a1c', emissiveIntensity: 0.4 }), 0, 0.42, -0.26, { cast: false });
-  // compact L&P Pressurizer Backpack (iconic third-person silhouette + BAZZA 08 plate)
+  // compact El in Pea Pressurizer Backpack (iconic third-person silhouette + BAZZA 08 plate)
   const pack = pivot(torso, 0, 0.38, 0.30);
   part(pack, G('bzPackFrame', () => new BoxGeometry(0.34, 0.38, 0.1)), M('#2c3036', { roughness: 0.6, metalness: 0.5 }), 0, 0, -0.04);
   part(pack, G('bzBackPrint', () => new PlaneGeometry(0.24, 0.24)), TM('bzBackLbl', () => new MeshStandardMaterial({ map: TEX.bazzaBack(), roughness: 0.8 })), 0, -0.02, 0.095, { cast: false });
@@ -169,7 +169,7 @@ export function makePlayer() {
     part(f, G('bzFist', () => new SphereGeometry(0.065, 12, 8)), skin, 0, -0.30, 0, { sy: 0.85 });
   }
   // arm poses are set by the view (two-handed hold aimed at the cannon's grip / fore-end)
-  // the L&P FIZZ CANNON: glass pressure tank of fizzy yellow, brass fittings, gauges, hose, flared nozzle
+  // the El in Pea FIZZ CANNON: glass pressure tank of fizzy yellow, brass fittings, gauges, hose, flared nozzle
   const gun = pivot(torso, 0.14, 0.3, -0.4);
   const fizz = pivot(gun, 0, 0, 0);
   part(fizz, G('fcTank', () => new CylinderGeometry(0.13, 0.13, 0.42, 18)), TM('fcGlass', () => new MeshPhysicalMaterial({ color: '#fff2a0', roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.55, clearcoat: 1 })), 0, 0.03, 0.05, { rx: Math.PI / 2 });
@@ -223,7 +223,7 @@ export function makeCanBomb() {
   const alum = M('#d4d8dc', { metalness: 0.85, roughness: 0.2 });
   const tape = M('#141414', { roughness: 0.85 });
   const crack = M('#ffbb22', { emissive: '#ff8800', emissiveIntensity: 2.2, roughness: 0.2 });
-  // oversized 440ml L&P tinny strapped to dented beer tinny
+  // oversized 440ml El in Pea tinny strapped to dented beer tinny
   part(g, G('cbLP', () => new CylinderGeometry(0.115, 0.105, 0.34, 14)), lpYellow, -0.09, 0, 0, { rz: 0.08 });
   part(g, G('cbLPBulge', () => new SphereGeometry(0.122, 12, 10)), lpYellow, -0.09, 0, 0, { sy: 1.15, cast: false });
   part(g, G('cbLPTex', () => new CircleGeometry(0.06, 14)), TM('lpBadge', () => new MeshStandardMaterial({ map: TEX.lpLabel(), roughness: 0.5 })), -0.09, 0.02, -0.12, { cast: false });

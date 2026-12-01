@@ -89,7 +89,7 @@ export const CAMERA = {
 // ---------------------------------------------------------------- weapons (Q swaps primary)
 export const WEAPONS = {
   fizz: {
-    name: 'L&P Fizz Cannon', short: 'L&P', every: 0.13, speed: 75, gravity: 3, dmg: 14, crit: 2.2, critKnock: 7,
+    name: 'El in Pea Fizz Cannon', short: 'El in Pea', every: 0.13, speed: 75, gravity: 3, dmg: 14, crit: 2.2, critKnock: 7,
     radius: 0.12, life: 1.2, altName: 'Shaken Can Bomb', altCost: 30,
   },
   pie: {

@@ -217,7 +217,7 @@ export const TEX = {
   lpLabel: () => make('lpLabel', 128, (g, sz) => {
     g.fillStyle = '#2a1a0a'; g.beginPath(); g.arc(sz / 2, sz / 2, sz / 2, 0, 7); g.fill();
     g.fillStyle = '#ffd21f'; g.beginPath(); g.arc(sz / 2, sz / 2, sz / 2 - 8, 0, 7); g.fill();
-    g.fillStyle = '#3a1f0a'; g.font = '900 46px Impact, sans-serif'; g.textAlign = 'center'; g.fillText('L&P', sz / 2, sz / 2 + 16);
+    g.fillStyle = '#3a1f0a'; g.font = '900 28px Impact, sans-serif'; g.textAlign = 'center'; g.fillText('El in Pea', sz / 2, sz / 2 + 10, sz * 0.78);
   }, 4),
   breeza: () => make('breeza', 256, (g, sz) => {
     g.fillStyle = '#e8641a'; g.fillRect(0, 0, sz, sz);

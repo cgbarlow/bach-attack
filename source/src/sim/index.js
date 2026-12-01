@@ -1327,7 +1327,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
                 ev('trap', { act: 'audit', trap: tr });
               }
             }
-            if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with your L&P Fizz Cannon!', small: true });
+            if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with your El in Pea Fizz Cannon!', small: true });
             const pd = Math.hypot(P.x - e.x, P.z - e.z);
             if (!P.dead && pd < D.shockR) {
               const hd = pd || 1;

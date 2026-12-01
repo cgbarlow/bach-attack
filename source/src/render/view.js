@@ -85,7 +85,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   chipMesh.frustumCulled = false; chipMesh.castShadow = true; chipMesh.count = 0; scene.add(chipMesh);
   const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vector3(), _s = new Vector3(1, 1, 1);
 
-  // ---- Gravy puddle, Sticky L&P Syrup & ember hazard disc pool
+  // ---- Gravy puddle, Sticky El in Pea Syrup & ember hazard disc pool
   const hazardPool = [];
   const gravyMat = new MeshStandardMaterial({ color: '#4d260b', roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.9, depthWrite: false });
   const onionMat = new MeshStandardMaterial({ color: '#d8b46a', roughness: 0.5 });
@@ -314,7 +314,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       PP.armL.rotation.set(2.15 - Math.sin(d) * 0.25, 0.35, 0);
       PP.foreL.rotation.set(0.95 - Math.sin(d) * 0.2, -0.2, 0);
       PP.body.position.y = Math.abs(Math.sin(d)) * 0.06;
-    } else if (antic === 1) { // air guitar on the L&P Fizz Cannon!
+    } else if (antic === 1) { // air guitar on the El in Pea Fizz Cannon!
       PP.gun.position.set(0.02, 0.26, -0.36);
       PP.gun.rotation.set(0.15, 0.48, 0.42);
       PP.armL.rotation.set(1.25, -0.35, 0);
@@ -970,7 +970,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         }
         case 'taunt': { audio.play('giggle', null, 0.3); const m = S.enemies.find((q) => q.id === e.id); if (m) pestSay(m, TAUNT[Math.floor(Math.random() * TAUNT.length)]); break; }
         case 'dash': audio.play('dash'); fx.emit(e.x, e.y + 0.3, e.z, 10, { color: ['#ffffff', '#c8d8e8'], speed: 2, life: 0.4, size: 0.3, gravity: 0, alpha: 0.6 }); break;
-        case 'swap': audio.play('swap'); hud.toast(e.w === 'pie' ? 'Mince Pie Launcher — splash damage, big arc' : 'L&P Fizz Cannon — aim high for cracker shots'); break;
+        case 'swap': audio.play('swap'); hud.toast(e.w === 'pie' ? 'Mince Pie Launcher — splash damage, big arc' : 'El in Pea Fizz Cannon — aim high for cracker shots'); break;
         default: break;
       }
     }
@@ -1033,7 +1033,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     syncEnemies(dt, S);
     syncTraps(dt, S);
     updateGhost(ctl, q);
-    // ground hazards (Steaming Gravy Puddles, Sticky L&P Syrup & Tier 2+ Sizzle Embers)
+    // ground hazards (Steaming Gravy Puddles, Sticky El in Pea Syrup & Tier 2+ Sizzle Embers)
     const H = S.hazards || [];
     for (let i = 0; i < H.length; i++) {
       const hz = H[i];
