@@ -121,10 +121,16 @@ export const TRAPS = [
     blurb: 'A giant gumboot on a piston. Fast, angry stomping. Ceiling mount.', cd: 1.4, delay: 0.1, dmg: 42, stun: 0.6 },
   { id: 'barricade', key: '9', name: 'Pallet Barricade', mount: 'floor', cost: 125, dirs: 1, hp: 180, color: '#c49456',
     blurb: 'Blocks lanes and funnels pests into killboxes. Raiders & trapped pests can smash it.' },
+  { id: 'hoist', key: '0', name: 'Whirligig Hills Hoist AA', mount: 'any', cost: 260, dirs: 1, color: '#8ac926',
+    blurb: 'Auto-spinning clothesline AA turret. Rapid-fires pegs & socks at flyers! Floor or roof.',
+    cd: 0.42, dmg: 14, range: 16, aa: true },
+  { id: 'laserkiwi', key: '-', name: 'Laser Kiwi Scarecrow', mount: 'any', cost: 340, dirs: 1, color: '#24ff7a',
+    blurb: 'Iconic Laser Kiwi AA tower. Zaps flyers from afar — targets Shaggy Shamans first! Floor or roof.',
+    cd: 1.15, dmg: 42, range: 24, aa: true },
 ];
 export const UPGRADE_COST_MUL = [0, 0.6, 1.0];
 export const TRAP_BY_ID = Object.fromEntries(TRAPS.map((t) => [t.id, t]));
-export const TRAP_TAG = { wet: 'Slip', jandal: 'Jandal Yeet', sizzle: 'Sizzle', marmite: 'Marmite', gate: 'Gate Slam', catapult: 'Chilly Bin Launch', zapper: 'Zap', stomper: 'Gumboot Stomp', barricade: 'Barricade' };
+export const TRAP_TAG = { wet: 'Slip', jandal: 'Jandal Yeet', sizzle: 'Sizzle', marmite: 'Marmite', gate: 'Gate Slam', catapult: 'Chilly Bin Launch', zapper: 'Zap', stomper: 'Gumboot Stomp', barricade: 'Barricade', hoist: 'Hills Hoist AA', laserkiwi: 'Laser Kiwi' };
 export const WEAPON_TAG = { fizz: 'Fizz', pie: 'Pie', canBomb: 'Shaken Can', gravy: 'Gravy Puddle', pit: 'Compost', wall: 'Wall Bonk' };
 export const SELL_REFUND = 0.8;
 export const GRID = 2;

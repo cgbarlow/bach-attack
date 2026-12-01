@@ -1000,6 +1000,30 @@ export function makeTrap(type) {
     part(body, G('bcBrace', () => new BoxGeometry(2.05, 0.14, 0.1)), darkWood, 0, 0.68, -0.2, { rz: 0.55 });
     for (const y of [0.44, 0.92]) part(body, G('bcWire', () => new CylinderGeometry(0.014, 0.014, 1.9, 6)), wire, 0, y, -0.22, { rz: Math.PI / 2, cast: false });
     P.body = body;
+  } else if (type === 'hoist') {
+    const steel = M('#a8b4bc', { metalness: 0.85, roughness: 0.3 }), base = M('#444a50', { roughness: 0.8 });
+    part(root, G('hhBase', () => new CylinderGeometry(0.55, 0.65, 0.14, 14)), base, 0, 0.07, 0);
+    part(root, G('hhPole', () => new CylinderGeometry(0.06, 0.08, 1.9, 10)), steel, 0, 0.98, 0);
+    const head = pivot(root, 0, 1.9, 0);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const arm = pivot(head, 0, 0, 0); arm.rotation.y = a;
+      part(arm, G('hhArm', () => new CylinderGeometry(0.025, 0.025, 0.95, 6)), steel, 0, 0.14, -0.45, { rx: 1.25, cast: false });
+      part(arm, G('hhSock', () => new BoxGeometry(0.12, 0.24, 0.04)), M(['#ff4466', '#ffd21f', '#3b7bff', '#8ac926'][i], { roughness: 0.7 }), 0, 0.04, -0.72, { cast: false });
+    }
+    part(head, G('hhCap', () => new ConeGeometry(0.18, 0.22, 10)), M('#8ac926', { roughness: 0.4, emissive: '#1e3a06', emissiveIntensity: 0.4 }), 0, 0.32, 0, { cast: false });
+    P.head = head;
+  } else if (type === 'laserkiwi') {
+    const post = M('#6b4a2a', { roughness: 0.88 }), kiwiBrown = M('#5a3e28', { roughness: 0.9 }), beak = M('#d8c49a', { roughness: 0.6 });
+    const laserGreen = M('#24ff7a', { emissive: '#24ff7a', emissiveIntensity: 2.4, roughness: 0.2 });
+    part(root, G('lkBase', () => new CylinderGeometry(0.5, 0.6, 0.14, 12)), M('#3d4248', { roughness: 0.8 }), 0, 0.07, 0);
+    part(root, G('lkPost', () => new CylinderGeometry(0.11, 0.14, 1.45, 10)), post, 0, 0.76, 0);
+    const head = pivot(root, 0, 1.52, 0);
+    part(head, G('lkBody', () => new SphereGeometry(0.32, 14, 10)), kiwiBrown, 0, 0.18, 0.04, { sy: 1.1, sz: 1.25 });
+    part(head, G('lkHead', () => new SphereGeometry(0.2, 12, 10)), kiwiBrown, 0, 0.36, -0.2, { cast: false });
+    part(head, G('lkBeak', () => new ConeGeometry(0.045, 0.42, 8)), beak, 0, 0.32, -0.52, { rx: -Math.PI / 2, cast: false });
+    part(head, G('lkGoggle', () => new BoxGeometry(0.28, 0.09, 0.12)), laserGreen, 0, 0.41, -0.32, { cast: false });
+    P.head = head;
   }
   // Tier 2 / Tier 3 upgrade pips
   const tiers = [];

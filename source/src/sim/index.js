@@ -164,7 +164,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     const cost = trapCost(T);
     const q = { ok: false, reason: '', mount: T.mount, type: T.id, x: 0, y: 0, z: 0, nx: 0, nz: 0, rot, key: '', cost, sellId: 0, sellVal: 0, upId: 0, upCost: 0, upTier: 0, hit: false };
     const h = raycast(o, d, 45, 0, {}, 'rail'); // build over the porch railing
-    if (!h) { q.reason = T.mount === 'ceil' ? 'Aim up at the carport ceiling, bro' : T.mount === 'wall' ? 'Aim at a wall, bro' : 'Aim at the ground, bro'; return q; }
+    if (!h) { q.reason = T.mount === 'ceil' ? 'Aim up at the carport ceiling, bro' : T.mount === 'wall' ? 'Aim at a wall, bro' : T.mount === 'any' ? 'Aim at a floor, deck, or roof, bro' : 'Aim at the ground, bro'; return q; }
     q.hit = true; q.x = h.x; q.y = h.y; q.z = h.z;
     // existing trap under the reticle (for selling / upgrading)
     let near = null, nd = 2.2;
@@ -180,7 +180,19 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       else if (near.type === 'barricade' && near.hp < near.maxHp) { q.upId = near.id; q.upCost = 35; q.upRepair = true; }
     }
     const kind = h.box.kind;
-    if (T.mount === 'floor') {
+    if (T.mount === 'any') {
+      const look = h.box.look;
+      const validSurface = kind === 'ground' || kind === 'deck' || kind === 'porch' || kind === 'roof' || look === 'bach' || look === 'bachblue' || look === 'bachyellow';
+      if (h.ny < 0.5 || !validSurface) { q.reason = 'AA trap — aim at a floor, deck, or roof'; return q; }
+      const cx = Math.floor(h.x / GRID) * GRID + GRID / 2, cz = Math.floor(h.z / GRID) * GRID + GRID / 2;
+      const y = heightAt(cx, cz, h.y + 0.8, 0.8);
+      q.x = cx; q.y = y; q.z = cz;
+      if (y < -1) { q.reason = 'Can\'t build in the compost'; return q; }
+      if (S.layout.doors.some((dr) => Math.hypot(cx - dr.x, cz - dr.z) < 3.5)) { q.reason = 'Too close to the door'; return q; }
+      if (Math.hypot(cx - S.layout.goal.x, cz - S.layout.goal.z) < 2.6) { q.reason = 'Hands off the fridge'; return q; }
+      q.key = `a:${cx}:${cz}:${Math.round(y * 10)}`;
+      q.nx = 0; q.nz = 1;
+    } else if (T.mount === 'floor') {
       if (h.ny < 0.5 || !(kind === 'ground' || kind === 'deck' || kind === 'porch')) { q.reason = 'Floor trap — aim at the ground'; return q; }
       const cx = Math.floor(h.x / GRID) * GRID + GRID / 2, cz = Math.floor(h.z / GRID) * GRID + GRID / 2, y = h.y;
       q.x = cx; q.y = y; q.z = cz;
@@ -649,10 +661,38 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       if (tr.type === 'barricade') continue;
       tr.cd -= h;
       if (tr.disabledT > 0) { tr.disabledT -= h; if (tr.disabledT <= 0) ev('trap', { act: 'enable', trap: tr }); tr.inside.clear(); continue; }
+      const T = TRAP_BY_ID[tr.type], tier = tr.tier || 1;
+      if (T.aa) {
+        if (tr.cd > 0) continue;
+        const rngMax = T.range * [1, 1.15, 1.3][tier - 1];
+        let best = null, bestScore = Infinity;
+        for (let i = 0; i < S.enemies.length; i++) {
+          const e = S.enemies[i];
+          if (e.dead || e.stealing > 0 || !ENEMIES[e.type].flyer) continue;
+          const dd = Math.hypot(e.x - tr.x, e.y - tr.y, e.z - tr.z);
+          if (dd > rngMax) continue;
+          // Laser Kiwi prioritizes Shaggy Shamans over Swooping Magpies
+          const sc = (tr.type === 'laserkiwi' && e.type === 'shaman' ? -100 : 0) + dd;
+          if (sc < bestScore) { bestScore = sc; best = e; }
+        }
+        if (best) {
+          tr.cd = [T.cd, T.cd * 0.82, T.cd * 0.68][tier - 1] * cs;
+          tr.fired++;
+          tr.aimYaw = Math.atan2(-(best.x - tr.x), -(best.z - tr.z));
+          const dmg = T.dmg * [1, 1.35, 1.75][tier - 1];
+          const hd = Math.hypot(best.x - tr.x, best.z - tr.z) || 1;
+          damage(best, dmg, tr.type, {
+            kx: ((best.x - tr.x) / hd) * (tr.type === 'hoist' ? 2.5 : 1.0),
+            kz: ((best.z - tr.z) / hd) * (tr.type === 'hoist' ? 2.5 : 1.0),
+            crit: tr.type === 'laserkiwi',
+          });
+          ev('trap', { act: 'fire', trap: tr, tx: best.x, ty: best.y + ENEMIES[best.type].height * 0.5, tz: best.z });
+        }
+        continue;
+      }
       const now = tr.prevInside;
       now.clear();
       for (let i = 0; i < S.enemies.length; i++) { const e = S.enemies[i]; if (!e.dead && inZone(tr, e)) now.add(e); }
-      const T = TRAP_BY_ID[tr.type], tier = tr.tier || 1;
       if (tr.type === 'wet') {
         const push = 6 + (tier - 1) * 2.5;
         for (const e of now) {

@@ -22,7 +22,7 @@ export function createHUD(root) {
   const slots = TRAPS.map((t, i) => {
     const d = document.createElement('div');
     d.className = 'slot';
-    d.innerHTML = `<span class="k">${t.key}</span><div class="sw" style="background:${t.color}"></div><div class="n">${t.name}</div><div class="c">${t.cost}</div><div class="m">${t.mount === 'ceil' ? 'overhead' : t.mount}</div>`;
+    d.innerHTML = `<span class="k">${t.key}</span><div class="sw" style="background:${t.color}"></div><div class="n">${t.name}</div><div class="c">${t.cost}</div><div class="m">${t.mount === 'ceil' ? 'overhead' : t.mount === 'any' ? 'floor/roof' : t.mount}</div>`;
     d.title = t.blurb;
     d.dataset.slot = i;
     els.hotbar.appendChild(d);

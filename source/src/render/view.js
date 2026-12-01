@@ -152,11 +152,12 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const l = new Line(g, new LineBasicMaterial({ color: '#cfefff', transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false }));
     l.frustumCulled = false; l.visible = false; l.userData.life = 0; scene.add(l); bolts.push(l);
   }
-  function bolt(ax, ay, az, bx, by, bz) {
+  function bolt(ax, ay, az, bx, by, bz, color = '#cfefff', jitter = 0.35) {
     const l = bolts.find((b) => b.userData.life <= 0) || bolts[0];
+    l.material.color.set(color);
     const a = l.geometry.attributes.position;
     for (let i = 0; i < 10; i++) {
-      const k = i / 9, j = i === 0 || i === 9 ? 0 : 0.35;
+      const k = i / 9, j = i === 0 || i === 9 ? 0 : jitter;
       a.setXYZ(i, ax + (bx - ax) * k + (Math.random() - 0.5) * j, ay + (by - ay) * k + (Math.random() - 0.5) * j, az + (bz - az) * k + (Math.random() - 0.5) * j);
     }
     a.needsUpdate = true; l.userData.life = 0.16; l.visible = true;
@@ -941,6 +942,13 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         }
         P.drop.position.y = y;
         for (const w of P.wires) w.scale.y = Math.max(0.01, -y);
+      } else if (tr.type === 'hoist' && P.head) {
+        const fast = tr.fired && (T.cd - tr.cd) < 0.25;
+        P.head.rotation.y += dt * (fast ? 16 : 4.5);
+      } else if (tr.type === 'laserkiwi' && P.head && tr.aimYaw !== undefined) {
+        let dy = (tr.aimYaw - P.head.rotation.y) % (Math.PI * 2);
+        if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
+        P.head.rotation.y += dy * Math.min(1, dt * 14);
       }
     }
     for (const [id, R] of traps) if (!seen.has(id)) { scene.remove(R); traps.delete(id); }
@@ -1387,6 +1395,16 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       case 'catapult': audio.play('boing', null, 0.08); fx.emit(tr.x, tr.y + 0.3, tr.z, 16, { color: ['#d8c8a8', '#ffffff'], speed: 3, up: 2, life: 0.5, size: 0.3, gravity: 3, alpha: 0.7, spread: 1.5 }); hud.floater('BOING!', 'trap', tr.x, tr.y + 1.5, tr.z); break;
       case 'stomper': audio.play('stomp', null, 0.08); fx.emit(tr.x, tr.floor + 0.15, tr.z, 22, { color: ['#c8b89a', '#a8987a', '#ffffff'], speed: 4, life: 0.6, size: 0.35, gravity: 1, grow: 0.5, alpha: 0.7, spread: 1.6 }); cam.shake = Math.max(cam.shake, 0.08); break;
       case 'gate': audio.play('clang', null, 0.1); fx.emit(tr.x, tr.floor + 0.2, tr.z, 26, { color: ['#c8b89a', '#a8987a', '#ffffff'], speed: 4, life: 0.7, size: 0.4, gravity: 1, grow: 0.6, alpha: 0.7, spread: 2 }); cam.shake = Math.max(cam.shake, 0.12); break;
+      case 'hoist':
+        audio.play('twang', null, 0.06);
+        bolt(tr.x, tr.y + 1.9, tr.z, e.tx, e.ty, e.tz, '#ffd21f', 0.08);
+        fx.emit(e.tx, e.ty, e.tz, 8, { color: ['#ffd21f', '#ff4466', '#ffffff'], speed: 4.5, life: 0.3, size: 0.14, gravity: 5 });
+        break;
+      case 'laserkiwi':
+        audio.play('zap', null, 0.08);
+        bolt(tr.x, tr.y + 1.93, tr.z, e.tx, e.ty, e.tz, '#24ff7a', 0.03);
+        fx.emit(e.tx, e.ty, e.tz, 14, { color: ['#24ff7a', '#a6ffcb', '#ffffff'], speed: 5.5, life: 0.38, size: 0.18, gravity: 4 });
+        break;
     }
   }
 

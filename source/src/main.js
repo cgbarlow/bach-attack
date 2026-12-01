@@ -174,7 +174,10 @@ function handleKeys(inp) {
   if (p.has('Escape') || p.has('KeyP')) { pause(); return; }
   if (p.has('Tab')) input.releaseLock();
   if (p.has('KeyB')) ctl.build = !ctl.build;
-  TRAPS.forEach((t, i) => { if (p.has('Digit' + t.key) || p.has('Numpad' + t.key)) { if (ctl.build && ctl.trap === i) ctl.build = false; else { ctl.build = true; ctl.trap = i; } } });
+  TRAPS.forEach((t, i) => {
+    const hit = t.key === '-' ? (p.has('Minus') || p.has('NumpadSubtract')) : (p.has('Digit' + t.key) || p.has('Numpad' + t.key));
+    if (hit) { if (ctl.build && ctl.trap === i) ctl.build = false; else { ctl.build = true; ctl.trap = i; } }
+  });
   if (p.has('KeyR')) ctl.rot = (ctl.rot + 1) % 12;
   if (p.has('KeyX') && ctl.build) cmd.sell = true;
   if (p.has('KeyU') && ctl.build) cmd.upgrade = true;
