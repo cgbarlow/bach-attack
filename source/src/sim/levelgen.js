@@ -59,7 +59,7 @@ export function generateLevel(n, seed) {
 
   const w = even(R(46, 56));
   const X0 = -Math.round(w / 2) + 2, X1 = X0 + w;
-  const A = X0 + 2, Bx = X1 - 2; // full arena width with clean 2m perimeter margin
+  const A = X0, Bx = X1; // flush with perimeter walls (no side margins)
   const Z0 = -32;
 
   // ---- feature sequence (switchback mazes, 3-lane crossroads, splits, gullies & courtyards)
@@ -245,8 +245,8 @@ export function generateLevel(n, seed) {
         const cz = f0 + stepZ * (i + 1);
         const blockLeft = (i % 2 === 0) ? side0 > 0 : side0 < 0;
         const passX = blockLeft ? xB : xA;
-        const bw0 = blockLeft ? A + 1 : Math.min(Bx - 4, passX + 4.4);
-        const bw1 = blockLeft ? Math.max(A + 4, passX - 4.4) : Bx - 1;
+        const bw0 = blockLeft ? A : Math.min(Bx - 4, passX + 4.4);
+        const bw1 = blockLeft ? Math.max(A + 4, passX - 4.4) : Bx;
         boxes.push(B(bw0, 0, cz - 0.9, bw1, rnd() < 0.5 ? 2.0 : 2.6, cz + 0.9, 'wall', pick(['hedge', 'brick', 'shed'])));
         pts.push({ x: passX, z: cz - 2.1 });
         pts.push({ x: passX, z: cz + 2.1 });
