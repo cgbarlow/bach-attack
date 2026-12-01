@@ -141,7 +141,7 @@ export const ENEMIES = {
     aggroRange: 26, blastDmg: 22, blastR: 4.5, blastKnock: 14 },
   mower: { name: 'Feral Ride-On Mower', hp: 340, speed: 2.7, radius: 1.0, height: 1.35, mass: 4.5, drain: 5, bounty: 65 },
   boss: { name: 'The Council Inspector', hp: 1150, speed: 2.3, radius: 0.95, height: 2.55, mass: 7.5, drain: 8, bounty: 220,
-    boss: true, shockCd: 6.5, shockR: 6.5, ticketCd: 4.5 },
+    boss: true, shockCd: 5.5, shockR: 7.0, ticketCd: 2.6, demolishCd: 5.2, ticketDmg: 6, demolishDmg: 14, ticketRange: 34, demolishRange: 26 },
 };
 
 // ---------------------------------------------------------------- waves

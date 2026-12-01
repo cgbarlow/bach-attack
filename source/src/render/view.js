@@ -718,10 +718,19 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (m && Math.random() < 0.65) pestSay(m, 'SECTION 42 INFRINGEMENT! PAYABLE IN SHRAPNEL!');
           break;
         }
+        case 'demolishShot': {
+          audio.play('thud', null, 0.08);
+          const m = enemyById(S, e.id);
+          if (m) pestSay(m, ['DEMOLITION ORDER ISSUED!', 'NO CONSENT — KNOCK IT DOWN!', 'SECTION 124 — CONDEMNED!'][Math.floor(Math.random() * 3)]);
+          fx.emit(e.x, e.y, e.z, 12, { color: ['#ff2e2e', '#ffd21f', '#ffffff'], speed: 4, up: 1.5, life: 0.4, size: 0.18, gravity: 4 });
+          hud.floater('DEMOLITION ORDER!', 'yeet', e.x, e.y + 0.9, e.z);
+          break;
+        }
         case 'redTape':
           audio.play('paper', null, 0.1);
-          hud.floater('RED TAPED! (SLOW)', 'yeet', e.x, e.y + 0.4, e.z);
-          fx.emit(e.x, e.y, e.z, 10, { color: ['#ff3b3b', '#ffffff'], speed: 3, life: 0.5, size: 0.16, gravity: 4 });
+          hud.floater(e.heavy ? 'CONDEMNED! (SLOW)' : 'RED TAPED! (SLOW)', 'yeet', e.x, e.y + 0.4, e.z);
+          fx.emit(e.x, e.y, e.z, e.heavy ? 18 : 10, { color: e.heavy ? ['#ff2e2e', '#ffd21f', '#ffffff'] : ['#ff3b3b', '#ffffff'], speed: e.heavy ? 4.5 : 3, life: 0.55, size: e.heavy ? 0.2 : 0.16, gravity: 4 });
+          if (e.heavy) cam.shake = Math.max(cam.shake, 0.14);
           break;
         case 'magpieDive': {
           audio.play('squawk', null, 0.05);
@@ -791,8 +800,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         case 'cone': audio.play('cone', null, 0.1); break;
         case 'coneHit': fx.emit(e.x, e.y, e.z, 10, { color: ['#7a4a22', '#4a2a10'], speed: 3, life: 0.5, size: 0.15, gravity: 9 }); break;
         case 'impact':
-          fx.emit(e.x, e.y + 0.05, e.z, e.w === 'cone' ? 6 : 5, { color: e.w === 'cone' ? ['#7a4a22', '#4a2a10'] : ['#fff7b0', '#ffffff', '#e0ffb0'], speed: 2.5, up: 1.5, life: 0.4, size: 0.12, gravity: 8 });
-          if (e.w !== 'cone') audio.play('impact', null, 0.05);
+          if (e.w === 'demolish') {
+            audio.play('thud', null, 0.08);
+            fx.emit(e.x, e.y + 0.1, e.z, 16, { color: ['#ff2e2e', '#ffd21f', '#ffffff'], speed: 4.5, up: 2.2, life: 0.5, size: 0.2, gravity: 8 });
+          } else if (e.w === 'ticket') {
+            fx.emit(e.x, e.y + 0.05, e.z, 7, { color: ['#ff3b3b', '#ffd21f', '#ffffff'], speed: 3, up: 1.5, life: 0.4, size: 0.14, gravity: 7 });
+          } else {
+            fx.emit(e.x, e.y + 0.05, e.z, e.w === 'cone' ? 6 : 5, { color: e.w === 'cone' ? ['#7a4a22', '#4a2a10'] : ['#fff7b0', '#ffffff', '#e0ffb0'], speed: 2.5, up: 1.5, life: 0.4, size: 0.12, gravity: 8 });
+            if (e.w !== 'cone') audio.play('impact', null, 0.05);
+          }
           break;
         case 'splash':
           audio.play('splat', null, 0.05);
@@ -910,6 +926,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     if (e.act === 'upgrade') { audio.play('combo', e.tier, 0.05); hud.floater(`TIER ${e.tier}!`, 'crit', tr.x, tr.y + 1.2, tr.z); fx.emit(tr.x, tr.y + 0.6, tr.z, 18, { color: ['#ffd21f', '#ffffff', '#ffaa00'], speed: 3.5, up: 3, life: 0.65, size: 0.2, gravity: 4 }); return; }
     if (e.act === 'hurt') { fx.emit(tr.x, tr.y + 0.7, tr.z, 8, { color: ['#c49456', '#865b2d'], speed: 3, up: 2, life: 0.45, size: 0.16, gravity: 10 }); return; }
     if (e.act === 'break') { audio.play('thud', null, 0.1); fx.emit(tr.x, tr.y + 0.6, tr.z, 26, { color: ['#c49456', '#865b2d', '#d8c8a8'], speed: 5, up: 3, life: 0.75, size: 0.22, gravity: 11 }); return; }
+    if (e.act === 'demolish') {
+      audio.play('raiderBoom', null, 0.1);
+      cam.shake = Math.max(cam.shake, 0.18);
+      fx.emit(tr.x, tr.y + 0.5, tr.z, 34, { color: ['#ff2e2e', '#ffd21f', '#c49456', '#865b2d', '#ffffff'], speed: 6.5, up: 4, life: 0.85, size: 0.24, gravity: 10 });
+      spawnRing(tr.x, Math.max(0, tr.y), tr.z, 3.2, '#ff2e2e', 0.48);
+      hud.floater('DEMOLISHED!', 'yeet', tr.x, tr.y + 1.2, tr.z);
+      if (Math.random() < 0.7) bazzaSay(['OI! MY TRAP!!', 'BLOODY COUNCIL!', 'I HAD CONSENT FOR THAT!'][Math.floor(Math.random() * 3)], true);
+      return;
+    }
     if (e.act === 'sell') { audio.play('sell'); hud.floater('+' + e.value, 'money', tr.x, tr.y + 1, tr.z); return; }
     if (e.act === 'disable') { fx.emit(tr.x, tr.y + 0.3, tr.z, 16, { color: ['#7a4a22', '#4a2a10'], speed: 3, life: 0.7, size: 0.2, gravity: 8 }); return; }
     if (e.act === 'audit') { audio.play('thud', null, 0.08); hud.floater('NON-COMPLIANT!', 'yeet', tr.x, tr.y + 1.0, tr.z); fx.emit(tr.x, tr.y + 0.4, tr.z, 16, { color: ['#d82020', '#ffffff'], speed: 3.5, life: 0.6, size: 0.2, gravity: 6 }); return; }

@@ -69,8 +69,20 @@ export function createFX(scene) {
   mk('cone', 30, () => new Mesh(new ConeGeometry(0.11, 0.26, 8), coneMat));
   const poopMat = new MeshStandardMaterial({ color: '#f4f2ea', roughness: 0.4 });
   mk('poop', 30, () => { const m = new Mesh(new SphereGeometry(0.11, 10, 8), poopMat); m.scale.set(1, 0.7, 1.3); return m; });
-  const ticketMat = new MeshStandardMaterial({ color: '#ff3b3b', emissive: '#991111', emissiveIntensity: 0.5, roughness: 0.5 });
-  mk('ticket', 30, () => new Mesh(new BoxGeometry(0.28, 0.02, 0.4), ticketMat));
+  const ticketMat = new MeshStandardMaterial({ color: '#ff3b3b', emissive: '#cc1818', emissiveIntensity: 0.9, roughness: 0.45 });
+  mk('ticket', 30, () => new Mesh(new BoxGeometry(0.38, 0.04, 0.54), ticketMat));
+  const demolishBodyMat = new MeshStandardMaterial({ color: '#e01b1b', emissive: '#aa0f0f', emissiveIntensity: 0.95, roughness: 0.35 });
+  const demolishBandMat = new MeshStandardMaterial({ color: '#ffd21f', emissive: '#a87c00', emissiveIntensity: 0.7, roughness: 0.3, metalness: 0.4 });
+  const demolishHandleMat = new MeshStandardMaterial({ color: '#442614', roughness: 0.7 });
+  mk('demolish', 12, () => {
+    const g = new Group();
+    const body = new Mesh(new BoxGeometry(0.42, 0.22, 0.42), demolishBodyMat);
+    const band = new Mesh(new BoxGeometry(0.46, 0.08, 0.46), demolishBandMat);
+    const handle = new Mesh(new CylinderGeometry(0.08, 0.1, 0.22, 8), demolishHandleMat);
+    handle.position.y = 0.2;
+    g.add(body, band, handle);
+    return g;
+  });
   const coinMat = new MeshStandardMaterial({ color: '#ffcc33', metalness: 0.9, roughness: 0.25, emissive: '#6a4a00', emissiveIntensity: 0.6 });
   mk('coin', 60, () => { const m = new Mesh(new CylinderGeometry(0.2, 0.2, 0.05, 16), coinMat); m.rotation.x = Math.PI / 2; return m; });
   for (const k in pools) for (const m of pools[k]) m.castShadow = false;
@@ -110,9 +122,22 @@ export function createFX(scene) {
     syncPool('pie', S.shots, (m, s) => { if (s.w !== 'pie') return false; m.position.set(s.x, s.y, s.z); m.rotation.x = t * 12; return true; });
     syncPool('gravyShot', S.shots, (m, s) => { if (s.w !== 'gravyShot') return false; m.position.set(s.x, s.y, s.z); m.rotation.set(t * 9, t * 6, 0); if (Math.random() < 0.7) emit(s.x, s.y, s.z, 1, { color: ['#ffffff', '#dddddd', '#5a2d0c'], speed: 0.5, up: 1.5, life: 0.4, size: 0.2, gravity: -1 }); return true; });
     syncPool('canBomb', S.shots, (m, s) => { if (s.w !== 'canBomb') return false; m.position.set(s.x, s.y, s.z); m.rotation.set(t * 16, t * 9, t * 6); if (Math.random() < 0.7) emit(s.x, s.y, s.z, 1, { color: ['#fff7b0', '#ffd21f', '#ffffff'], speed: 0.8, life: 0.3, size: 0.16, gravity: -1 }); return true; });
-    syncPool('cone', S.cones, (m, c) => { if (c.kind === 'poop' || c.kind === 'ticket') return false; m.position.set(c.x, c.y, c.z); m.rotation.set(t * 9, t * 5, 0); return true; });
+    syncPool('cone', S.cones, (m, c) => { if (c.kind === 'poop' || c.kind === 'ticket' || c.kind === 'demolish') return false; m.position.set(c.x, c.y, c.z); m.rotation.set(t * 9, t * 5, 0); return true; });
     syncPool('poop', S.cones, (m, c) => { if (c.kind !== 'poop') return false; m.position.set(c.x, c.y, c.z); m.lookAt(c.x + c.vx, c.y + c.vy, c.z + c.vz); return true; });
-    syncPool('ticket', S.cones, (m, c) => { if (c.kind !== 'ticket') return false; m.position.set(c.x, c.y, c.z); m.rotation.set(Math.sin(t * 18 + c.x) * 0.8, t * 10, Math.cos(t * 16 + c.z) * 0.7); return true; });
+    syncPool('ticket', S.cones, (m, c) => {
+      if (c.kind !== 'ticket') return false;
+      m.position.set(c.x, c.y, c.z);
+      m.rotation.set(Math.sin(t * 18 + c.x) * 0.8, t * 10, Math.cos(t * 16 + c.z) * 0.7);
+      if (Math.random() < 0.45) emit(c.x, c.y, c.z, 1, { color: ['#ff3b3b', '#ffffff'], speed: 0.5, life: 0.22, size: 0.12, gravity: 0 });
+      return true;
+    });
+    syncPool('demolish', S.cones, (m, c) => {
+      if (c.kind !== 'demolish') return false;
+      m.position.set(c.x, c.y, c.z);
+      m.rotation.set(t * 10, t * 14, t * 7);
+      if (Math.random() < 0.75) emit(c.x, c.y, c.z, 1, { color: ['#ff2e2e', '#ffd21f', '#ffffff'], speed: 0.8, life: 0.32, size: 0.18, gravity: -0.5 });
+      return true;
+    });
     syncPool('coin', S.pickups, (m, p) => { m.position.set(p.x, p.y + Math.sin(t * 5 + p.id) * 0.08, p.z); m.rotation.z = t * 6 + p.id; return true; });
   }
 

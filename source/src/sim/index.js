@@ -275,6 +275,20 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     return true;
   }
 
+  function destroyTrap(tr, reason) {
+    if (!tr) return false;
+    const i = S.traps.findIndex((t) => t.id === tr.id);
+    if (i < 0) return false;
+    S.traps.splice(i, 1);
+    if (tr.type === 'barricade') {
+      S.barricadesCount = Math.max(0, S.barricadesCount - 1);
+      removeBarricadeBox(tr.id);
+    }
+    ev('trap', { act: 'demolish', trap: tr });
+    ev('msg', { text: reason || 'DEMOLITION ORDER! The Council Inspector tore down a trap!', small: true });
+    return true;
+  }
+
   function damageBarricade(tr, dmg) {
     if (!tr || tr.type !== 'barricade' || tr.hp <= 0) return;
     tr.hp -= dmg;
@@ -314,7 +328,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
       stuckT: 0, lastX: dr.x, lastZ: dr.z, unstickSide: rng() < 0.5 ? 1 : -1, stealing: 0, avoidCd: rng() * 0.1, lastTrapN: -1,
-      gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd || 0,
+      gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd ? D.ticketCd * 0.55 : 0, demolishCd: D.demolishCd ? D.demolishCd * 0.65 : 0,
     };
     if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -1210,14 +1224,25 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           if (e.shockWind <= 0) {
             e.shockCd = D.shockCd;
             ev('bossShock', { id: e.id, x: e.x, y: e.y, z: e.z, r: D.shockR });
-            // Trap Audit: slap "NON-COMPLIANT / STOP WORK" stickers on up to 2 nearby traps
-            let stamped = 0;
-            for (const tr of S.traps) {
-              if (tr.type === 'barricade' || tr.audited) continue;
-              if (Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR) {
-                tr.audited = true; tr.disabledT = 999; stamped++;
+            // Trap Audit & Demolition: randomly tear down nearby traps or slap STOP WORK stickers on up to 2 traps
+            const nearTraps = S.traps.filter((tr) => Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR);
+            for (let i = nearTraps.length - 1; i > 0; i--) {
+              const j = Math.floor(rng() * (i + 1));
+              const tmp = nearTraps[i]; nearTraps[i] = nearTraps[j]; nearTraps[j] = tmp;
+            }
+            let stamped = 0, affected = 0;
+            for (const tr of nearTraps) {
+              if (affected >= 2) break;
+              if (tr.audited || rng() < 0.5) {
+                if (destroyTrap(tr, tr.audited ? 'REPEAT OFFENDER! The Council Inspector tore down an audited trap!' : 'UNCONSENTED STRUCTURE! The Council Inspector demolished a trap!')) {
+                  affected++;
+                }
+              } else if (tr.type === 'barricade') {
+                damageBarricade(tr, 140);
+                affected++;
+              } else {
+                tr.audited = true; tr.disabledT = 999; stamped++; affected++;
                 ev('trap', { act: 'audit', trap: tr });
-                if (stamped >= 2) break;
               }
             }
             if (stamped) ev('msg', { text: 'STOP WORK! Blast the red stickers off with your L&P Fizz Cannon!', small: true });
@@ -1230,22 +1255,40 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           }
         } else {
           e.shockCd -= h;
-          if (e.shockCd <= 0 && S.traps.some((tr) => tr.type !== 'barricade' && !tr.audited && Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR)) {
+          if (e.shockCd <= 0 && S.traps.some((tr) => Math.hypot(tr.x - e.x, tr.z - e.z) < D.shockR)) {
             e.shockWind = 0.9;
             ev('bossWarn', { id: e.id, x: e.x, y: e.y, z: e.z });
           }
-          // Red Tape Barrage: rapid-fire stream of infringement tickets that slow Bazza
+          // Red Tape Barrage: rapid 4-ticket spread that slows & damages Bazza (and can condemn traps)
           e.ticketCd -= h;
           const pd = Math.hypot(P.x - e.x, P.z - e.z);
-          if (!P.dead && e.ticketCd <= 0 && pd < 22 && Math.abs(P.y - e.y) < 6) {
+          if (!P.dead && e.ticketCd <= 0 && pd < (D.ticketRange || 34) && Math.abs(P.y - e.y) < 12) {
             e.ticketCd = D.ticketCd;
-            const ox = e.x, oy = e.y + 1.55, oz = e.z;
-            for (let i = 0; i < 3; i++) {
-              const tx = P.x + P.vx * 0.35 + (i - 1) * 1.1, ty = P.y + 1.2, tz = P.z + P.vz * 0.35 + (i - 1) * 0.8;
-              const dd = Math.hypot(tx - ox, tz - oz) || 1, tf = clamp(dd / 15, 0.4, 1.3), g = 10;
-              S.cones.push({ x: ox, y: oy, z: oz, vx: (tx - ox) / tf, vy: (ty - oy) / tf + 0.5 * g * tf, vz: (tz - oz) / tf, g, trapId: 0, life: 3.5, kind: 'ticket' });
+            const ox = e.x, oy = e.y + 1.65, oz = e.z;
+            const ax = P.x + P.vx * 0.35, ay = P.y + 1.2, az = P.z + P.vz * 0.35;
+            const al = Math.hypot(ax - ox, az - oz) || 1;
+            const rx = -(az - oz) / al, rz = (ax - ox) / al;
+            for (const off of [-1.6, -0.55, 0.55, 1.6]) {
+              const tx = ax + rx * off, ty = ay, tz = az + rz * off;
+              const dd = Math.hypot(tx - ox, tz - oz) || 1, tf = clamp(dd / 18, 0.35, 1.35), g = 9;
+              S.cones.push({ x: ox, y: oy, z: oz, vx: (tx - ox) / tf, vy: (ty - oy) / tf + 0.5 * g * tf, vz: (tz - oz) / tf, g, trapId: 0, life: 3.8, kind: 'ticket' });
             }
             ev('ticketVolley', { id: e.id, x: ox, y: oy, z: oz });
+          }
+          // Ranged Demolition Order: lob a heavy condemnation stamp projectile at a random placed trap
+          e.demolishCd -= h;
+          if (e.demolishCd <= 0 && S.traps.length > 0) {
+            const dr = D.demolishRange || 26;
+            const cands = S.traps.filter((tr) => Math.hypot(tr.x - e.x, tr.z - e.z) < dr && Math.abs((tr.floor ?? tr.y) - e.y) < 10);
+            if (cands.length > 0) {
+              const target = cands[Math.floor(rng() * cands.length)];
+              e.demolishCd = D.demolishCd * (0.85 + rng() * 0.35);
+              const ox = e.x, oy = e.y + 1.8, oz = e.z;
+              const tx = target.x, ty = (target.floor ?? target.y) + 0.35, tz = target.z;
+              const dd = Math.hypot(tx - ox, tz - oz) || 1, tf = clamp(dd / 15, 0.45, 1.45), g = 13;
+              S.cones.push({ x: ox, y: oy, z: oz, vx: (tx - ox) / tf, vy: (ty - oy) / tf + 0.5 * g * tf, vz: (tz - oz) / tf, g, trapId: target.id, life: 4.0, kind: 'demolish' });
+              ev('demolishShot', { id: e.id, x: ox, y: oy, z: oz, trapId: target.id });
+            }
           }
         }
       }
@@ -1455,10 +1498,19 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
     for (const c of S.cones) {
       c.life -= h; c.vy -= c.g * h;
       c.x += c.vx * h; c.y += c.vy * h; c.z += c.vz * h;
-      if (!P.dead && Math.hypot(P.x - c.x, P.y + 1.3 - c.y, P.z - c.z) < 0.85) {
+      const hitR = c.kind === 'demolish' ? 1.1 : 0.9;
+      if (!P.dead && Math.hypot(P.x - c.x, P.y + 1.3 - c.y, P.z - c.z) < hitR) {
         c.dead = true;
         if (c.kind === 'poop') { hurtPlayer(2, c.x, c.z); ev('splat', { x: c.x, y: c.y, z: c.z }); continue; }
-        if (c.kind === 'ticket') { hurtPlayer(4, c.x, c.z); P.slowT = Math.max(P.slowT || 0, 2.5); ev('redTape', { x: c.x, y: c.y, z: c.z }); continue; }
+        if (c.kind === 'ticket') { hurtPlayer(ENEMIES.boss.ticketDmg || 6, c.x, c.z); P.slowT = Math.max(P.slowT || 0, 2.5); ev('redTape', { x: c.x, y: c.y, z: c.z }); continue; }
+        if (c.kind === 'demolish') {
+          hurtPlayer(ENEMIES.boss.demolishDmg || 14, c.x, c.z);
+          P.slowT = Math.max(P.slowT || 0, 3.0);
+          const kd = Math.hypot(P.x - c.x, P.z - c.z) || 1;
+          P.vx += ((P.x - c.x) / kd) * 6; P.vz += ((P.z - c.z) / kd) * 6;
+          ev('redTape', { x: c.x, y: c.y, z: c.z, heavy: true });
+          continue;
+        }
         hurtPlayer(ENEMIES.possum.coneDmg, c.x, c.z); ev('coneHit', { x: c.x, y: c.y, z: c.z });
         // the possum that threw it does a little victory bum-wiggle
         let best = null, bd = 30;
@@ -1469,8 +1521,16 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const g = heightAt(c.x, c.z, c.y, 0);
       if (c.y <= g || solidAt(c.x, c.y, c.z) || c.life <= 0) {
         c.dead = true;
-        ev('impact', { x: c.x, y: Math.max(c.y, g), z: c.z, w: c.kind === 'poop' ? 'poop' : 'cone' });
-        if (c.trapId) {
+        const iy = Math.max(c.y, g);
+        ev('impact', { x: c.x, y: iy, z: c.z, w: c.kind || 'cone' });
+        if (c.kind === 'demolish') {
+          let tr = c.trapId ? S.traps.find((t) => t.id === c.trapId && Math.hypot(t.x - c.x, t.z - c.z) < 3.2) : null;
+          if (!tr) tr = S.traps.find((t) => Math.hypot(t.x - c.x, t.z - c.z) < 2.4 && Math.abs((t.floor ?? t.y) - iy) < 3.0);
+          if (tr) destroyTrap(tr, 'DEMOLITION ORDER! The Council Inspector blasted a trap!');
+        } else if (c.kind === 'ticket') {
+          const tr = S.traps.find((t) => Math.hypot(t.x - c.x, t.z - c.z) < 1.8 && Math.abs((t.floor ?? t.y) - iy) < 2.4);
+          if (tr && rng() < 0.25) destroyTrap(tr, 'RED TAPE CONDEMNATION! A Council ticket wrecked a trap!');
+        } else if (c.trapId) {
           const tr = S.traps.find((t) => t.id === c.trapId);
           if (tr && Math.hypot(tr.x - c.x, tr.z - c.z) < 2.2) { tr.disabledT = ENEMIES.possum.disable; ev('trap', { act: 'disable', trap: tr }); ev('msg', { text: 'Yeah, nah! A possum gummed up your trap', small: true }); }
         }
