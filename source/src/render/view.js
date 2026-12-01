@@ -39,7 +39,89 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   player.add(freezeBlock);
 
   const enemies = new Map(); // id → {root, bar, type, lastHp, pop, dist}
-  const fallingPests = []; // pests mid-plunge into a pit for cartoon tumble + splash/chomp gag
+  const fallingPests = []; // pests mid-plunge into a pit for cartoon tumble + theme death gag
+  const shredChunks = [];  // active 3D shredded body chunks in mulcher pits
+
+  // ---- pooled Shark Lunger, Giant Compost Sandworm, and Mulcher Shred Chunks
+  const sharkMat = new MeshStandardMaterial({ color: '#445562', roughness: 0.42, metalness: 0.1 });
+  const sharkBellyMat = new MeshStandardMaterial({ color: '#d8e4ec', roughness: 0.5 });
+  const toothMat = new MeshStandardMaterial({ color: '#fff8e8', roughness: 0.3 });
+  const sharkPool = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new Group();
+    const head = new Mesh(new ConeGeometry(0.65, 1.5, 8), sharkMat);
+    head.position.y = 0.55;
+    const body = new Mesh(new CylinderGeometry(0.62, 0.52, 1.8, 10), sharkMat);
+    body.position.y = -0.7;
+    const belly = new Mesh(new CylinderGeometry(0.45, 0.38, 1.6, 8), sharkBellyMat);
+    belly.position.set(0, -0.5, 0.25);
+    const fin = new Mesh(new ConeGeometry(0.24, 0.75, 4), sharkMat);
+    fin.position.set(0, -0.2, -0.62); fin.rotation.x = -0.65;
+    const jaw = new Group();
+    jaw.position.set(0, 0.15, 0.25);
+    const jawMesh = new Mesh(new ConeGeometry(0.5, 1.05, 7), sharkBellyMat);
+    jawMesh.position.set(0, 0.42, 0.12);
+    jaw.add(jawMesh);
+    for (let tI = -2; tI <= 2; tI++) {
+      const th = new Mesh(new ConeGeometry(0.06, 0.18, 4), toothMat);
+      th.position.set(tI * 0.14, 0.28, 0.38); th.rotation.x = Math.PI;
+      g.add(th);
+      const th2 = new Mesh(new ConeGeometry(0.055, 0.16, 4), toothMat);
+      th2.position.set(tI * 0.13, 0.36, 0.26);
+      jaw.add(th2);
+    }
+    g.add(head, body, belly, fin, jaw);
+    g.userData.jaw = jaw;
+    g.visible = false;
+    scene.add(g);
+    sharkPool.push(g);
+  }
+
+  const wormSkinMat = new MeshStandardMaterial({ color: '#d87a82', roughness: 0.45 });
+  const wormRingMat = new MeshStandardMaterial({ color: '#b55660', roughness: 0.6 });
+  const wormPool = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new Group();
+    for (let s = 0; s < 5; s++) {
+      const r = 0.62 - s * 0.04;
+      const seg = new Mesh(new CylinderGeometry(r, r * 0.94, 0.58, 12), s % 2 ? wormRingMat : wormSkinMat);
+      seg.position.y = -s * 0.52;
+      g.add(seg);
+    }
+    const maw = new Mesh(new CylinderGeometry(0.76, 0.56, 0.42, 12, 1, true), wormRingMat);
+    maw.position.y = 0.38;
+    g.add(maw);
+    for (let ti = 0; ti < 8; ti++) {
+      const a = (ti / 8) * Math.PI * 2;
+      const th = new Mesh(new ConeGeometry(0.08, 0.28, 5), toothMat);
+      th.position.set(Math.cos(a) * 0.52, 0.48, Math.sin(a) * 0.52);
+      th.rotation.z = Math.cos(a) * 0.65;
+      th.rotation.x = -Math.sin(a) * 0.65;
+      g.add(th);
+    }
+    g.visible = false;
+    scene.add(g);
+    wormPool.push(g);
+  }
+
+  const shredGeo = new BoxGeometry(0.28, 0.22, 0.24);
+  const shredPool = [];
+  for (let i = 0; i < 36; i++) {
+    const m = new Mesh(shredGeo, new MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
+    m.visible = false;
+    m.castShadow = false;
+    scene.add(m);
+    shredPool.push(m);
+  }
+  const CHUNK_COLS = {
+    gull: ['#ffffff', '#e8eaec', '#ff9a22'],
+    magpie: ['#15171c', '#f4f6f8', '#777c85'],
+    shaman: ['#1b2226', '#cbb382', '#24ff7a'],
+    possum: ['#6b5a4a', '#a8988a', '#ffd21f'],
+    raider: ['#dfd5ba', '#8a4a1a', '#ff3a00'],
+    mower: ['#d8302a', '#333333', '#c8d0d8'],
+    boss: ['#ff6a14', '#4c545e', '#ffd21f'],
+  };
   const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
   const PREWARM = { gull: 14, magpie: 5, shaman: 2, possum: 5, raider: 3, mower: 3, boss: 2 };
   for (const type of Object.keys(enemyPool)) {
@@ -135,10 +217,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   function reset() {
-    for (const [, e] of enemies) { e.root.visible = false; e.root.rotation.set(0, 0, 0); e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
+    for (const [, e] of enemies) { e.root.visible = false; e.root.rotation.set(0, 0, 0); e.root.scale.setScalar(1); e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
     enemies.clear();
-    for (const fp of fallingPests) { fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.bar.visible = false; enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar }); }
+    for (const fp of fallingPests) {
+      if (fp.v) { fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1); fp.v.bar.visible = false; enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar }); }
+      if (fp.actor) { fp.actor.visible = false; fp.actorPool.push(fp.actor); }
+    }
     fallingPests.length = 0;
+    for (const sc of shredChunks) { sc.m.visible = false; shredPool.push(sc.m); }
+    shredChunks.length = 0;
     for (const [, r] of traps) scene.remove(r);
     traps.clear();
   }
@@ -661,40 +748,127 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     for (let i = fallingPests.length - 1; i >= 0; i--) {
       const fp = fallingPests[i];
       fp.t += dt;
-      fp.vy -= 18 * dt;
-      fp.x += fp.vx * dt; fp.y += fp.vy * dt; fp.z += fp.vz * dt;
-      fp.v.root.position.set(fp.x, fp.y, fp.z);
-      fp.v.root.rotation.set(fp.t * 9, fp.t * 7, fp.t * 11);
-      const Pp = fp.v.root.userData.parts;
-      if (Pp.legs) for (let li = 0; li < Pp.legs.length; li++) Pp.legs[li].rotation.x = Math.sin(fp.t * 28 + li * 2) * 1.1;
-      if (Pp.wings) { Pp.wings[0].rotation.z = Math.sin(fp.t * 32) * 1.0; Pp.wings[1].rotation.z = -Math.sin(fp.t * 32) * 1.0; }
-      if (fp.y <= -6.2 || fp.t > 1.2) {
-        fp.v.root.visible = false;
-        fp.v.root.rotation.set(0, 0, 0);
-        enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar });
-        fallingPests.splice(i, 1);
-        const th = fp.theme;
-        if (th === 'shark') {
-          audio.play('splat', null, 0.08);
-          fx.emit(fp.x, -6.0, fp.z, 34, { color: ['#1ca8c9', '#7fe3ff', '#ffffff'], speed: 7, up: 5, life: 0.9, size: 0.28, gravity: 11 });
-          spawnRing(fp.x, -6.0, fp.z, 3.2, '#7fe3ff', 0.55);
-          hud.floater(['CHOMP!', 'SHARK BAIT!', 'EEL SNACK!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
-        } else if (th === 'mud') {
-          audio.play('squelch', null, 0.08);
-          fx.emit(fp.x, -6.0, fp.z, 30, { color: ['#6e5a4a', '#a88c6f', '#c9b83a', '#ffffff'], speed: 5.5, up: 4, life: 1.0, size: 0.3, gravity: 9 });
-          spawnRing(fp.x, -6.0, fp.z, 2.8, '#a88c6f', 0.55);
-          hud.floater(['GLOOP!', 'MUD BATH!', 'SPA DAY!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
-        } else if (th === 'mulcher') {
-          audio.play('clang', null, 0.08); audio.play('mowerChew', null, 0.06);
-          fx.emit(fp.x, -6.3, fp.z, 36, { color: ['#ff8a1a', '#ffd21f', '#8a3e1f', '#ffffff'], speed: 8.5, up: 5.5, life: 0.85, size: 0.24, gravity: 12 });
-          spawnRing(fp.x, -6.3, fp.z, 3.0, '#ff8a1a', 0.45);
-          hud.floater(['MULCHED!', 'SHREDDED!', 'LAWN DART!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
-        } else {
-          audio.play('splat', null, 0.08);
-          fx.emit(fp.x, -6.6, fp.z, 28, { color: ['#3d2a17', '#6b5a2a', '#f2cf3a', '#e87a8a'], speed: 6, up: 4.5, life: 0.95, size: 0.28, gravity: 11 });
-          spawnRing(fp.x, -6.6, fp.z, 2.6, '#8a9a3a', 0.5);
-          hud.floater(['COMPOSTED!', 'WORM FOOD!', 'YEET!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+      const th = fp.theme;
+      if (fp.state === 'fall') {
+        fp.vy -= 18 * dt;
+        fp.x += fp.vx * dt; fp.y += fp.vy * dt; fp.z += fp.vz * dt;
+        if (fp.v) {
+          fp.v.root.position.set(fp.x, fp.y, fp.z);
+          fp.v.root.rotation.set(fp.t * 9, fp.t * 7, fp.t * 11);
+          const Pp = fp.v.root.userData.parts;
+          if (Pp.legs) for (let li = 0; li < Pp.legs.length; li++) Pp.legs[li].rotation.x = Math.sin(fp.t * 28 + li * 2) * 1.1;
+          if (Pp.wings) { Pp.wings[0].rotation.z = Math.sin(fp.t * 32) * 1.0; Pp.wings[1].rotation.z = -Math.sin(fp.t * 32) * 1.0; }
         }
+        // Shark & Giant Sandworm lunge up out of the pit to intercept the falling pest mid-air!
+        if ((th === 'shark' || th === 'compost') && fp.actor) {
+          const p = Math.min(1, fp.t / fp.lungeDur);
+          const rise = Math.sin(p * Math.PI);
+          const ay = -7.6 + rise * fp.lungeH;
+          fp.actor.position.set(fp.x, ay, fp.z);
+          fp.actor.rotation.y = Math.sin(fp.t * 6) * 0.25;
+          if (th === 'shark' && fp.actor.userData.jaw) {
+            fp.actor.userData.jaw.rotation.x = p < 0.48 ? 0.78 : Math.max(0, 0.78 * (1 - (p - 0.48) * 10));
+          }
+          if (!fp.caught && (p >= 0.48 || fp.y <= ay + 0.6)) {
+            fp.caught = true;
+            if (fp.v) {
+              fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1);
+              enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar });
+              fp.v = null;
+            }
+            if (th === 'shark') {
+              audio.play('splat', null, 0.08);
+              fx.emit(fp.x, Math.max(-6.0, ay + 0.4), fp.z, 36, { color: ['#1ca8c9', '#7fe3ff', '#ffffff'], speed: 7.5, up: 5, life: 0.9, size: 0.28, gravity: 11 });
+              spawnRing(fp.x, -6.0, fp.z, fp.kaiju ? 4.4 : 3.2, '#7fe3ff', 0.55);
+              hud.floater(fp.kaiju ? 'MEGA SHARK CHOMP!' : ['CHOMP!', 'SHARK BAIT!', 'EEL SNACK!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, Math.max(-5.2, ay + 1.2), fp.z);
+            } else {
+              audio.play('squelch', null, 0.08); audio.play('thud', null, 0.05);
+              fx.emit(fp.x, Math.max(-6.5, ay + 0.4), fp.z, 34, { color: ['#3d2a17', '#6b5a2a', '#f2cf3a', '#e87a8a'], speed: 6.8, up: 4.8, life: 0.95, size: 0.28, gravity: 11 });
+              spawnRing(fp.x, -6.6, fp.z, fp.kaiju ? 4.2 : 2.8, '#e87a8a', 0.55);
+              hud.floater(fp.kaiju ? 'GIANT SANDWORM!!' : ['GULPED!', 'WORM FOOD!', 'SHAI-HULUD, BRO!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, Math.max(-5.2, ay + 1.3), fp.z);
+            }
+          }
+          if (p >= 1) {
+            fp.actor.visible = false;
+            fp.actorPool.push(fp.actor);
+            fp.actor = null;
+            if (fp.v) { fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1); enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar }); fp.v = null; }
+            fallingPests.splice(i, 1);
+          }
+        } else if (fp.y <= -6.05 || fp.t > 1.2) {
+          if (th === 'mud' && fp.v) {
+            fp.state = 'melt';
+            fp.meltT = 0;
+            fp.y = -5.95;
+            fp.v.root.rotation.set(0, fp.v.root.rotation.y, 0);
+            audio.play('squelch', null, 0.08);
+            fx.emit(fp.x, -6.0, fp.z, 20, { color: ['#6e5a4a', '#a88c6f', '#c9b83a'], speed: 4.5, up: 3, life: 0.8, size: 0.26, gravity: 9 });
+            spawnRing(fp.x, -6.0, fp.z, 2.8, '#a88c6f', 0.65);
+          } else {
+            if (fp.v) {
+              fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1);
+              enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar });
+              fp.v = null;
+            }
+            fallingPests.splice(i, 1);
+            if (th === 'mulcher') {
+              audio.play('clang', null, 0.08); audio.play('mowerChew', null, 0.06);
+              fx.emit(fp.x, -6.3, fp.z, 36, { color: ['#ff8a1a', '#ffd21f', '#8a3e1f', '#ffffff'], speed: 8.5, up: 5.5, life: 0.85, size: 0.24, gravity: 12 });
+              spawnRing(fp.x, -6.3, fp.z, 3.0, '#ff8a1a', 0.45);
+              hud.floater(['SHREDDED!', 'MULCHED!', 'LAWN DART!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.0, fp.z);
+              const cols = CHUNK_COLS[fp.type] || ['#ffffff', '#888888'];
+              for (let c = 0; c < 7 && shredPool.length; c++) {
+                const m = shredPool.pop();
+                m.visible = true;
+                m.material.color.set(cols[c % cols.length]);
+                m.position.set(fp.x + (Math.random() - 0.5) * 0.5, -6.2, fp.z + (Math.random() - 0.5) * 0.5);
+                m.scale.set(0.7 + Math.random() * 0.7, 0.6 + Math.random() * 0.6, 0.7 + Math.random() * 0.7);
+                const ang = Math.random() * Math.PI * 2, spd = 2.5 + Math.random() * 5.5;
+                shredChunks.push({ m, vx: Math.cos(ang) * spd, vy: 5 + Math.random() * 5, vz: Math.sin(ang) * spd, life: 0.9 });
+              }
+            } else {
+              audio.play('splat', null, 0.08);
+              fx.emit(fp.x, -6.4, fp.z, 28, { color: ['#3d2a17', '#6b5a2a', '#f2cf3a', '#e87a8a'], speed: 6, up: 4.5, life: 0.95, size: 0.28, gravity: 11 });
+              spawnRing(fp.x, -6.6, fp.z, 2.6, '#8a9a3a', 0.5);
+              hud.floater(['COMPOSTED!', 'WORM FOOD!', 'YEET!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.2, fp.z);
+            }
+          }
+        }
+      } else if (fp.state === 'melt') {
+        fp.meltT += dt;
+        const mp = Math.min(1, fp.meltT / 0.85);
+        if (fp.v) {
+          fp.v.root.position.set(fp.x, -5.95 - mp * 0.65, fp.z);
+          fp.v.root.scale.set(1 + mp * 0.55, Math.max(0.06, 1 - mp * 0.94), 1 + mp * 0.55);
+          const Pp = fp.v.root.userData.parts;
+          if (Pp.wings) { Pp.wings[0].rotation.z = 0.6 + Math.sin(fp.meltT * 18) * 0.4; Pp.wings[1].rotation.z = -0.6 - Math.sin(fp.meltT * 18) * 0.4; }
+        }
+        if (Math.random() < dt * 16) fx.emit(fp.x + (Math.random() - 0.5) * 0.9, -5.98, fp.z + (Math.random() - 0.5) * 0.9, 1, { color: ['#7c6654', '#c9b83a', '#ffffff'], speed: 0.6, up: 1.5, life: 0.5, size: 0.22, gravity: -1 });
+        if (!fp.waved && mp >= 0.45) {
+          fp.waved = true;
+          hud.floater(['GLOOP! 👍', 'MUD BATH!', 'MELTED!'][Math.floor(Math.random() * 3)], 'yeet', fp.x, -5.0, fp.z);
+        }
+        if (mp >= 1) {
+          if (fp.v) {
+            fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1);
+            enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar });
+            fp.v = null;
+          }
+          fallingPests.splice(i, 1);
+        }
+      }
+    }
+    for (let i = shredChunks.length - 1; i >= 0; i--) {
+      const sc = shredChunks[i];
+      sc.life -= dt;
+      sc.vy -= 18 * dt;
+      sc.m.position.x += sc.vx * dt; sc.m.position.y += sc.vy * dt; sc.m.position.z += sc.vz * dt;
+      sc.m.rotation.x += dt * 12; sc.m.rotation.z += dt * 15;
+      if (sc.m.position.y < -6.85) { sc.m.position.y = -6.85; sc.vy = Math.abs(sc.vy) * 0.45; sc.vx *= 0.7; sc.vz *= 0.7; }
+      if (sc.life <= 0) {
+        sc.m.visible = false;
+        shredPool.push(sc.m);
+        shredChunks.splice(i, 1);
       }
     }
   }
@@ -964,9 +1138,21 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           if (v) {
             enemies.delete(e.id);
             v.bar.visible = false;
-            const fp = { v, type: e.etype, x: e.x, y: e.y, z: e.z, vx: (e.vx || 0) * 0.4, vy: Math.min(-2, e.vy || -2), vz: (e.vz || 0) * 0.4, theme: th, t: 0 };
+            const kaiju = Math.random() < 0.35 || e.etype === 'boss' || e.etype === 'mower';
+            const actorPool = th === 'shark' ? sharkPool : th === 'compost' ? wormPool : null;
+            const actor = actorPool && actorPool.length ? actorPool.pop() : null;
+            if (actor) {
+              actor.visible = true;
+              actor.scale.setScalar(kaiju ? 1.8 : 1.05);
+              actor.position.set(e.x, -7.6, e.z);
+            }
+            const fp = {
+              v, type: e.etype, x: e.x, y: e.y, z: e.z, vx: (e.vx || 0) * 0.4, vy: Math.min(-2, e.vy || -2), vz: (e.vz || 0) * 0.4,
+              theme: th, state: 'fall', t: 0, kaiju, actor, actorPool,
+              lungeDur: kaiju ? 1.05 : 0.75, lungeH: kaiju ? 6.2 : 3.4, caught: false, waved: false,
+            };
             fallingPests.push(fp);
-            hud.speech(line, () => (fp.t <= 1.2 ? { x: fp.x, y: fp.y + 1.4, z: fp.z } : null), 'pest', 1.2);
+            hud.speech(line, () => (fp.v && fp.t <= 1.2 ? { x: fp.x, y: fp.y + 1.4, z: fp.z } : null), 'pest', 1.2);
           } else {
             hud.floater('YEET!', 'yeet', e.x, -1.5, e.z);
             fx.emit(e.x, -6.6, e.z, 22, { color: ['#3d2a17', '#6b5a2a', '#c9a227', '#8a9a3a'], speed: 5, up: 4, life: 1, size: 0.3, gravity: 12 });
