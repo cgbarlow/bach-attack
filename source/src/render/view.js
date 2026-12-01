@@ -159,9 +159,9 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   function updateCamera(dt, S, ctl, alpha = 1) {
     const P = S.player;
     const ip = interpPlayer(P, alpha);
-    const k = 1 - Math.exp(-22 * dt), ky = 1 - Math.exp(-10 * dt);
-    cam.pivot.x += (ip.x - cam.pivot.x) * k;
-    cam.pivot.z += (ip.z - cam.pivot.z) * k;
+    const ky = 1 - Math.exp(-12 * dt);
+    cam.pivot.x = ip.x;
+    cam.pivot.z = ip.z;
     cam.pivot.y += (ip.y + CAMERA.pivotY - cam.pivot.y) * ky;
     cam.recoil *= Math.max(0, 1 - dt * 12); cam.kick *= Math.max(0, 1 - dt * 8); cam.shake *= Math.max(0, 1 - dt * 6);
     const yaw = ctl.yaw, pitch = (ctl.pitch - cam.recoil) * D2R;
@@ -207,7 +207,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   // ---- BAZZA: athletic stride, forward articulated arms, & funny Kiwi hero idles
-  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, walkPh: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
+  const BZ = { lastYaw: 0, lastSp: 0, lastVy: 0, walkPh: 0, sw: 0, headX: 0, headZ: 0, headVX: 0, headVZ: 0, idleT: 0, antic: -1, chat: 4 };
   const BAZZA_IDLE = ['Cold ones are safe with me.', 'Shreddin\' the bach, bro!', 'Come at me, seagulls!', 'Ready when you are, mate.', 'Just warming up the guns.', 'Chur, send \'em!'];
   const BAZZA_HYPE = ['CHUR!', 'Sweet as, bro!', 'Hard out!', 'Too easy!', 'Mean as!', 'Yeah the boys!', 'Ka pai!', 'Get wrecked!', 'Oi oi oi!', 'She\'ll be right!'];
   const BAZZA_HURT = ['OI!', 'Aw, mate!', 'Me mullet!', 'Not the face!', 'Rude!', 'Ow, ya egg!'];
@@ -248,27 +248,30 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     }
     PP.body.position.x = 0;
     const sp = Math.hypot(P.vx, P.vz);
-    BZ.walkPh = (BZ.walkPh + dt * (sp > 0.35 ? 2.2 + sp * 0.85 : 0)) % (Math.PI * 2);
+    const targetSw = Math.min(1, sp / 6.5) * 0.72;
+    BZ.sw += (targetSw - BZ.sw) * (1 - Math.exp(-14 * dt));
+    const sw = BZ.sw;
+    BZ.walkPh = (BZ.walkPh + dt * (sp > 0.35 ? 1.6 + sp * 0.62 : 0)) % (Math.PI * 2);
     const ph = BZ.walkPh;
-    const sw = Math.min(1, sp / 6) * 0.85;
     PP.legs[0].rotation.x = Math.sin(ph) * sw; PP.legs[1].rotation.x = -Math.sin(ph) * sw;
     const dyaw = Math.atan2(Math.sin(ip.yaw - BZ.lastYaw), Math.cos(ip.yaw - BZ.lastYaw)); BZ.lastYaw = ip.yaw;
-    // crisp athletic stride + subtle turn banking
-    PP.body.rotation.z = Math.sin(ph) * 0.045 * sw - Math.max(-0.14, Math.min(0.14, dyaw * 0.35));
-    PP.body.position.y = Math.abs(Math.sin(ph)) * 0.055 * sw;
-    PP.torso.rotation.x = (P.dashT > 0 ? -0.45 : -0.12 * sw) - (ctl.pitch * D2R) * 0.25 * (P.onGround ? 1 : 0.5);
-    // tightly damped head spring (no goofy bobblehead)
-    const acc = (sp - BZ.lastSp) / Math.max(dt, 1e-3); BZ.lastSp = sp;
-    const dvy = (P.vy - BZ.lastVy) / Math.max(dt, 1e-3); BZ.lastVy = P.vy;
-    BZ.headVX += (-BZ.headX * 140 - BZ.headVX * 14 - acc * 0.08 + Math.sin(ph * 2) * sw * 2.5) * dt;
-    BZ.headVZ += (-BZ.headZ * 140 - BZ.headVZ * 14 + dyaw / Math.max(dt, 1e-3) * 0.25) * dt;
-    BZ.headX += BZ.headVX * dt; BZ.headZ += BZ.headVZ * dt;
-    BZ.headX = Math.max(-0.14, Math.min(0.14, BZ.headX)); BZ.headZ = Math.max(-0.14, Math.min(0.14, BZ.headZ));
+    // crisp athletic stride + smooth sin^2 bounce (no sharp cusp) + subtle turn banking
+    PP.body.rotation.z = Math.sin(ph) * 0.032 * sw - Math.max(-0.12, Math.min(0.12, dyaw * 0.3));
+    const strideBob = 0.5 - 0.5 * Math.cos(ph * 2);
+    PP.body.position.y = strideBob * 0.036 * sw;
+    PP.torso.rotation.x = (P.dashT > 0 ? -0.45 : -0.10 * sw) - (ctl.pitch * D2R) * 0.25 * (P.onGround ? 1 : 0.5);
+    // smooth frame-rate-independent head follow (no explicit Euler spring buzz)
+    const hk = 1 - Math.exp(-12 * dt);
+    const targetHeadX = Math.max(-0.12, Math.min(0.12, strideBob * 0.04 * sw - (P.onGround ? 0 : Math.max(-0.08, Math.min(0.08, P.vy * 0.01)))));
+    const targetHeadZ = Math.max(-0.12, Math.min(0.12, dyaw * 0.28));
+    BZ.headX += (targetHeadX - BZ.headX) * hk;
+    BZ.headZ += (targetHeadZ - BZ.headZ) * hk;
     PP.neck.rotation.x = BZ.headX; PP.neck.rotation.z = BZ.headZ;
-    PP.mullet.rotation.x = -BZ.headX * 0.6 + sw * 0.18 * Math.sin(ph * 2 + 1);
-    if (PP.flannelL) PP.flannelL.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph) * 0.22 * sw;
-    if (PP.flannelR) PP.flannelR.rotation.x = 0.15 + sw * 0.35 + Math.sin(ph + 1.5) * 0.22 * sw;
-    wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 2 + acc * 0.1, -dvy * 0.08, dt);
+    PP.mullet.rotation.x = -BZ.headX * 0.5 + sw * 0.12 * strideBob;
+    if (PP.flannelL) PP.flannelL.rotation.x = 0.15 + sw * 0.28 + Math.sin(ph) * 0.16 * sw;
+    if (PP.flannelR) PP.flannelR.rotation.x = 0.15 + sw * 0.28 + Math.sin(ph + 1.5) * 0.16 * sw;
+    const dvy = (P.vy - BZ.lastVy) / Math.max(dt, 1e-3); BZ.lastVy = P.vy; BZ.lastSp = sp;
+    wobbleEyes(PP.eyes, -dyaw / Math.max(dt, 1e-3) * 1.5, -dvy * 0.05, dt);
     // funny & engaging hero idles after 3 s
     const busy = sp > 0.5 || S.t - P.firedT < 1.5 || ctl.build || P.dead || !P.onGround;
     BZ.idleT = busy ? 0 : BZ.idleT + dt;
