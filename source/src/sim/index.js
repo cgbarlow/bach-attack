@@ -1005,8 +1005,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
         tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la; tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
       }
-      // ---- Shaggy Shaman: escort nearest non-shaman squad from above & circle randomly if over Bazza
-      let shamanPeel = false;
+      // ---- Shaggy Shaman: escort nearest non-shaman squad from above, or dive over Bazza when close
       if (e.type === 'shaman') {
         let escort = null, bd = 26;
         for (const g of S.enemies) {
@@ -1015,37 +1014,10 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
           if (gd < bd) { bd = gd; escort = g; }
         }
         if (escort) { tx = escort.x; tz = escort.z; }
-        if (!P.dead && Math.abs(e.y - P.y) < 7) {
-          const px = e.x - P.x, pz = e.z - P.z, pd = Math.hypot(px, pz);
-          e.orbitT = (e.orbitT || 0) - h;
-          if (e.orbitT <= 0) {
-            e.orbitT = 1.5 + rng() * 2.1;
-            e.orbitDir = rng() < 0.5 ? 1 : -1;
-            e.orbitR = 4.5 + rng() * 1.8;
-          }
-          if (pd < 3.8 || (escort && Math.hypot(escort.x - P.x, escort.z - P.z) < 3.8 && pd < 6.8)) {
-            e.circleT = Math.max(e.circleT || 0, 1.5);
-          }
-          if (e.circleT > 0) {
-            e.circleT = Math.max(0, e.circleT - h);
-            if (e.stuckT > 0.35) { e.orbitDir *= -1; e.stuckT = 0; }
-            const ang = pd < 0.25 ? (e.orbitAng || 0) : Math.atan2(pz, px);
-            e.orbitAng = ang;
-            const A0 = S.layout.arena, r = e.orbitR || 5.0;
-            const pickOrbit = (a) => {
-              const cx = clamp(P.x + Math.cos(a) * r, A0.x0 + 1.2, A0.x1 - 1.2);
-              const cz = clamp(P.z + Math.sin(a) * r, A0.z0 + 1.2, A0.z1 - 1.2);
-              if (solidAt(cx, e.y, cz) || Math.hypot(cx - P.x, cz - P.z) < 3.4) return null;
-              return { x: cx, z: cz };
-            };
-            let pt = pickOrbit(ang + e.orbitDir * 0.9);
-            if (!pt) { e.orbitDir *= -1; pt = pickOrbit(ang + e.orbitDir * 0.9); }
-            if (!pt) {
-              const base = rng() * Math.PI * 2;
-              for (let i = 0; i < 8 && !pt; i++) pt = pickOrbit(base + (i * Math.PI) / 4);
-            }
-            if (pt) { tx = pt.x; tz = pt.z; }
-            shamanPeel = pd < 3.4;
+        if (!P.dead && e.stunT <= 0 && e.gravyRootT <= 0 && Math.abs(e.y - P.y) < 7) {
+          const pd = Math.hypot(P.x - e.x, P.z - e.z);
+          if (pd < 4.5 || (!escort && pd < 7.0)) {
+            tx = P.x; tz = P.z;
           }
         }
       }
@@ -1114,7 +1086,6 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
       const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1);
       if (e.diving) speed *= 1.45;
-      if (shamanPeel) speed *= 1.25;
       if (chewingTrap) speed *= 0.15;
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 14) speed *= 1.15; // aggressive surge near the fridge
       if (e.dashT > 0) speed *= 2.6;
@@ -1226,7 +1197,7 @@ export function createSim({ seed = 4207, classic = false, perks = null } = {}) {
         if (e.type === 'shaman' && !P.dead && e.stealing <= 0 && e.gravyRootT <= 0) {
           const hd = Math.hypot(P.x - e.x, P.z - e.z);
           const dy = e.y - P.y;
-          if (hd <= (D.sacrificeR || 1.35) && dy >= 0.35 && dy <= 5.5) {
+          if (hd <= (D.sacrificeR || 1.65) && dy >= -0.2 && dy <= 5.5) {
             detonateShaman(e);
             continue;
           }
