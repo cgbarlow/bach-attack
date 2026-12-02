@@ -469,8 +469,8 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     if (D.spiky && dmg > 0) {
       if (src === 'pie' || src === 'canBomb' || src === 'sizzle' || src === 'bbq' || src === 'zapper') {
         if (e.curledT > 0) { e.curledT = 0; mult *= 1.35; }
-      } else if (e.curledT > 0 && (src === 'fizz' || src === 'hoist' || src === 'jandal')) {
-        mult *= 0.35;
+      } else if (e.curledT > 0 && (src === 'fizz' || src === 'hoist')) {
+        mult *= 0.3;
       } else if (e.curledT <= 0 && (src === 'fizz' || src === 'hoist' || src === 'jandal' || src === 'stomper')) {
         e.curledT = 2.6; ev('hedgehogCurl', { x: e.x, y: e.y, z: e.z });
       }
@@ -492,6 +492,14 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     if (dmg > 0 && bn('fizzDmg') && (src === 'fizz' || src === 'pie' || src === 'canBomb')) mult *= 1 + 0.2 * bn('fizzDmg');
     const finalDmg = dmg * mult;
     e.hp -= finalDmg; e.hurtT = S.t;
+    if (D.brood && finalDmg >= 30 && e.hp > 0 && (e.broodCd || 0) <= 0) {
+      e.broodCd = 1.6;
+      for (let i = 0; i < 2; i++) {
+        const ang = rng() * Math.PI * 2;
+        spawnEnemy('wetaling', e.door, { x: e.x + Math.cos(ang) * 0.7, y: e.y + 0.1, z: e.z + Math.sin(ang) * 0.7, path: e.path, route: e.route, wp: e.wp });
+      }
+      ev('wetaBurst', { x: e.x, y: e.y, z: e.z });
+    }
     if (o && (o.kx || o.kz || o.ky)) {
       const m = D.mass;
       const km = (S.mutator?.knockMul || 1) * (1 + 0.2 * bn('knock')) * (S.fever.active ? FEVER.knockMul : 1);
@@ -541,9 +549,9 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (how === 'pit' || how === 'sizzle' || how === 'bbq') {
         ev('wetaFried', { x: e.x, y: e.y, z: e.z });
       } else {
-        for (let i = 0; i < 3; i++) {
-          const ang = (i / 3) * Math.PI * 2;
-          spawnEnemy('wetaling', e.door, { x: e.x + Math.cos(ang) * 0.7, y: e.y + 0.1, z: e.z + Math.sin(ang) * 0.7, path: e.path, route: e.route, wp: e.wp });
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          spawnEnemy('wetaling', e.door, { x: e.x + Math.cos(ang) * 0.85, y: e.y + 0.15, z: e.z + Math.sin(ang) * 0.85, path: e.path, route: e.route, wp: e.wp });
         }
         ev('wetaBurst', { x: e.x, y: e.y, z: e.z });
       }
@@ -620,6 +628,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     P.portalCd = Math.max(0, (P.portalCd || 0) - h);
     P.bounceCd = Math.max(0, (P.bounceCd || 0) - h);
     P.slowT = Math.max(0, (P.slowT || 0) - h);
+    P.ankleBiteT = Math.max(0, (P.ankleBiteT || 0) - h);
     P.freezeT = Math.max(0, (P.freezeT || 0) - h);
     if (P.dead) {
       P.respawnT -= h;
@@ -633,8 +642,9 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     P.moving = frozen ? 0 : Math.min(1, wl);
     if (!frozen) {
       if (cmd.swap) { P.weapon = P.weapon === 'fizz' ? 'pie' : 'fizz'; ev('swap', { w: P.weapon }); }
-      if (cmd.jump && P.onGround) { P.vy = PLAYER.jump; P.onGround = false; ev('jump', {}); }
+      if (cmd.jump && P.onGround) { P.vy = PLAYER.jump; P.onGround = false; P.ankleBiteT = 0; ev('jump', {}); }
       if (cmd.dash && P.dashCd <= 0) {
+        P.ankleBiteT = 0;
         let dx = wx, dz = wz;
         if (wl < 0.1) { dx = -Math.sin(P.yaw); dz = -Math.cos(P.yaw); }
         const l = Math.hypot(dx, dz) || 1;
@@ -650,7 +660,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (P.dashT <= 0) { P.vx *= 0.35; P.vz *= 0.35; }
     } else {
       const a = (P.onGround ? PLAYER.accel : PLAYER.airAccel) * h;
-      const pSpd = PLAYER.speed * (P.slowT > 0 ? 0.55 : 1) * (S.fever.active ? FEVER.speedMul : 1);
+      const pSpd = PLAYER.speed * (P.slowT > 0 ? 0.55 : 1) * (P.ankleBiteT > 0 ? 0.65 : 1) * (S.fever.active ? FEVER.speedMul : 1);
       const tx = wx * pSpd - P.vx, tz = wz * pSpd - P.vz;
       const tl = Math.hypot(tx, tz);
       if (tl <= a) { P.vx += tx; P.vz += tz; } else { P.vx += (tx / tl) * a; P.vz += (tz / tl) * a; }
@@ -801,6 +811,11 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const push = 6 + (tier - 1) * 2.5;
         for (const e of now) {
           if (e.affix === 'unstoppable') continue;
+          if (ENEMIES[e.type].vaulter) {
+            if (!tr.inside.has(e)) ev('pukekoSplash', { x: e.x, y: e.y, z: e.z });
+            continue;
+          }
+          if (ENEMIES[e.type].spiky) e.curledT = Math.max(e.curledT || 0, 3.0);
           e.onWet = true; e.wetX = tr.nx; e.wetZ = tr.nz;
           if (!tr.inside.has(e)) {
             damage(e, 0, 'wet', { kx: tr.nx * push, kz: tr.nz * push });
@@ -845,7 +860,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
           }
           S.flyers.push({
             id: S.nextId++, x: ox, y: tgt && ENEMIES[tgt.type].flyer ? tgt.y + 0.3 : tr.floor + 0.85, z: oz,
-            vx: dx * T.speed, vy: 2.2, vz: dz * T.speed, dx, dz, life: T.range, hit: new Set(), trapType: 'jandal', dmg,
+            vx: dx * T.speed, vy: 2.2, vz: dz * T.speed, dx, dz, life: T.range, hit: new Set(), trapType: 'jandal', dmg, trapId: tr.id,
           });
         }
       } else if (tr.type === 'zapper') {
@@ -1320,6 +1335,23 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       }
       if (D.vaulter) {
         e.vaultCd = Math.max(0, (e.vaultCd || 0) - h);
+        e.panicT = Math.max(0, (e.panicT || 0) - h);
+        e.panicCd = Math.max(0, (e.panicCd || 0) - h);
+        if (e.panicCd <= 0 && e.stunT <= 0 && e.gravyRootT <= 0 && cmd && cmd.rayD) {
+          const rx = e.x - cmd.rayO.x, ry = e.y + 0.6 - cmd.rayO.y, rz = e.z - cmd.rayO.z;
+          const proj = rx * cmd.rayD.x + ry * cmd.rayD.y + rz * cmd.rayD.z;
+          if (proj > 0 && proj < 32) {
+            const perp = Math.hypot(rx - cmd.rayD.x * proj, ry - cmd.rayD.y * proj, rz - cmd.rayD.z * proj);
+            if (perp < 1.8) { e.panicT = 1.3; e.panicCd = 3.5; e.panicDir = rng() < 0.5 ? 1 : -1; ev('pukekoPanic', { x: e.x, y: e.y, z: e.z }); }
+          }
+        }
+        if (e.panicT > 0) {
+          speed *= 1.75;
+          const ux0 = dist > 0.01 ? dx / dist : 0, uz0 = dist > 0.01 ? dz / dist : 1;
+          e.sideX = -uz0 * (e.panicDir || 1) * Math.sin(S.t * 14);
+          e.sideZ = ux0 * (e.panicDir || 1) * Math.sin(S.t * 14);
+          e.sideT = 0.08;
+        }
         if (e.onGround && e.vaultCd <= 0 && e.stunT <= 0) {
           for (const tr of S.traps) {
             if (tr.type !== 'barricade' && tr.type !== 'wet' && tr.type !== 'marmite') continue;
@@ -1333,11 +1365,18 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       }
       if (D.saboteur) {
         e.sabotageCd = Math.max(0, (e.sabotageCd || 0) - h);
+        // Shrapnel pickpocket: swoop onto uncollected coins
+        for (const p of S.pickups) {
+          if (p.dead) continue;
+          const pd = Math.hypot(p.x - e.x, p.z - e.z);
+          if (pd < 1.3) { p.dead = true; ev('keaSteal', { x: p.x, y: p.y, z: p.z }); break; }
+          if (pd < 8 && dist > 1) { tx = p.x; tz = p.z; break; }
+        }
         if (e.sabotageCd <= 0 && e.stunT <= 0 && e.gravyRootT <= 0) {
           for (const tr of S.traps) {
             if (tr.type === 'barricade' || tr.disabledT > 0) continue;
             if (Math.hypot(tr.x - e.x, tr.z - e.z) < 3.2) {
-              tr.disabledT = Math.max(tr.disabledT || 0, 4.5);
+              tr.disabledT = Math.max(tr.disabledT || 0, 5.0);
               e.sabotageCd = 6.0;
               ev('trap', { act: 'disable', trap: tr });
               ev('keaJam', { x: tr.x, y: tr.y, z: tr.z });
@@ -1429,7 +1468,8 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       const k = Math.min(1, trac * h);
       e.vx += (wx - e.vx) * k; e.vz += (wz - e.vz) * k;
       if (e.onWet && e.onGround && !e.chewTrapId) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
-      if (D.flyer) {
+      if (D.spiky) e.curledT = 0;
+    if (D.flyer) {
         // Swooping Magpie & Shaggy Shaman: fly under carport roofs (never over), unstick from garage/walls
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
         e.groundY = fl;
@@ -1451,11 +1491,12 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         e.y = Math.max(fl + 0.35, e.y + e.vy * h);
         if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;
-        if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
+        if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.5 && Math.abs(P.y + 1.3 - e.y) < 1.3 && e.chewCd <= 0) {
           e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
           const hd = Math.hypot(e.x - P.x, e.z - P.z) || 1;
           e.vx = ((e.x - P.x) / hd) * D.speed * 1.25; e.vz = ((e.z - P.z) / hd) * D.speed * 1.25; e.vy = 4.2;
           hurtPlayer(D.diveDmg || 10, e.x, e.z);
+          if (e.type === 'kea') ev('wiperSlap', { x: P.x, y: P.y + 1.5, z: P.z });
         }
         if (e.type === 'shaman' && !P.dead && e.stealing <= 0 && e.gravyRootT <= 0) {
           const hd = Math.hypot(P.x - e.x, P.z - e.z);
@@ -1470,7 +1511,10 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const y0 = e.y;
         e.x += e.vx * h; e.z += e.vz * h;
         const bonk = collideCylinder(e, D.radius, D.height, 0.7);
-        if (bonk && !e.onGround && Math.hypot(e.vx, e.vz) > 8) { damage(e, 6, 'wall'); e.vx *= -0.3; e.vz *= -0.3; }
+        if (bonk && D.spiky && e.curledT > 0) {
+          e.vx = -e.vx * 1.15; e.vz = -e.vz * 1.15; e.vy = Math.max(e.vy, 3.2); e.onGround = false;
+          ev('hedgehogBounce', { x: e.x, y: e.y, z: e.z });
+        } else if (bonk && !e.onGround && Math.hypot(e.vx, e.vz) > 8) { damage(e, 6, 'wall'); e.vx *= -0.3; e.vz *= -0.3; }
         // Barricade ramming / chewing
         if (e.stunT <= 0 && e.chewCd <= 0) {
           for (const tr of S.traps) {
@@ -1547,17 +1591,21 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         continue;
       }
       // ---- Any other enemy touching Bazza damages & nudges him
-      if (!D.flyer && e.type !== 'raider' && !P.dead && e.stunT <= 0 && e.touchCd <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.2 && Math.abs(P.y - e.y) < D.height + 0.4) {
+      if (!D.flyer && e.type !== 'raider' && !P.dead && e.stunT <= 0 && e.touchCd <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < D.radius + PLAYER.radius + 0.35 && Math.abs(P.y - e.y) < D.height + 0.4) {
         e.touchCd = 1.0;
-        const cdmg = { gull: 5, possum: 8, mower: 18, boss: 20 }[e.type] || 8;
+        const cdmg = D.spiky && e.curledT > 0 ? 10 : D.brood ? 12 : ({ gull: 5, possum: 8, mower: 18, boss: 20 }[e.type] || 8);
         const hd = Math.hypot(P.x - e.x, P.z - e.z) || 1;
-        P.vx += ((P.x - e.x) / hd) * 6; P.vz += ((P.z - e.z) / hd) * 6; P.vy = Math.max(P.vy, 2.5); P.onGround = false;
+        const knock = D.spiky && e.curledT > 0 ? 11 : D.brood ? 9 : 6;
+        P.vx += ((P.x - e.x) / hd) * knock; P.vz += ((P.z - e.z) / hd) * knock; P.vy = Math.max(P.vy, 3.2); P.onGround = false;
+        if (e.type === 'wetaling') { P.ankleBiteT = 1.8; ev('ankleBite', { x: P.x, y: P.y, z: P.z }); }
+        if (D.brood) ev('wetaKick', { x: e.x, y: e.y, z: e.z });
         hurtPlayer(cdmg, e.x, e.z);
       }
       // ---- reached the fridge: steal beers & laugh out loud!
       if (Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < GOAL.r + D.radius) {
         e.stealing = 2.6;
         S.fridge = Math.max(0, S.fridge - D.drain); S.stats.leaks++;
+        if (e.type === 'pukeko') dropPickup(GOAL.x + (rng() - 0.5) * 2.5, 0.5, GOAL.z - 1.5, 18);
         e.yaw = Math.atan2(-(P.x - e.x), -(P.z - e.z));
         ev('fridge', { id: e.id, dmg: D.drain, etype: e.type, x: e.x, y: e.y, z: e.z, left: S.fridge });
         continue;
@@ -1752,6 +1800,13 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const D = ENEMIES[e.type];
         if (Math.hypot(e.x - f.x, e.z - f.z) > D.radius + 0.75 || f.y < e.y - 0.4 || f.y > e.y + D.height + 0.5) continue;
         f.hit.add(e.id);
+        if (e.type === 'hedgehog' && e.curledT > 0) {
+          f.dead = true;
+          const srcTrap = f.trapId && S.traps.find((t) => t.id === f.trapId);
+          if (srcTrap) { srcTrap.disabledT = Math.max(srcTrap.disabledT || 0, 3.5); ev('trap', { act: 'disable', trap: srcTrap }); }
+          ev('jandalPop', { x: f.x, y: f.y, z: f.z });
+          break;
+        }
         damage(e, f.dmg || T.dmg, 'jandal', { kx: f.dx * T.push, kz: f.dz * T.push, ky: T.lift });
         ev('jandalHit', { x: f.x, y: f.y, z: f.z });
       }
@@ -1765,6 +1820,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     if (e.dead || e.stealing > 0 || e.gravyImmT > 0 || e.affix === 'unstoppable') return;
     const D = ENEMIES[e.type];
     if (e.shielded) { ev('shieldDeflect', { x: e.x, y: e.y + D.height * 0.7, z: e.z, shamanId: e.shieldShamanId }); return; }
+    if (D.spiky) e.curledT = 0;
     if (D.flyer) {
       const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
       if (!direct && e.y > fl + 1.35) return;

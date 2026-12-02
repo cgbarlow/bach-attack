@@ -1386,6 +1386,38 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('squawk', null, 0.08);
           if (floaters-- > 0) hud.floater('PARKOUR!!', 'yeet', e.x, e.y + 1.4, e.z);
           break;
+        case 'pukekoSplash':
+          fx.emit(e.x, e.y + 0.2, e.z, 10, { color: ['#6fd8ff', '#ffffff'], speed: 4, up: 3, life: 0.4, size: 0.16, gravity: 9 });
+          if (floaters-- > 0) hud.floater('STEPPED OVER!', 'crit', e.x, e.y + 1.3, e.z);
+          break;
+        case 'pukekoPanic':
+          audio.play('squawk', null, 0.12);
+          if (floaters-- > 0) hud.floater('KEEE-AWK!!', 'yeet', e.x, e.y + 1.4, e.z);
+          break;
+        case 'jandalPop':
+          audio.play('popHiss');
+          fx.emit(e.x, e.y + 0.4, e.z, 12, { color: ['#3b7bff', '#ffffff', '#ffd21f'], speed: 4, up: 2, life: 0.45, size: 0.16, gravity: 6 });
+          if (floaters-- > 0) hud.floater('POP! FSSSSS!', 'bad', e.x, e.y + 1.1, e.z);
+          break;
+        case 'hedgehogBounce':
+          audio.play('ricochet', null, 0.08);
+          if (floaters-- > 0) hud.floater('PINBALL!', 'crit', e.x, e.y + 1.0, e.z);
+          break;
+        case 'keaSteal':
+          audio.play('squawk', null, 0.08);
+          if (floaters-- > 0) hud.floater('KEEE-AAA! YOINK!', 'bad', e.x, e.y + 1.3, e.z);
+          break;
+        case 'wiperSlap':
+          hud.splat();
+          if (floaters-- > 0) hud.floater('WIPER SLAP!', 'bad', e.x, e.y + 0.6, e.z);
+          break;
+        case 'wetaKick':
+          audio.play('impact', null, 0.08);
+          if (floaters-- > 0) hud.floater('SPIKED KICK!', 'bad', e.x, e.y + 1.2, e.z);
+          break;
+        case 'ankleBite':
+          if (floaters-- > 0) hud.floater('ANKLE BITERS! JUMP!', 'bad', e.x, e.y + 1.0, e.z);
+          break;
         case 'hedgehogCurl':
           audio.play('ricochet', null, 0.06);
           if (floaters-- > 0) hud.floater('SONIC MODE!', 'crit', e.x, e.y + 1.0, e.z);

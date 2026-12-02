@@ -136,6 +136,7 @@ export function createAudio() {
     chipsReady() { const t = now(); [784, 988, 1175, 1568].forEach((f, i) => tone('square', f, f, 0.12, 0.09, t + i * 0.08)); noise(0.6, 0.12, 'highpass', 3000, 6000, 0.5, t + 0.3); },
     fever() { const t = now(); [523, 659, 784, 1046, 1318].forEach((f, i) => tone('sawtooth', f, f * 1.02, 0.16, 0.12, t + i * 0.055)); tone('sine', 130, 65, 0.4, 0.35, t); },
     bounce() { tone('sine', 180, 620, 0.22, 0.28); tone('triangle', 260, 740, 0.16, 0.18); },
+    popHiss() { tone('sine', 340, 90, 0.08, 0.22); noise(0.35, 0.3, 'highpass', 2200, 5000, 0.6); },
     chipsCall() { // a rising whoosh + drumroll-into-cymbal for the wind-up
       const t = now();
       noise(1.3, 0.35, 'bandpass', 300, 4000, 1.5, t);
