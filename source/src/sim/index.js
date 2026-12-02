@@ -1468,10 +1468,13 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         let ux = dx / dist, uz = dz / dist;
         if (e.avoidCd <= 0) { e.avoidCd = 0.1; avoidFloorTraps(e, D, ux, uz, speed); }
         if (e.sideT > 0) { ux += e.sideX * 0.9; uz += e.sideZ * 0.9; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; }
-        if (e.stuckT > 0.55) {
-          // steer tangentially around whatever wall/corner/crowd is blocking us
-          const sx = -uz * e.unstickSide, sz = ux * e.unstickSide;
-          ux = ux * 0.4 + sx * 1.1; uz = uz * 0.4 + sz * 1.1;
+        if (e.stuckT > 0.35) {
+          // steer tangentially around whatever wall/corner/crowd is blocking us, avoiding pits
+          let sx = -uz * e.unstickSide, sz = ux * e.unstickSide;
+          if (heightAt(e.x + sx * 1.3, e.z + sz * 1.3, e.y + 1) < -0.5 && heightAt(e.x - sx * 1.3, e.z - sz * 1.3, e.y + 1) >= -0.5) {
+            e.unstickSide *= -1; sx = -sx; sz = -sz;
+          }
+          ux = ux * 0.2 + sx * 1.4; uz = uz * 0.2 + sz * 1.4;
           const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
         }
         wx = ux * speed; wz = uz * speed;
@@ -1549,10 +1552,11 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         if (e.stunT <= 0 && (moved < 0.35 * h || (bonk && e.onGround))) e.stuckT += h * (bonk ? 2 : 1);
         else e.stuckT = Math.max(0, e.stuckT - h * 2);
         e.lastX = e.x; e.lastZ = e.z;
-        if (e.stuckT > 0.65 && e.stunT <= 0 && e.onGround) {
-          e.vy = 6.2; e.onGround = false; e.dashT = 0.3;
+        if (e.stuckT > 0.85 && e.stunT <= 0 && e.onGround && !e.onWet) {
+          e.vy = 5.4; e.onGround = false;
         }
-        if (e.stuckT > 1.6) {
+        if (e.stuckT > 1.2 && e.stuckT < 1.3) e.unstickSide *= -1;
+        if (e.stuckT > 2.2) {
           e.unstickSide *= -1;
           e.wp = Math.min(last, e.wp + 1);
           e.stuckT = 0.4;

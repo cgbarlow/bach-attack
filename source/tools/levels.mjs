@@ -36,7 +36,7 @@ for (let k = 0; k < N; k++) {
   let assigned = 0;
   S.player.x = 999; // out of the way (possum-free test)
   const cmd = blankCmd(); let leaks = 0, t = 0;
-  while (t < 240 && (S.spawnQ.length || S.enemies.length)) {
+  while (t < 300 && (S.spawnQ.length || S.enemies.length)) {
     sim.step(1 / 60, cmd); t += 1 / 60;
     for (const e of S.enemies) if (!e.forced) { e.forced = true; const r = pending[assigned++]; if (r) { e.route = r; e.path = r.pts; e.planT = 1e9; } }
     for (const e of sim.drainEvents()) if (e.type === 'fridge') leaks++;
