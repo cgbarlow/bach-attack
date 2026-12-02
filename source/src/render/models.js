@@ -932,6 +932,11 @@ export function makeKea() {
   part(legs[0], G('keaWiper', () => new BoxGeometry(0.04, 0.04, 0.58)), M('#1a1c20', { roughness: 0.7 }), -0.04, -0.2, -0.12, { rx: 0.35, ry: 0.25, cast: false });
   part(legs[1], G('keaWrench', () => new BoxGeometry(0.04, 0.03, 0.34)), steel, 0.03, -0.2, -0.08, { ry: -0.3, cast: false });
   part(legs[1], G('keaWrenchJaw', () => new TorusGeometry(0.05, 0.016, 6, 12, Math.PI * 1.4)), steel, 0.07, -0.2, -0.24, { rx: Math.PI / 2, cast: false });
+  // Miniature shoulder-mounted guided missile launcher with butter-knife rocket tip
+  part(body, G('keaTube', () => new CylinderGeometry(0.085, 0.085, 0.62, 12)), M('#3a4824', { roughness: 0.65 }), 0.25, 0.72, -0.04, { rx: Math.PI / 2 });
+  part(body, G('keaTubeCone', () => new CylinderGeometry(0.105, 0.085, 0.1, 12)), M('#ff4b3e', { roughness: 0.45 }), 0.25, 0.72, -0.36, { rx: Math.PI / 2, cast: false });
+  part(body, G('keaTubeRear', () => new CylinderGeometry(0.095, 0.075, 0.08, 12)), M('#22261e', { roughness: 0.6 }), 0.25, 0.72, 0.28, { rx: Math.PI / 2, cast: false });
+  part(body, G('keaLoadedKnife', () => new BoxGeometry(0.05, 0.02, 0.24)), steel, 0.25, 0.72, -0.44, { cast: false });
   const eyes = []; googly(head, 0.09, 0.05, -0.11, 0.054, eyes);
   root.userData.parts = { body, wings, head, legs, eyes };
   return root;

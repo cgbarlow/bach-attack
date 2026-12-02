@@ -361,12 +361,18 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     }
     PP.body.position.x = 0;
     const sp = Math.hypot(P.vx, P.vz);
-    const targetSw = Math.min(1, sp / 6.5) * 0.72;
-    BZ.sw += (targetSw - BZ.sw) * (1 - Math.exp(-14 * dt));
+    const targetSw = P.onGround ? Math.min(1, sp / 6.5) * 0.68 : 0;
+    BZ.sw += (targetSw - BZ.sw) * (1 - Math.exp(-16 * dt));
     const sw = BZ.sw;
-    BZ.walkPh = (BZ.walkPh + dt * (sp > 0.35 ? 1.6 + sp * 0.62 : 0)) % (Math.PI * 2);
+    BZ.walkPh = (BZ.walkPh + dt * (P.onGround && sp > 0.35 ? 2.6 + sp * 1.45 : 0)) % (Math.PI * 2);
     const ph = BZ.walkPh;
-    PP.legs[0].rotation.x = Math.sin(ph) * sw; PP.legs[1].rotation.x = -Math.sin(ph) * sw;
+    if (P.onGround) {
+      PP.legs[0].rotation.x = Math.sin(ph) * sw; PP.legs[1].rotation.x = -Math.sin(ph) * sw;
+    } else {
+      const airL = Math.max(-0.5, Math.min(0.5, 0.35 - P.vy * 0.04));
+      PP.legs[0].rotation.x += (airL - PP.legs[0].rotation.x) * (1 - Math.exp(-12 * dt));
+      PP.legs[1].rotation.x += (-airL * 0.7 - PP.legs[1].rotation.x) * (1 - Math.exp(-12 * dt));
+    }
     const dyaw = Math.atan2(Math.sin(ip.yaw - BZ.lastYaw), Math.cos(ip.yaw - BZ.lastYaw)); BZ.lastYaw = ip.yaw;
     // crisp athletic stride + smooth sin^2 bounce (no sharp cusp) + subtle turn banking
     PP.body.rotation.z = Math.sin(ph) * 0.032 * sw - Math.max(-0.12, Math.min(0.12, dyaw * 0.3));
@@ -1440,6 +1446,11 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           audio.play('impact', null, 0.1);
           fx.emit(e.x, e.y, e.z, 14, { color: ['#ff4b3e', '#e6eef5', '#ffd21f'], speed: 5, up: 2, life: 0.45, size: 0.18, gravity: 6 });
           if (floaters-- > 0) hud.floater('BUTTERED!', 'bad', e.x, e.y + 0.7, e.z);
+          break;
+        case 'knifeShotDown':
+          audio.play('impact', null, 0.08);
+          fx.emit(e.x, e.y, e.z, 18, { color: ['#ffd21f', '#ffffff', '#3fd0ff'], speed: 6, up: 2.5, life: 0.45, size: 0.2, gravity: 4 });
+          if (floaters-- > 0) hud.floater('INTERCEPTED! +15', 'crit', e.x, e.y + 0.4, e.z);
           break;
         case 'wetaKick':
           audio.play('impact', null, 0.08);

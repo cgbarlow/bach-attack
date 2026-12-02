@@ -1887,6 +1887,16 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       s.vy -= W.gravity * h;
       const len = Math.hypot(s.vx, s.vy, s.vz) * h;
       const d = { x: s.vx * h / (len || 1), y: s.vy * h / (len || 1), z: s.vz * h / (len || 1) };
+      for (const c of S.cones) {
+        if (c.dead || c.kind !== 'knife') continue;
+        const proj = clamp((c.x - s.x) * d.x + (c.y - s.y) * d.y + (c.z - s.z) * d.z, 0, len + W.radius);
+        if (Math.hypot(s.x + d.x * proj - c.x, s.y + d.y * proj - c.y, s.z + d.z * proj - c.z) < 0.95 + W.radius) {
+          c.dead = true; s.dead = true; S.money += 15;
+          ev('knifeShotDown', { x: c.x, y: c.y, z: c.z });
+          break;
+        }
+      }
+      if (s.dead) continue;
       const hit = raycastAll(s, d, len + W.radius);
       if (hit.t < len + W.radius - 1e-6 || s.life <= 0) {
         s.dead = true;

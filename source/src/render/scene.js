@@ -256,18 +256,6 @@ export function createScene(canvas) {
         }
       }
     }
-    // ---- subtle worn dirt footpath ribbons along enemy routes
-    const pathMat = new MeshBasicMaterial({ color: '#6b4a2e', transparent: true, opacity: 0.24, depthWrite: false });
-    for (const r of L.routes || L.paths.map((pts) => ({ pts }))) {
-      for (let i = 0; i < r.pts.length - 1; i++) {
-        const a = r.pts[i], b = r.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-        if (len < 0.8) continue;
-        const py = Math.max(0, heightAt((a.x + b.x) / 2, (a.z + b.z) / 2, 3, 0.2));
-        if (py > 0.1) continue;
-        const m = add(new PlaneGeometry(2.2, len), pathMat, (a.x + b.x) / 2, 0.016, (a.z + b.z) / 2, { rx: -Math.PI / 2, cast: false });
-        m.rotation.z = Math.atan2(dx, dz);
-      }
-    }
 
     // ---- houses: gable roof over the long axis, windows, chimney + TV aerial, a name sign
     L.houses.forEach((b, hi) => {
@@ -421,20 +409,25 @@ export function createScene(canvas) {
       const ringCol = hz.kind === 'bbq' ? '#ff5a1a' : hz.kind === 'wasp' ? '#ffd21f' : '#38d8ff';
       const warnRing = add(new RingGeometry(1.15, 1.45, 24), new MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.48, side: DoubleSide, depthWrite: false }), 0, 0.04, 0, { parent: g, rx: -Math.PI / 2, cast: false });
       const activeGroup = new Group(); g.add(activeGroup);
+      const hazardSign = (lines, bg, fg, y) => {
+        const sm = std({ map: TEX.sign(lines, bg, fg), roughness: 0.7 });
+        add(new PlaneGeometry(0.95, 0.38), sm, 0, y, 0.01, { parent: activeGroup, cast: false });
+        add(new PlaneGeometry(0.95, 0.38), sm, 0, y, -0.01, { parent: activeGroup, ry: Math.PI, cast: false });
+      };
       if (hz.kind === 'bbq') {
         // 4-legged Kiwi hooded BBQ + red propane gas bottle + clear "GAS BBQ" sign
         for (const sx of [-0.42, 0.42]) for (const sz of [-0.26, 0.26]) add(new CylinderGeometry(0.035, 0.035, 0.72, 6), M.steel, sx, 0.36, sz, { parent: activeGroup, cast: false });
         add(new BoxGeometry(1.0, 0.22, 0.62), M.black, 0, 0.78, 0, { parent: activeGroup });
         add(new BoxGeometry(0.9, 0.04, 0.52), std({ color: '#ff5a1a', emissive: '#cc2800', emissiveIntensity: 0.7 }), 0, 0.9, 0, { parent: activeGroup, cast: false });
         add(new CylinderGeometry(0.2, 0.22, 0.52, 12), std({ color: '#d82820', roughness: 0.4 }), -0.72, 0.26, 0, { parent: activeGroup });
-        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['GAS BBQ', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7, side: DoubleSide }), 0, 1.32, 0, { parent: activeGroup, cast: false });
+        hazardSign(['GAS BBQ', 'SHOOT ME'], '#ffd21f', '#111', 1.32);
       } else if (hz.kind === 'wasp') {
         // Timber post + yellow-black striped wasp nest + hovering wasps + "WASPS!" sign
         add(new CylinderGeometry(0.07, 0.09, 1.85, 8), M.planksDark, 0, 0.92, 0, { parent: activeGroup });
         add(new BoxGeometry(0.62, 0.07, 0.07), M.planksDark, 0.22, 1.8, 0, { parent: activeGroup, cast: false });
         add(new SphereGeometry(0.32, 12, 10), std({ color: '#e6b830', roughness: 0.8 }), 0.42, 1.48, 0, { parent: activeGroup, sy: 1.3 });
         add(new TorusGeometry(0.31, 0.04, 6, 16), M.black, 0.42, 1.48, 0, { parent: activeGroup, rx: Math.PI / 2, cast: false });
-        add(new PlaneGeometry(0.85, 0.36), std({ map: TEX.sign(['WASPS!', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7, side: DoubleSide }), 0, 2.05, 0, { parent: activeGroup, cast: false });
+        hazardSign(['WASPS!', 'SHOOT ME'], '#ffd21f', '#111', 2.05);
       } else {
         // High-voltage yellow/black transformer box + insulators + glowing zap pool + "ZAP! 240V" sign
         add(new BoxGeometry(0.75, 0.95, 0.55), std({ color: '#f2c41f', roughness: 0.45 }), 0, 0.48, 0, { parent: activeGroup });
@@ -442,7 +435,7 @@ export function createScene(canvas) {
         add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, -0.2, 1.05, 0, { parent: activeGroup, cast: false });
         add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, 0.2, 1.05, 0, { parent: activeGroup, cast: false });
         add(new CircleGeometry(1.1, 20), new MeshBasicMaterial({ color: '#38d8ff', transparent: true, opacity: 0.5, depthWrite: false }), 0, 0.03, 0, { parent: activeGroup, rx: -Math.PI / 2, cast: false });
-        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['ZAP! 240V', 'SHOOT ME'], '#38d8ff', '#111'), roughness: 0.7, side: DoubleSide }), 0, 1.4, 0, { parent: activeGroup, cast: false });
+        hazardSign(['ZAP! 240V', 'SHOOT ME'], '#38d8ff', '#111', 1.4);
       }
       envHazardMeshes.set(hz.id, { activeGroup, warnRing });
     }
