@@ -127,7 +127,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     mower: ['#d8302a', '#333333', '#c8d0d8'],
     boss: ['#ff6a14', '#4c545e', '#ffd21f'],
   };
-  const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], boss: [] };
+  const enemyPool = { gull: [], magpie: [], shaman: [], possum: [], raider: [], mower: [], pukeko: [], hedgehog: [], kea: [], weta: [], wetaling: [], boss: [] };
   const PREWARM = { gull: 14, magpie: 5, shaman: 2, possum: 5, raider: 3, mower: 3, boss: 2 };
   for (const type of Object.keys(enemyPool)) {
     const count = PREWARM[type] || 1;
