@@ -134,16 +134,27 @@ gibberish blurt voice.
 | 7 Electric Fence (250) | wall | Hot-wired No. 8 wire: zaps everything in front of it (18 damage, short stun), with visible arcs |
 | 8 Gumboot Stomper (325) | ceiling | A giant gumboot on a piston. Fast, repeated stomps (42 damage, short stun) |
 
-**Pests:**
-- **Chip-Thief Seagull:** fast and fragile.
-- **Pine-Cone Possum:** stops at mid range to lob cones at you. Every third cone targets a nearby trap and gums it up
-  for 4 s.
-- **Feral Ride-On Mower:** 340 HP and mass 4.5, so it shrugs off light knockback. Slow it, then burst it down.
+## Pests & How to Beat Them
 
-**Combos:** every trap, weapon or environment hit on a pest is tagged. If a pest takes a different tag within 3 s and
-its chain contains at least one trap, that counts as a combo link, for example Slip → Jandal Yeet → Compost. Each link
-pays out a shrapnel pickup (coins fly to you), shows a callout (*Sweet As! · Choice Bro! · Full Send! · ABSOLUTE UNIT!*,
-with alternates) and raises a combo streak.
+| Pest | Behaviour & Threat | How to Beat It |
+|---|---|---|
+| **Chip-Thief Seagull** | Fast, fragile ground swarmer. Poops on Bazza and surges near the fridge. | Any floor/wall trap or quick **L&P Fizz Cannon** headshots. |
+| **Swooping Magpie** | Flies over floor traps and dives at Bazza's head at high speed. | Place **Whirligig Hills Hoist AA (`0`)** or **Laser Kiwi Scarecrow (`-`)** on floors/roofs, or swat mid-dive. |
+| **Shaggy Shaman** | High flyer that projects a green shield dome over nearby pests (`SHIELDED!`). Sacrifices itself to freeze Bazza (`1.5 s`) if it gets close. | **Laser Kiwi Scarecrow** prioritises Shamans first; sniping the Shaman shatters its shield and stuns everything underneath. |
+| **Pine-Cone Possum** | Stops at mid-range to lob pine cones that disable traps for `4 s` and yoinks dropped shrapnel. | Rush it with **Fizz** / **Mince Pie**, or hit it from behind while it's frozen in headlights. |
+| **Dairy Ram Raider** | Fast heavy rusher that charges Bazza and smashes **Pallet Barricades**, exploding on impact. | Place **Wet Decking** to make it skid wildly into a **Compost Pit** or **BBQ**, or detonate it early with a **Mince Pie**. |
+| **Feral Ride-On Mower** | `340 HP` armoured juggernaut (`mass 4.5`) that shrugs off light knockback and chews up floor traps. | Slow it with **Marmite Floor** or **Steaming Gravy Puddle**, then stack **No. 8 Wire Gate** + **Sausage Sizzle** + **Chilly Bin Launcher**. |
+| **Feral Pūkeko** | High-speed swamp sprinter in a stolen hi-vis vest. Vaults (`PARKOUR!!`) over Barricades & Marmite, high-steps over Wet Decking without slipping, panics (`KEEE-AWK!!`) into a `1.75×` zig-zag when aimed at, and pries extra coins out of the fridge with its butter knife. | Pin its spindly legs for `3 s` with a **Steaming Gravy Puddle**, catch it mid-vault with **No. 8 Wire Gate** / **Gumboot Stomper** / **Flying Jandal**, or blow it off-path. |
+| **Spiky Hedgehog** | Curls into a spinning bowling ball (`SONIC MODE!`) when hit by light shots/traps or Wet Decking. Takes `70%` reduced damage from Fizz/Hoist while rolling, **pops Flying Jandals** (disabling the launcher for `3.5 s`), and ricochets off walls like a pinball. | Launch a **Shaken Can Bomb** or **Mince Pie** to crack it open (`1.35×` bonus), fry it with **Sausage Sizzle / Electric Fence / BBQ**, or bog it down in a **Steaming Gravy Puddle** to uncurl it. |
+| **Cheeky Alpine Kea** | Mountain parrot in a tool belt. Dismantles traps (`5 s` disable), pickpockets uncollected shrapnel (`KEEE-AAA! YOINK!`), slaps Bazza's screen with a windscreen wiper blade, and throws **guided butter knife missiles** that home in on Bazza. | Snipe it out of the sky with **Laser Kiwi Scarecrow / Whirligig Hills Hoist AA**, dash behind cover to break knife homing, or blast it away from your traps. |
+| **Wētā Broodmother & Baby Nymphs** | Mahogany-armoured matriarch in a floral sunhat. Kicks Bazza backwards if circled, spills `2` baby **Wētālings** on heavy hits (`>= 30` dmg), and bursts into `6` hyper-fast ankle-biting nymphs on death (latching onto Bazza's gumboots for `0.65×` speed until you **Jump** or **Dash**). | Drop a **Steaming Gravy Puddle** under her before the killing blow to trap the whole swarm, or finish her with **Sausage Sizzle**, **BBQ**, or a **Compost Pit yeet** (`FRIED THE EGGS!`) to prevent the hatch! |
+| **The Council Inspector (Boss)** | `1150 HP` titan with a frontal riot shield (blocks front Fizz shots), shockwave slam, red-tape tickets, and trap-demolish charges. | Flank behind him for **`2×` backstab damage**, or hammer him with **No. 8 Wire Gate**, **Gumboot Stomper**, **Mince Pies**, and **Shaken Cans**. |
+
+**Combos & Synergies:** every trap, weapon or environment hit on a pest is tagged. If a pest takes a different tag within `3 s` and its chain contains at least one trap, it triggers a combo link (paying out shrapnel + charging **CHUR FEVER** overdrive). Key synergies:
+- **Electro-Skid:** Wet Decking + Electric Fence (`1.45×` dmg + stun)
+- **Flaming Marmite:** Marmite Floor + Sausage Sizzle (`1.4×` dmg + `3 s` burn)
+- **Airborne Slam:** Chilly Bin Launcher (or airborne) + Flying Jandal / Gate / Stomper (`1.35×` dmg)
+- **Environmental Hazards:** Flick, knock, or shoot **BBQs**, **Wasp Nests**, and **Downed Power Lines** for reusable area bursts.
 
 ## Look and sound
 
