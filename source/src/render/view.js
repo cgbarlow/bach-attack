@@ -26,6 +26,10 @@ const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', shaman: 'shamanBreak', pos
 export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
   scene.add(player);
+  const shadGeo = new CircleGeometry(0.5, 14);
+  const shadMat = new MeshBasicMaterial({ color: '#09100a', transparent: true, opacity: 0.36, depthWrite: false });
+  const makeShadow = (r) => { const m = new Mesh(shadGeo, shadMat); m.rotation.x = -Math.PI / 2; m.scale.setScalar(r * 2); m.visible = false; scene.add(m); return m; };
+  const playerShad = makeShadow(0.52);
   const PP = player.userData.parts;
   const freezeMat = new MeshStandardMaterial({
     color: '#6ef7ff', emissive: '#18d8a8', emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.15,
@@ -134,9 +138,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     for (let i = 0; i < count; i++) {
       const root = ENEMY_MODEL[type]();
       const bar = makeHealthBar(type === 'boss' ? 1.9 : type === 'mower' ? 1.4 : 0.8);
+      const shad = makeShadow(type === 'boss' ? 1.0 : type === 'mower' ? 0.95 : 0.45);
       root.visible = false; bar.visible = false;
       scene.add(root, bar);
-      enemyPool[type].push({ root, bar });
+      enemyPool[type].push({ root, bar, shad });
     }
   }
   const traps = new Map();   // id → root
@@ -223,7 +228,7 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   }
 
   function reset() {
-    for (const [, e] of enemies) { e.root.visible = false; e.root.rotation.set(0, 0, 0); e.root.scale.setScalar(1); e.bar.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar }); }
+    for (const [, e] of enemies) { e.root.visible = false; e.root.rotation.set(0, 0, 0); e.root.scale.setScalar(1); e.bar.visible = false; if (e.shad) e.shad.visible = false; enemyPool[e.type].push({ root: e.root, bar: e.bar, shad: e.shad }); }
     enemies.clear();
     for (const fp of fallingPests) {
       if (fp.v) { fp.v.root.visible = false; fp.v.root.rotation.set(0, 0, 0); fp.v.root.scale.setScalar(1); fp.v.bar.visible = false; enemyPool[fp.type].push({ root: fp.v.root, bar: fp.v.bar }); }
@@ -322,6 +327,12 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const P = S.player;
     const ip = interpPlayer(P, alpha);
     player.position.set(ip.x, ip.y, ip.z);
+    const pg = heightAt(ip.x, ip.z, ip.y + 0.5, 0.2);
+    playerShad.visible = !P.dead && pg > -2;
+    if (playerShad.visible) {
+      playerShad.position.set(ip.x, pg + 0.03, ip.z);
+      playerShad.scale.setScalar(Math.max(0.35, 1.05 - Math.max(0, ip.y - pg) * 0.14));
+    }
     if (S.fever && S.fever.active && !P.dead && Math.random() < 0.45) {
       fx.emit(ip.x, ip.y + 0.8 + Math.random() * 0.8, ip.z, 1, { color: ['#ffd21f', '#3fd0ff', '#fff7a8'], speed: 1.8, up: 1.5, life: 0.35, size: 0.16, gravity: -1 });
     }
@@ -576,20 +587,30 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       let v = enemies.get(e.id);
       if (!v) {
         const pooled = enemyPool[e.type].pop();
-        let root, bar;
+        let root, bar, shad;
         if (pooled) {
-          root = pooled.root; bar = pooled.bar;
+          root = pooled.root; bar = pooled.bar; shad = pooled.shad || makeShadow(e.type === 'boss' ? 1.0 : e.type === 'mower' ? 0.95 : 0.45);
           root.visible = true; bar.visible = false;
         } else {
           root = ENEMY_MODEL[e.type]();
           bar = makeHealthBar(e.type === 'boss' ? 1.9 : e.type === 'mower' ? 1.4 : 0.8);
+          shad = makeShadow(e.type === 'boss' ? 1.0 : e.type === 'mower' ? 0.95 : 0.45);
           scene.add(root, bar);
         }
-        v = { root, bar, type: e.type, lastHp: e.hp, pop: 0, roll: 0, lastYaw: e.yaw, lastSp: 0, honk: 0 };
+        v = { root, bar, shad, type: e.type, lastHp: e.hp, pop: 0, roll: 0, lastYaw: e.yaw, lastSp: 0, honk: 0 };
         enemies.set(e.id, v);
       }
       const D = ENEMIES[e.type], R = v.root, Pp = R.userData.parts;
       R.position.set(e.x, e.y, e.z);
+      const eg = heightAt(e.x, e.z, e.y + 0.5, 0.2);
+      if (v.shad) {
+        v.shad.visible = eg > -2;
+        if (v.shad.visible) {
+          v.shad.position.set(e.x, eg + 0.03, e.z);
+          const baseR = (e.type === 'boss' ? 1.9 : e.type === 'mower' ? 1.85 : e.type === 'wetaling' ? 0.48 : 0.9);
+          v.shad.scale.setScalar(baseR * Math.max(0.35, 1 - Math.max(0, e.y - eg) * 0.12));
+        }
+      }
       R.rotation.y = e.yaw;
       if (e.hp < v.lastHp) v.pop = 1;
       v.lastHp = e.hp;
@@ -774,8 +795,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
       }
     }
     for (const [id, v] of enemies) if (!seen.has(id)) {
-      v.root.visible = false; v.root.rotation.set(0, 0, 0); v.bar.visible = false;
-      enemyPool[v.type].push({ root: v.root, bar: v.bar });
+      v.root.visible = false; v.root.rotation.set(0, 0, 0); v.bar.visible = false; if (v.shad) v.shad.visible = false;
+      enemyPool[v.type].push({ root: v.root, bar: v.bar, shad: v.shad });
       enemies.delete(id);
     }
     for (let i = fallingPests.length - 1; i >= 0; i--) {

@@ -221,19 +221,52 @@ export function createScene(canvas) {
     scene.fog.color.set(bm ? bm.fog : '#a9c9e2');
     sun.color.set(bm ? bm.sun : '#fff0d8');
     sun.intensity = bm ? bm.sunInt : 3.6;
+    const isSunset = bm && bm.id === 'sunset';
+    const curSunDir = isSunset ? new Vector3(0.66, 0.24, 0.71).normalize() : SUN_DIR;
+    su.sunPosition.value.copy(curSunDir).multiplyScalar(1000);
+    su.turbidity.value = isSunset ? 6.5 : 2.2;
+    su.rayleigh.value = isSunset ? 3.2 : 2.6;
+    hemi.color.set(isSunset ? '#ffd0a4' : '#cfe4ff');
+    sun.position.copy(curSunDir).multiplyScalar(70).add(new Vector3(2, 0, 0));
     level = new Group(); scene.add(level);
     const add = (geo, mat, x, y, z, o = {}) => addTo(o.parent || level, geo, mat, x, y, z, o);
     const sign = (lines, w, h, x, y, z, ry, bg = '#ffd21f', fg = '#111') => add(new PlaneGeometry(w, h), std({ map: TEX.sign(lines, bg, fg), roughness: 0.7 }), x, y, z, { ry, cast: false });
     const A = L.arena;
     let sr = L.seed * 9301 + 49297; const rand = () => { sr = (sr * 9301 + 49297) % 233280; return sr / 233280; };
 
-    // ---- collision boxes → meshes
+    // ---- collision boxes → meshes + carport/overpass timber support posts & festoon bulbs
+    const bulbMat = new MeshBasicMaterial({ color: bm?.id === 'sunset' ? '#ffd86a' : '#fff4c8' });
     for (const b of L.boxes) {
       const mat = LOOK[b.look];
       if (!mat) continue;
       const mesh = new Mesh(worldBoxGeo(b, Array.isArray(mat) ? mat : [mat, mat, mat, mat, mat, mat]), mat);
       mesh.castShadow = b.kind !== 'ground'; mesh.receiveShadow = true;
       level.add(mesh);
+      if (b.kind === 'roof' && b.min[1] > 1.5) {
+        const rx0 = b.min[0] + 0.18, rx1 = b.max[0] - 0.18, rz0 = b.min[2] + 0.18, rz1 = b.max[2] - 0.18, h = b.min[1];
+        for (const px of [rx0, rx1]) for (const pz of [rz0, rz1]) add(new BoxGeometry(0.22, h, 0.22), M.planksDark, px, h / 2, pz);
+        // Festoon string bulbs along north & south roof eaves
+        const span = b.max[0] - b.min[0];
+        const nb = Math.max(3, Math.floor(span / 1.8));
+        for (const ez of [b.min[2] + 0.05, b.max[2] - 0.05]) {
+          for (let i = 0; i < nb; i++) {
+            const bx = b.min[0] + (i + 0.5) * (span / nb);
+            add(new SphereGeometry(0.08, 8, 6), bulbMat, bx, h - 0.08 - Math.sin(((i + 0.5) / nb) * Math.PI) * 0.14, ez, { cast: false });
+          }
+        }
+      }
+    }
+    // ---- subtle worn dirt footpath ribbons along enemy routes
+    const pathMat = new MeshBasicMaterial({ color: '#6b4a2e', transparent: true, opacity: 0.24, depthWrite: false });
+    for (const r of L.routes || L.paths.map((pts) => ({ pts }))) {
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i], b = r.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+        if (len < 0.8) continue;
+        const py = Math.max(0, heightAt((a.x + b.x) / 2, (a.z + b.z) / 2, 3, 0.2));
+        if (py > 0.1) continue;
+        const m = add(new PlaneGeometry(2.2, len), pathMat, (a.x + b.x) / 2, 0.016, (a.z + b.z) / 2, { rx: -Math.PI / 2, cast: false });
+        m.rotation.z = Math.atan2(dx, dz);
+      }
     }
 
     // ---- houses: gable roof over the long axis, windows, chimney + TV aerial, a name sign
@@ -252,6 +285,10 @@ export function createScene(canvas) {
       for (const e of [-1, 1]) {
         const g = add(gable, wallMat, alongZ ? cx : cx + e * (sx / 2) - (e > 0 ? 0.1 : 0), top, alongZ ? cz + e * (sz / 2) - (e > 0 ? 0.1 : 0) : cz);
         if (!alongZ) g.rotation.y = Math.PI / 2;
+      }
+      // Crisp timber corner trim battens
+      for (const tx of [b.min[0] + 0.05, b.max[0] - 0.05]) for (const tz of [b.min[2] + 0.05, b.max[2] - 0.05]) {
+        add(new BoxGeometry(0.14, top, 0.14), M.frame, tx, top / 2, tz, { cast: false });
       }
       // windows on the long faces that face into the arena
       for (const side of [-1, 1]) {
@@ -390,14 +427,14 @@ export function createScene(canvas) {
         add(new BoxGeometry(1.0, 0.22, 0.62), M.black, 0, 0.78, 0, { parent: activeGroup });
         add(new BoxGeometry(0.9, 0.04, 0.52), std({ color: '#ff5a1a', emissive: '#cc2800', emissiveIntensity: 0.7 }), 0, 0.9, 0, { parent: activeGroup, cast: false });
         add(new CylinderGeometry(0.2, 0.22, 0.52, 12), std({ color: '#d82820', roughness: 0.4 }), -0.72, 0.26, 0, { parent: activeGroup });
-        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['GAS BBQ', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7 }), 0, 1.32, 0, { parent: activeGroup, cast: false });
+        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['GAS BBQ', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7, side: DoubleSide }), 0, 1.32, 0, { parent: activeGroup, cast: false });
       } else if (hz.kind === 'wasp') {
         // Timber post + yellow-black striped wasp nest + hovering wasps + "WASPS!" sign
         add(new CylinderGeometry(0.07, 0.09, 1.85, 8), M.planksDark, 0, 0.92, 0, { parent: activeGroup });
         add(new BoxGeometry(0.62, 0.07, 0.07), M.planksDark, 0.22, 1.8, 0, { parent: activeGroup, cast: false });
         add(new SphereGeometry(0.32, 12, 10), std({ color: '#e6b830', roughness: 0.8 }), 0.42, 1.48, 0, { parent: activeGroup, sy: 1.3 });
         add(new TorusGeometry(0.31, 0.04, 6, 16), M.black, 0.42, 1.48, 0, { parent: activeGroup, rx: Math.PI / 2, cast: false });
-        add(new PlaneGeometry(0.85, 0.36), std({ map: TEX.sign(['WASPS!', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7 }), 0, 2.05, 0, { parent: activeGroup, cast: false });
+        add(new PlaneGeometry(0.85, 0.36), std({ map: TEX.sign(['WASPS!', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7, side: DoubleSide }), 0, 2.05, 0, { parent: activeGroup, cast: false });
       } else {
         // High-voltage yellow/black transformer box + insulators + glowing zap pool + "ZAP! 240V" sign
         add(new BoxGeometry(0.75, 0.95, 0.55), std({ color: '#f2c41f', roughness: 0.45 }), 0, 0.48, 0, { parent: activeGroup });
@@ -405,7 +442,7 @@ export function createScene(canvas) {
         add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, -0.2, 1.05, 0, { parent: activeGroup, cast: false });
         add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, 0.2, 1.05, 0, { parent: activeGroup, cast: false });
         add(new CircleGeometry(1.1, 20), new MeshBasicMaterial({ color: '#38d8ff', transparent: true, opacity: 0.5, depthWrite: false }), 0, 0.03, 0, { parent: activeGroup, rx: -Math.PI / 2, cast: false });
-        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['ZAP! 240V', 'SHOOT ME'], '#38d8ff', '#111'), roughness: 0.7 }), 0, 1.4, 0, { parent: activeGroup, cast: false });
+        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['ZAP! 240V', 'SHOOT ME'], '#38d8ff', '#111'), roughness: 0.7, side: DoubleSide }), 0, 1.4, 0, { parent: activeGroup, cast: false });
       }
       envHazardMeshes.set(hz.id, { activeGroup, warnRing });
     }
