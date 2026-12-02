@@ -44,8 +44,8 @@ export function classicLevel() {
       { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: -9.5, y: 0, z: -20, destX: 13.5, destZ: 20 },
       { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: -10.5, y: 0, z: 22, destX: 13.5, destZ: -12 },
       { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: 13.5, y: 0, z: -12, destX: -10.5, destZ: 22 },
-      { id: 'W1', kind: 'warp', color: '#c44dff', x: 2.4, y: 0, z: 20.5, destX: -1.5, destZ: -21 },
-      { id: 'W2', kind: 'warp', color: '#c44dff', x: -4.2, y: 0, z: 20.5, destX: 1.5, destZ: -21 },
+      { id: 'W1', kind: 'warp', color: '#c44dff', x: -2.0, y: 0, z: -14, destX: -1.5, destZ: -21 },
+      { id: 'W2', kind: 'warp', color: '#c44dff', x: 13.5, y: 0, z: 8, destX: 1.5, destZ: -21 },
     ],
   });
 }
@@ -398,16 +398,17 @@ export function generateLevel(n, seed) {
     }
     return true;
   };
-  const findClearNear = (tx, tz, pad = 1.0) => {
-    if (isClearGround(tx, tz, pad)) return { x: tx, z: tz };
-    for (let r = 1.5; r <= 12; r += 1.5) {
+  const findClearNear = (tx, tz, pad = 1.0, avoid = []) => {
+    const ok = (cx, cz) => isClearGround(cx, cz, pad) && avoid.every((a) => Math.hypot(cx - a.x, cz - a.z) >= (a.r || 4.5));
+    if (ok(tx, tz)) return { x: tx, z: tz };
+    for (let r = 1.5; r <= 18; r += 1.5) {
       for (let a = 0; a < 8; a++) {
         const ang = (a / 8) * Math.PI * 2;
         const cx = tx + Math.cos(ang) * r, cz = tz + Math.sin(ang) * r;
-        if (isClearGround(cx, cz, pad)) return { x: cx, z: cz };
+        if (ok(cx, cz)) return { x: cx, z: cz };
       }
     }
-    return { x: gx, z: goal.z - 2.5 };
+    return { x: tx, z: tz };
   };
 
   const envHazards = [];
@@ -421,21 +422,26 @@ export function generateLevel(n, seed) {
     const pos = findClearNear(Math.max(A + 2, Math.min(Bx - 2, refX + side)), (L.z0 + L.z1) / 2, 1.2);
     envHazards.push({ id: i + 1, kind, x: pos.x, y: 0, z: pos.z, r: 1.55, cd: 0, maxCd: hCds[kind] });
   }
-  const northPt = findClearNear(doors[0].x, Z0 + 9, 1.1);
-  const southPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4.5 : -4.5), fz - 4.5, 1.1);
+  const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9);
+  const avoidSpawn = [{ x: spawnPt.x, z: spawnPt.z, r: 5.5 }, { x: gx, z: fz, r: 4.0 }];
+  const midYard = (A + Bx) / 2;
+  const northPt = findClearNear(doors[0].x < midYard ? A + 3 : Bx - 3, Z0 + 9, 1.1, avoidSpawn);
+  const southPt = findClearNear(gx < midYard ? Bx - 3 : A + 3, fz - 2.5, 1.1, avoidSpawn);
   const midL = lane[Math.floor(lane.length / 2)];
   const midZ = (midL.z0 + midL.z1) / 2;
-  const westPt = findClearNear(A + 2.5, midZ, 1.1);
-  const eastPt = findClearNear(Bx - 2.5, midZ, 1.1);
-  const warpL = findClearNear(gx - 3.2, fz - 3.2, 1.1);
-  const warpR = findClearNear(gx + 3.2, fz - 3.2, 1.1);
+  const westPt = findClearNear(A + 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt]);
+  const eastPt = findClearNear(Bx - 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt, westPt]);
+  const wL1 = lane[Math.max(0, Math.floor(lane.length * 0.3))];
+  const wL2 = lane[Math.min(lane.length - 1, Math.max(1, Math.floor(lane.length * 0.7)))];
+  const warp1 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL1.lx + 3.8)), (wL1.z0 + wL1.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt]);
+  const warp2 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL2.lx - 3.8)), (wL2.z0 + wL2.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt, { x: warp1.x, z: warp1.z, r: 6.0 }]);
   const portals = [
     { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: southPt.x, y: 0, z: southPt.z, destX: northPt.x, destZ: northPt.z },
     { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: northPt.x, y: 0, z: northPt.z, destX: southPt.x, destZ: southPt.z },
     { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: westPt.x, y: 0, z: westPt.z, destX: eastPt.x, destZ: eastPt.z },
     { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: eastPt.x, y: 0, z: eastPt.z, destX: westPt.x, destZ: westPt.z },
-    { id: 'W1', kind: 'warp', color: '#c44dff', x: warpL.x, y: 0, z: warpL.z, destX: doors[0].x, destZ: Z0 + 9 },
-    { id: 'W2', kind: 'warp', color: '#c44dff', x: warpR.x, y: 0, z: warpR.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
+    { id: 'W1', kind: 'warp', color: '#c44dff', x: warp1.x, y: 0, z: warp1.z, destX: doors[0].x, destZ: Z0 + 9 },
+    { id: 'W2', kind: 'warp', color: '#c44dff', x: warp2.x, y: 0, z: warp2.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
   ];
   const bouncePads = [];
   for (let i = 0; i < lane.length && bouncePads.length < 4; i++) {
@@ -457,7 +463,6 @@ export function generateLevel(n, seed) {
   const biomeKey = rnd() < 0.25 ? 'sunset' : coastalPlaces.has(place) ? 'coastal' : geoPlaces.has(place) ? 'geothermal' : 'bush';
   const biome = { id: biomeKey, ...BIOMES[biomeKey] };
 
-  const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9);
   return finish({
     n, seed, name: `${owner}${owner.endsWith('s') ? '\'' : '\'s'} ${pick(SUFFIX)}, ${place}`,
     boxes, doors, paths, routes, goal, forks: lane.filter((L) => L.branches).length,
