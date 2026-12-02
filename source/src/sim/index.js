@@ -76,6 +76,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       enemies: [], traps: [], shots: [], cones: [], pickups: [], flyers: [], chips: [], hazards: [], barricadesCount: 0,
       envHazards: (layout.envHazards || []).map((hz) => ({ ...hz })),
       portals: layout.portals || [],
+      bouncePads: layout.bouncePads || [],
       chipMeter: 0, rain: { active: false, t: 0, kills: 0, scatter: 0 },
       fever: { meter: 0, active: false, t: 0, ext: 0, idleT: 0 },
       spawnQ: [], spawned: 0, waveTotal: 0, mutator: null,
@@ -597,6 +598,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     P.prevX = P.x; P.prevY = P.y; P.prevZ = P.z; P.prevYaw = P.yaw;
     P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h;
     P.portalCd = Math.max(0, (P.portalCd || 0) - h);
+    P.bounceCd = Math.max(0, (P.bounceCd || 0) - h);
     P.slowT = Math.max(0, (P.slowT || 0) - h);
     P.freezeT = Math.max(0, (P.freezeT || 0) - h);
     if (P.dead) {
@@ -649,6 +651,15 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     else if (wasGround && P.vy <= 0 && y0 - g < 0.35 && y0 - g > 0) { P.y = g; P.vy = 0; P.onGround = true; } // stick to small drops
     else P.onGround = false;
     if (P.y < PIT.killY) { respawnPlayer('Out of the compost, ya egg!'); return; }
+    if (!frozen && P.bounceCd <= 0 && S.bouncePads) {
+      for (const bp of S.bouncePads) {
+        if (Math.hypot(P.x - bp.x, P.z - bp.z) < 1.25 && Math.abs(P.y - bp.y) < 1.2) {
+          P.vy = bp.vy || 13.5; P.onGround = false; P.bounceCd = 0.45;
+          ev('bounce', { x: bp.x, y: bp.y, z: bp.z });
+          break;
+        }
+      }
+    }
     if (!frozen && P.portalCd <= 0 && S.portals) {
       for (const p of S.portals) {
         if (p.kind !== 'player') continue;
@@ -1452,7 +1463,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       }
       // ---- environmental level hazards & back-to-start warp portals (triggered when flicked/knocked/hurt into them)
       e.warpCd = Math.max(0, (e.warpCd || 0) - h);
-      const flicked = e.onWet || (S.t - e.hurtT) < 1.5 || Math.hypot(e.vx, e.vz) > D.speed * 1.35 || e.vy > 2.5;
+      const flicked = e.onWet || (S.t - e.hurtT) < 1.5;
       if (flicked) {
         for (const hz of S.envHazards) {
           if (hz.cd > 0) continue;
@@ -1970,6 +1981,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     S.layout = generateLevel(S.level, (rng() * 1e9) | 0);
     S.envHazards = (S.layout.envHazards || []).map((hz) => ({ ...hz }));
     S.portals = S.layout.portals || [];
+    S.bouncePads = S.layout.bouncePads || [];
     setLevelBoxes(S.layout.boxes);
     rebuildNav();
     S.fridge = Math.min(S.fridgeMax, S.fridge + ECONOMY.restock);

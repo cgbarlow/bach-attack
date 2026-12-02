@@ -62,16 +62,17 @@ export function generateLevel(n, seed) {
   const A = X0, Bx = X1; // flush with perimeter walls (no side margins)
   const Z0 = -32;
 
-  // ---- feature sequence (switchback mazes, 3-lane crossroads, splits, gullies & courtyards)
-  const feats = ['MAZE', 'GULLY', 'CARPORT', 'COURTYARD', 'SPLIT'];
+  // ---- feature sequence (switchback mazes, 3-lane crossroads, overpasses, high bridges, splits, gullies & courtyards)
+  const feats = ['MAZE', 'GULLY', rnd() < 0.5 ? 'OVERPASS' : 'CARPORT', 'COURTYARD', 'SPLIT'];
   const extra = RI(1, 2);
   for (let i = 0; i < extra; i++) {
     const branchCount = feats.filter((f) => f === 'SPLIT' || f === 'CROSSROAD').length;
     const pool = branchCount < 2
-      ? ['MAZE', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT', 'SPLIT', 'CROSSROAD']
-      : ['MAZE', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT'];
+      ? ['MAZE', 'HIGH_BRIDGE', 'OVERPASS', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT', 'SPLIT', 'CROSSROAD']
+      : ['MAZE', 'HIGH_BRIDGE', 'OVERPASS', 'COURTYARD', 'BRIDGE', 'GULLY', 'CARPORT'];
     feats.push(pick(pool));
   }
+  if (!feats.includes('OVERPASS') && !feats.includes('HIGH_BRIDGE')) feats[feats.length - 1] = rnd() < 0.5 ? 'OVERPASS' : 'HIGH_BRIDGE';
   for (let i = feats.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [feats[i], feats[j]] = [feats[j], feats[i]]; }
 
   const boxes = [], pits = [], decorSigns = [], houses = [];
@@ -182,6 +183,54 @@ export function generateLevel(n, seed) {
       boxes.push(B(px0, 0, f0 + len, px1, 1.0, f0 + len + 0.6, 'fence', 'lowhedge'));
       bands.push({ z0: f0, z1: f0 + len, pits: [[px0, px1]] });
       decorSigns.push({ lines: ['CAUTION:', 'COMPOST', 'GULLY'], x: (px0 + px1) / 2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
+    } else if (type === 'OVERPASS') {
+      // Over-under timber overpass: pests march underneath (ceiling traps mount below), Bazza climbs side stairs to snipe from above!
+      len = even(R(14, 18));
+      const preferRight = prevExitX < (A + Bx) / 2;
+      lx = Math.round((preferRight ? R((A + Bx) / 2 + 1, Bx - 9) : R(A + 9, (A + Bx) / 2 - 1)) * 2) / 2;
+      const ox0 = Math.max(A + 4, lx - 5), ox1 = Math.min(Bx - 4, lx + 5);
+      boxes.push(B(ox0, 2.8, f0 + 2, ox1, 3.3, f0 + len - 2, 'roof', 'carportroof'));
+      // Stepped timber stairs on both flanks climbing 0.55m per step up to y=3.3m
+      const zMid = f0 + len / 2;
+      for (const side of [-1, 1]) {
+        const base = side < 0 ? ox0 - 4 : ox1;
+        for (let st = 0; st < 6; st++) {
+          const sx0 = side < 0 ? ox0 - (6 - st) * 0.7 : ox1 + st * 0.7;
+          const sx1 = sx0 + 0.7;
+          if (sx0 < A || sx1 > Bx) continue;
+          boxes.push(B(sx0, 0, zMid - 2.2, sx1, (st + 1) * 0.55, zMid + 2.2, 'step', 'step'));
+        }
+        // Flanking low hedge guides pests under the overpass
+        if (side < 0 && ox0 - A > 1) boxes.push(B(A, 0, f0 + 1, ox0 - 0.5, 1.4, f0 + 2, 'wall', 'hedge'));
+        if (side > 0 && Bx - ox1 > 1) boxes.push(B(ox1 + 0.5, 0, f0 + 1, Bx, 1.4, f0 + 2, 'wall', 'hedge'));
+      }
+      bands.push({ z0: f0, z1: f0 + len, pits: [] });
+      decorSigns.push({ lines: ['OVERPASS', 'HIGH GROUND', 'UP STAIRS'], x: lx, y: 3.9, z: f0 + 2.2, ry: Math.PI });
+    } else if (type === 'HIGH_BRIDGE') {
+      // 1.8m elevated bridge over twin compost pits, with 0.45m stepped ramps so both Bazza and pests climb it
+      len = even(R(22, 26));
+      const preferRight = prevExitX < (A + Bx) / 2;
+      lx = Math.round((preferRight ? R((A + Bx) / 2 + 1, Bx - 8) : R(A + 8, (A + Bx) / 2 - 1)) * 2) / 2;
+      const d0 = lx - 3, d1 = lx + 3;
+      const rampD = 6; // 4 steps x 1.5m = 6m north & south
+      const top0 = f0 + rampD, top1 = f0 + len - rampD;
+      for (let st = 0; st < 4; st++) {
+        const h = (st + 1) * 0.45;
+        boxes.push(B(d0, 0, f0 + st * 1.5, d1, h, f0 + (st + 1) * 1.5, 'step', 'step'));
+        boxes.push(B(d0, 0, f0 + len - (st + 1) * 1.5, d1, h, f0 + len - st * 1.5, 'step', 'step'));
+      }
+      boxes.push(B(d0, 0, top0, d1, 1.8, top1, 'deck', 'deck'));
+      for (const [px0, px1] of [[A, d0], [d1, Bx]]) {
+        pits.push({ x0: px0, x1: px1, z0: f0, z1: f0 + len });
+        boxes.push(B(px0, 0, f0 - 0.6, px1, 1.0, f0, 'fence', 'lowhedge'));
+        boxes.push(B(px0, 0, f0 + len, px1, 1.0, f0 + len + 0.6, 'fence', 'lowhedge'));
+      }
+      bands.push({ z0: f0, z1: f0 + len, pits: [[A, d0], [d1, Bx]] });
+      decorSigns.push({ lines: ['SKY BRIDGE', 'WATCH THE', 'DROP!'], x: d0 - 1.2, y: 1.5, z: f0 - 0.62, ry: Math.PI });
+      prevExitX = lx;
+      lane.push({ lx, exitLx: lx, pts: [{ x: lx, z: f0 - 1.8 }, { x: lx, z: f0 + 1.5 }, { x: lx, z: f0 + len - 1.5 }, { x: lx, z: f0 + len + 1.8 }], z0: f0, z1: f0 + len, type });
+      z = f0 + len;
+      continue;
     } else if (type === 'BRIDGE') {
       len = even(R(14, 20));
       const preferRight = prevExitX < (A + Bx) / 2;
@@ -388,13 +437,33 @@ export function generateLevel(n, seed) {
     { id: 'W1', kind: 'warp', color: '#c44dff', x: warpL.x, y: 0, z: warpL.z, destX: doors[0].x, destZ: Z0 + 9 },
     { id: 'W2', kind: 'warp', color: '#c44dff', x: warpR.x, y: 0, z: warpR.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
   ];
+  const bouncePads = [];
+  for (let i = 0; i < lane.length && bouncePads.length < 4; i++) {
+    const L = lane[i];
+    if (L.type === 'OVERPASS' || L.type === 'CARPORT' || L.type === 'SPLIT' || L.type === 'HIGH_BRIDGE' || i % 2 === 0) {
+      const side = (i % 2 ? 1 : -1) * 4.2;
+      const bp = findClearNear(Math.max(A + 2, Math.min(Bx - 2, L.lx + side)), L.z0 + 2.5, 1.1);
+      bouncePads.push({ id: bouncePads.length + 1, x: bp.x, y: 0, z: bp.z, vy: 13.5 });
+    }
+  }
+  const BIOMES = {
+    coastal: { name: 'Coastal Surf', grass: '#d4e296', fog: '#9ad3ee', sun: '#fff4dc', sunInt: 3.7 },
+    geothermal: { name: 'Rotorua Thermal', grass: '#a4b572', fog: '#c4cfc4', sun: '#ffe8cc', sunInt: 3.3 },
+    bush: { name: 'Native Bush', grass: '#8cc06c', fog: '#9bc2d8', sun: '#eef7e2', sunInt: 3.4 },
+    sunset: { name: 'Sunset Barbie', grass: '#c8b878', fog: '#d8a684', sun: '#ffbc78', sunInt: 3.1 },
+  };
+  const coastalPlaces = new Set(['Raglan', 'Piha', 'Ōhope', 'Mangawhai', 'Waihi Beach', 'Hot Water Beach', 'Whitianga', 'Whangamatā']);
+  const geoPlaces = new Set(['Taupō', 'Gisborne']);
+  const biomeKey = rnd() < 0.25 ? 'sunset' : coastalPlaces.has(place) ? 'coastal' : geoPlaces.has(place) ? 'geothermal' : 'bush';
+  const biome = { id: biomeKey, ...BIOMES[biomeKey] };
+
   const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9);
   return finish({
     n, seed, name: `${owner}${owner.endsWith('s') ? '\'' : '\'s'} ${pick(SUFFIX)}, ${place}`,
     boxes, doors, paths, routes, goal, forks: lane.filter((L) => L.branches).length,
     playerSpawn: { x: spawnPt.x, y: 0, z: spawnPt.z, yaw: 0 },
     arena: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, pits, fridge: { x: gx, z: fz },
-    envHazards, portals,
+    envHazards, portals, bouncePads, biome,
     extras: {
       ute: { x: ux, z: Z1 - 2.35, ry: 0 }, clothesline: rnd() < 0.7 ? { x: offLane(Z0 + 9), z: Z0 + 9.5 } : null,
       bee: g ? { x: g.lx + (rnd() < 0.5 ? -2.8 : 2.8), y: 0.6, z: g.z1 - 0.8 } : null,

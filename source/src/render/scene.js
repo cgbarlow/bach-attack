@@ -198,7 +198,7 @@ export function createScene(canvas) {
   let petalBounds = { x0: -20, x1: 20, z0: -20, z1: 20 };
 
   // ================================================================== level (rebuilt for every generated map)
-  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0, pitActors = [], envHazardMeshes = new Map(), portalMeshes = [];
+  let level = null, lanes = null, ring = null, clothesline = null, current = null, fridgeDoor = null, fridgeLight = null, fridgeOpenT = 0, pitActors = [], envHazardMeshes = new Map(), portalMeshes = [], bounceMeshes = [];
   const DOOR_SIGNS = [[['GULLS', 'GO HOME'], '#ffffff', '#c22'], [['MIND', 'THE MOWER'], '#ffd21f', '#111'], [['NO', 'POSSUMS'], '#ffffff', '#1d4ea8'], [['BEWARE', 'OF THE', 'GULL'], '#ffd21f', '#111'], [['TRADES', 'ENTRANCE'], '#ffffff', '#333'], [['SHUT THE', 'GATE!'], '#ff5a3c', '#fff']];
 
   function disposeLevel(g) {
@@ -215,6 +215,12 @@ export function createScene(canvas) {
     pitActors = [];
     envHazardMeshes.clear();
     portalMeshes = [];
+    bounceMeshes = [];
+    const bm = L.biome;
+    M.grass.color.set(bm ? bm.grass : '#ffffff');
+    scene.fog.color.set(bm ? bm.fog : '#a9c9e2');
+    sun.color.set(bm ? bm.sun : '#fff0d8');
+    sun.intensity = bm ? bm.sunInt : 3.6;
     level = new Group(); scene.add(level);
     const add = (geo, mat, x, y, z, o = {}) => addTo(o.parent || level, geo, mat, x, y, z, o);
     const sign = (lines, w, h, x, y, z, ry, bg = '#ffd21f', fg = '#111') => add(new PlaneGeometry(w, h), std({ map: TEX.sign(lines, bg, fg), roughness: 0.7 }), x, y, z, { ry, cast: false });
@@ -401,6 +407,13 @@ export function createScene(canvas) {
       const disc = add(new CircleGeometry(1.0, 24), new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.36, side: DoubleSide, depthWrite: false }), 0, 0.05, 0, { parent: g, rx: -Math.PI / 2, cast: false });
       const arch = add(new TorusGeometry(0.95, 0.07, 8, 24, Math.PI), new MeshBasicMaterial({ color: col }), 0, 0.2, 0, { parent: g, cast: false });
       portalMeshes.push({ outer, disc, arch, kind: p.kind });
+    }
+    for (const bp of L.bouncePads || []) {
+      const g = new Group(); g.position.set(bp.x, bp.y || 0, bp.z); level.add(g);
+      add(new TorusGeometry(0.75, 0.24, 10, 22), M.black, 0, 0.24, 0, { parent: g, rx: Math.PI / 2 });
+      const spring = add(new CylinderGeometry(0.62, 0.62, 0.14, 20), new MeshBasicMaterial({ color: '#ffd21f' }), 0, 0.34, 0, { parent: g, cast: false });
+      add(new RingGeometry(0.85, 1.05, 24), new MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false }), 0, 0.04, 0, { parent: g, rx: -Math.PI / 2, cast: false });
+      bounceMeshes.push(spring);
     }
 
     // ---- themed pit contents: shark tide-pool, Rotorua mud pool, rusty scrapyard mulcher, or compost & worms
@@ -633,6 +646,7 @@ export function createScene(canvas) {
       pm.arch.rotation.y += dt * 1.1;
       pm.disc.material.opacity = 0.28 + 0.16 * Math.sin(t * 5 + i);
     }
+    for (let i = 0; i < bounceMeshes.length; i++) bounceMeshes[i].position.y = 0.34 + 0.06 * Math.sin(t * 6 + i);
     for (let i = 0; i < pitActors.length; i++) {
       const a = pitActors[i];
       if (a.kind === 'shark' || a.kind === 'eel') {

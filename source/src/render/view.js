@@ -1349,6 +1349,10 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         case 'feverEnd':
           hud.toast('Chur Fever ended — keep the combos rolling!');
           break;
+        case 'bounce':
+          audio.play('bounce');
+          fx.emit(e.x, e.y + 0.4, e.z, 14, { color: ['#ffd21f', '#ffffff'], speed: 4, up: 4, life: 0.45, size: 0.18, gravity: 6 });
+          break;
         case 'chipsStart':
           audio.play('chipsCall'); cam.shake = 0.35; cam.kick += 10;
           hud.speech('IT\'S RAININ\' CHIPS!!!', bazzaPos, 'bazza', 2.6);
