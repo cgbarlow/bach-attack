@@ -1487,14 +1487,39 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (e.onWet && e.onGround && !e.chewTrapId) { e.vx += e.wetX * 14 * h; e.vz += e.wetZ * 14 * h; }
       if (D.spiky) e.curledT = 0;
     if (D.flyer) {
-        // Swooping Magpie & Shaggy Shaman: fly under carport roofs (never over), unstick from garage/walls
+        // Flying pests (magpie, kea, shaman): look ahead for roofs and smoothly steer OVER or UNDER them
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
         e.groundY = fl;
-        const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
         const dive = (e.type === 'magpie' || e.type === 'kea') && ((!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5);
-        const maxFlyY = ceil < 1e8 ? ceil - D.height - 0.12 : 1e8;
-        const targetY = e.gravyRootT > 0 ? fl + 0.35 : Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
+        let minFlyY = fl + 0.35, maxFlyY = 1e8;
+        let targetY = e.gravyRootT > 0 ? fl + 0.35 : fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2);
+        const lookPad = D.radius + 2.8, edgePad = D.radius + 0.25;
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (b.kind !== 'roof') continue;
+          const mn = b.min, mx = b.max;
+          if (e.x < mn[0] - lookPad || e.x > mx[0] + lookPad || e.z < mn[2] - lookPad || e.z > mx[2] + lookPad) continue;
+          const canUnder = mn[1] - (fl + 0.35) >= D.height + 0.14;
+          const inside = e.x >= mn[0] && e.x <= mx[0] && e.z >= mn[2] && e.z <= mx[2];
+          const midY = (mn[1] + mx[1]) * 0.5;
+          const goOver = !canUnder || (!(e.gravyRootT > 0 || dive) && (inside
+            ? (e.y + D.height * 0.5 >= midY)
+            : (e.type === 'shaman' || e.y + D.height * 0.5 >= midY || (e.id % 3 === 0))));
+          const nearEdge = e.x >= mn[0] - edgePad && e.x <= mx[0] + edgePad && e.z >= mn[2] - edgePad && e.z <= mx[2] + edgePad;
+          if (goOver) {
+            minFlyY = Math.max(minFlyY, nearEdge ? mx[1] + 0.05 : fl + 0.35);
+            targetY = Math.max(targetY, mx[1] + 0.45);
+          } else {
+            maxFlyY = Math.min(maxFlyY, mn[1] - D.height - 0.14);
+          }
+        }
+        const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
+        if (ceil < 1e8 && e.y + D.height * 0.5 < ceil + 0.25) maxFlyY = Math.min(maxFlyY, ceil - D.height - 0.14);
+        if (maxFlyY < minFlyY) maxFlyY = minFlyY;
+        targetY = clamp(targetY, minFlyY, maxFlyY);
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
+        e.y = clamp(e.y + e.vy * h, minFlyY, maxFlyY);
+        if ((e.y === maxFlyY && e.vy > 0) || (e.y === minFlyY && e.vy < 0)) e.vy = 0;
         e.x += e.vx * h; e.z += e.vz * h;
         const bonk = collideCylinder(e, D.radius, D.height, 0.7);
         const A0 = S.layout.arena;
@@ -1505,8 +1530,6 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         else e.stuckT = Math.max(0, e.stuckT - h * 2);
         e.lastX = e.x; e.lastZ = e.z;
         if (e.stuckT > 1.2) { e.unstickSide *= -1; e.wp = Math.min(last, e.wp + 1); e.stuckT = 0.4; }
-        e.y = Math.max(fl + 0.35, e.y + e.vy * h);
-        if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;
         if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.5 && Math.abs(P.y + 1.3 - e.y) < 1.3 && e.chewCd <= 0) {
           e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
