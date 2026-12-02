@@ -370,20 +370,20 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     ev('waveStart', { wave: S.wave, name: W.name, mutator: S.mutator });
   }
 
-  function spawnEnemy(type, door) {
+  function spawnEnemy(type, door, opts = null) {
     const D = ENEMIES[type], dr = S.layout.doors[door];
     const d = waveDifficulty(S.level, S.wave);
     const mut = S.mutator;
-    const elite = !D.boss && d >= 2 && rng() < Math.min(0.35, 0.08 + d * 0.025 + (mut?.eliteBonus || 0));
+    const elite = !opts && !D.boss && d >= 2 && rng() < Math.min(0.35, 0.08 + d * 0.025 + (mut?.eliteBonus || 0));
     const affixPool = ['fireproof', 'unstoppable', 'armored'];
-    const affix = !D.boss && d >= 1 && rng() < Math.min(0.4, 0.06 + d * 0.025 + (mut?.affixBonus || 0))
+    const affix = !opts && !D.boss && d >= 1 && rng() < Math.min(0.4, 0.06 + d * 0.025 + (mut?.affixBonus || 0))
       ? affixPool[Math.floor(rng() * affixPool.length)]
       : null;
     const hp = elite ? Math.round(D.hp * 1.65) : D.hp;
     const e = {
-      id: S.nextId++, type, x: dr.x + (rng() - 0.5) * 2.4, y: 0, z: dr.z + rng() * 0.6, vx: 0, vy: 0, vz: 0,
+      id: S.nextId++, type, x: opts ? opts.x : dr.x + (rng() - 0.5) * 2.4, y: opts ? opts.y : 0, z: opts ? opts.z : dr.z + rng() * 0.6, vx: 0, vy: 0, vz: 0,
       yaw: 0, hp, maxHp: hp, elite, affix, bountyMul: elite ? 2 : 1,
-      path: S.layout.paths[door], route: null, door, wp: 0, start: null, onGround: true, dead: false,
+      path: opts ? opts.path : S.layout.paths[door], route: opts ? opts.route : null, door, wp: opts ? opts.wp : 0, start: null, onGround: true, dead: false,
       stunT: 0, slowT: 0, slowMul: 1, burnT: 0, burnDps: 0, wetX: 0, wetZ: 0, onWet: false, mar: false,
       chain: [], chainT: -9, lastSrc: '', shootT: 1 + rng() * 1.5, shots: 0, mode: 'walk', hurtT: -9,
       bob: rng() * 10, airT: 0, poopCd: 2 + rng() * 4, tauntT: 0, honkT: 3 + rng() * 6, jumpCd: 0, judged: 0, dashT: 0, planT: 1 + rng(), sideT: 0, sideX: 0, sideZ: 0,
@@ -391,10 +391,11 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd ? D.ticketCd * 0.55 : 0, demolishCd: D.demolishCd ? D.demolishCd * 0.65 : 0,
       orbitDir: rng() < 0.5 ? 1 : -1, orbitR: 4.5 + rng() * 1.8, orbitT: 1.6 + rng() * 2.0, orbitAng: rng() * Math.PI * 2, circleT: 0,
       chewTrapId: 0, chewTrapT: 0, trapChewCd: 0, chewTried: type === 'mower' ? new Set() : null,
+      vaultCd: 0, curledT: 0, sabotageCd: 1.5 + rng(),
     };
-    if (D.flyer) { e.y = D.flyY || 2.2; e.onGround = false; }
+    if (D.flyer && !opts) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
-    chooseRoute(e, true);
+    if (!opts) chooseRoute(e, true);
     S.enemies.push(e);
     S.spawned++;
     ev('spawn', { id: e.id, etype: type, x: e.x, z: e.z, elite: e.elite, affix: e.affix });
@@ -465,6 +466,15 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (src === 'fizz' || src === 'jandal') mult *= 0.65;
       else if (src === 'zapper' || src === 'pie' || src === 'canBomb') mult *= 1.25;
     }
+    if (D.spiky && dmg > 0) {
+      if (src === 'pie' || src === 'canBomb' || src === 'sizzle' || src === 'bbq' || src === 'zapper') {
+        if (e.curledT > 0) { e.curledT = 0; mult *= 1.35; }
+      } else if (e.curledT > 0 && (src === 'fizz' || src === 'hoist' || src === 'jandal')) {
+        mult *= 0.35;
+      } else if (e.curledT <= 0 && (src === 'fizz' || src === 'hoist' || src === 'jandal' || src === 'stomper')) {
+        e.curledT = 2.6; ev('hedgehogCurl', { x: e.x, y: e.y, z: e.z });
+      }
+    }
     if (D.boss && dmg > 0) {
       if (src === 'gate' || src === 'stomper' || src === 'pie' || src === 'canBomb') mult *= 1.6;
       else if (o && o.hitDir) {
@@ -527,6 +537,16 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         }
       }
       ev('shamanShatter', { x: e.x, y: e.y + 0.6, z: e.z, r: D.shieldR });
+    } else if (D.brood) {
+      if (how === 'pit' || how === 'sizzle' || how === 'bbq') {
+        ev('wetaFried', { x: e.x, y: e.y, z: e.z });
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const ang = (i / 3) * Math.PI * 2;
+          spawnEnemy('wetaling', e.door, { x: e.x + Math.cos(ang) * 0.7, y: e.y + 0.1, z: e.z + Math.sin(ang) * 0.7, path: e.path, route: e.route, wp: e.wp });
+        }
+        ev('wetaBurst', { x: e.x, y: e.y, z: e.z });
+      }
     } else if (e.type === 'possum' && e.loot > 0) {
       const pinata = Math.round(e.loot * 2);
       const chunks = Math.min(5, Math.max(2, Math.ceil(pinata / 12)));
@@ -913,6 +933,11 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     possum: { route: 1.25, jump: 1.05, dash: 0.95 },
     raider: { route: 0.75, jump: 0, dash: 0.35 },
     mower: { route: 0.7, jump: 0, dash: 0.45 },
+    pukeko: { route: 0.95, jump: 1.3, dash: 1.0 },
+    hedgehog: { route: 0.75, jump: 0, dash: 0.4 },
+    kea: { route: 1.0, jump: 0, dash: 0.9 },
+    weta: { route: 0.7, jump: 0, dash: 0.3 },
+    wetaling: { route: 0.85, jump: 1.1, dash: 1.1 },
     boss: { route: 0.5, jump: 0, dash: 0 },
   };
   const THREAT = { wet: 1.1, marmite: 1.4, sizzle: 2.2, jandal: 2.8, zapper: 2.2, gate: 2.8, catapult: 2.8, stomper: 2.3 };
@@ -1278,10 +1303,10 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         }
       }
       // ---- Swooping Magpie: flies over floor traps and dives at Bazza's head at breakneck speed (never sticky!)
-      if (e.type === 'magpie' && !P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
+      if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 9.5 && Math.hypot(S.layout.goal.x - e.x, S.layout.goal.z - e.z) > 8) {
         if (!e.diving) { e.diving = true; ev('magpieDive', { id: e.id, x: e.x, y: e.y, z: e.z }); }
         tx = P.x; tz = P.z;
-      } else if (e.type === 'magpie') {
+      } else if (e.type === 'magpie' || e.type === 'kea') {
         e.diving = false;
       }
       const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz);
@@ -1289,6 +1314,38 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (e.planT <= 0) { e.planT = 0.7 + rng() * 0.4; if (iq() > 0) chooseRoute(e, false); }
       const GOAL = S.layout.goal;
       let speed = D.speed * (e.slowT > 0 ? e.slowMul : 1) * (S.mutator?.speedMul || 1);
+      if (D.spiky) {
+        e.curledT = Math.max(0, (e.curledT || 0) - h);
+        if (e.curledT > 0) { speed = D.speed * 1.55 * (S.mutator?.speedMul || 1); e.onWet = false; e.mar = false; }
+      }
+      if (D.vaulter) {
+        e.vaultCd = Math.max(0, (e.vaultCd || 0) - h);
+        if (e.onGround && e.vaultCd <= 0 && e.stunT <= 0) {
+          for (const tr of S.traps) {
+            if (tr.type !== 'barricade' && tr.type !== 'wet' && tr.type !== 'marmite') continue;
+            if (Math.hypot(tr.x - e.x, tr.z - e.z) < 2.4 && Math.abs(tr.y - e.y) < 0.8) {
+              e.vy = 8.8; e.onGround = false; e.vaultCd = 2.6;
+              ev('pukekoVault', { x: e.x, y: e.y, z: e.z });
+              break;
+            }
+          }
+        }
+      }
+      if (D.saboteur) {
+        e.sabotageCd = Math.max(0, (e.sabotageCd || 0) - h);
+        if (e.sabotageCd <= 0 && e.stunT <= 0 && e.gravyRootT <= 0) {
+          for (const tr of S.traps) {
+            if (tr.type === 'barricade' || tr.disabledT > 0) continue;
+            if (Math.hypot(tr.x - e.x, tr.z - e.z) < 3.2) {
+              tr.disabledT = Math.max(tr.disabledT || 0, 4.5);
+              e.sabotageCd = 6.0;
+              ev('trap', { act: 'disable', trap: tr });
+              ev('keaJam', { x: tr.x, y: tr.y, z: tr.z });
+              break;
+            }
+          }
+        }
+      }
       if (e.elite) speed *= e.type === 'mower' ? 1.25 : e.type === 'gull' ? 1.2 : 1.1;
       if (e.diving) speed *= 1.45;
       if (chewingTrap) speed *= 0.15;
@@ -1377,7 +1434,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
         e.groundY = fl;
         const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
-        const dive = e.type === 'magpie' && ((!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5);
+        const dive = (e.type === 'magpie' || e.type === 'kea') && ((!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5);
         const maxFlyY = ceil < 1e8 ? ceil - D.height - 0.12 : 1e8;
         const targetY = e.gravyRootT > 0 ? fl + 0.35 : Math.min(maxFlyY, fl + (dive ? 0.6 : (D.flyY || 1.75) + Math.sin(e.bob * 4) * 0.2));
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
@@ -1394,7 +1451,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         e.y = Math.max(fl + 0.35, e.y + e.vy * h);
         if (e.y > maxFlyY) { e.y = maxFlyY; if (e.vy > 0) e.vy = 0; }
         e.onGround = false;
-        if (e.type === 'magpie' && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
+        if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.3 && Math.abs(P.y + 1.3 - e.y) < 1.2 && e.chewCd <= 0) {
           e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
           const hd = Math.hypot(e.x - P.x, e.z - P.z) || 1;
           e.vx = ((e.x - P.x) / hd) * D.speed * 1.25; e.vz = ((e.z - P.z) / hd) * D.speed * 1.25; e.vy = 4.2;

@@ -832,6 +832,111 @@ export function makeShaman() {
   return root;
 }
 
+// ---- Feral Pukeko (cobalt-blue chest, red shield/beak, long stilt legs)
+export function makePukeko() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const blue = M('#1b4fd8', { roughness: 0.6 }), black = M('#181a20', { roughness: 0.8 }), red = M('#e62e25', { roughness: 0.4 });
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const leg = pivot(body, s * 0.14, 0.54, 0);
+    part(leg, G('pkLeg', () => new CylinderGeometry(0.025, 0.022, 0.54, 8)), red, 0, -0.27, 0);
+    part(leg, G('pkFoot', () => new BoxGeometry(0.11, 0.03, 0.22)), red, 0, -0.53, -0.05, { cast: false });
+    legs.push(leg);
+  }
+  part(body, G('pkBody', () => new SphereGeometry(0.28, 16, 12)), blue, 0, 0.64, 0.02, { sx: 0.88, sy: 0.96, sz: 1.15 });
+  part(body, G('pkBack', () => new SphereGeometry(0.25, 14, 10)), black, 0, 0.68, 0.08, { sx: 0.92, sy: 0.8, sz: 1.05 });
+  part(body, G('pkTail', () => new ConeGeometry(0.11, 0.24, 6)), M('#f5f7fa', { roughness: 0.8 }), 0, 0.72, 0.34, { rx: 0.7 });
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = pivot(body, s * 0.23, 0.7, 0.04);
+    part(w, G('pkWing', () => new BoxGeometry(0.06, 0.26, 0.42)), black, s * 0.04, -0.08, 0.04);
+    wings.push(w);
+  }
+  const head = pivot(body, 0, 0.96, -0.14);
+  part(head, G('pkNeck', () => new CylinderGeometry(0.08, 0.11, 0.22, 10)), blue, 0, -0.08, 0.04, { rx: 0.25 });
+  part(head, G('pkHead', () => new SphereGeometry(0.14, 14, 10)), black, 0, 0.08, -0.02);
+  part(head, G('pkShield', () => new BoxGeometry(0.09, 0.13, 0.06)), red, 0, 0.12, -0.13);
+  part(head, G('pkBeak', () => new ConeGeometry(0.065, 0.2, 8)), red, 0, 0.05, -0.21, { rx: -Math.PI / 2 });
+  const eyes = []; googly(head, 0.085, 0.11, -0.1, 0.052, eyes);
+  root.userData.parts = { body, legs, wings, head, eyes };
+  return root;
+}
+
+// ---- Spiky Hedgehog (chubby spiky ball that rolls like a bowling ball when hit)
+export function makeHedgehog() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const tan = M('#d4b48a', { roughness: 0.85 }), spine = M('#5a3e28', { roughness: 0.9 }), dark = M('#221812', { roughness: 0.6 });
+  const ball = pivot(body, 0, 0.34, 0);
+  part(ball, G('hhCore', () => new SphereGeometry(0.32, 16, 12)), spine, 0, 0, 0.04, { sz: 1.15 });
+  part(ball, G('hhFace', () => new SphereGeometry(0.24, 14, 10)), tan, 0, -0.03, -0.18, { sy: 0.88 });
+  part(ball, G('hhNose', () => new SphereGeometry(0.05, 8, 6)), dark, 0, -0.02, -0.41);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const elev = 0.2 + (i % 3) * 0.45;
+    part(ball, G('hhSp', () => new ConeGeometry(0.055, 0.22, 6)), spine, Math.cos(a) * 0.26, Math.sin(elev) * 0.25 + 0.05, Math.sin(a) * 0.26 + 0.04, { rx: Math.sin(a) * 0.9, rz: -Math.cos(a) * 0.9, cast: false });
+  }
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const l = pivot(body, s * 0.16, 0.12, -0.04);
+    part(l, G('hhPaw', () => new SphereGeometry(0.07, 8, 6)), tan, 0, -0.06, 0);
+    legs.push(l);
+  }
+  const eyes = []; googly(ball, 0.1, 0.06, -0.34, 0.052, eyes);
+  root.userData.parts = { body, ball, legs, eyes };
+  return root;
+}
+
+// ---- Cheeky Alpine Kea (olive parrot with bright orange underwings & hooked beak)
+export function makeKea() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const olive = M('#5a7a32', { roughness: 0.7 }), orange = M('#ff5e1a', { roughness: 0.55 }), dark = M('#22261e', { roughness: 0.6 });
+  part(body, G('keaTorso', () => new SphereGeometry(0.26, 14, 10)), olive, 0, 0.5, 0, { sx: 0.9, sy: 0.9, sz: 1.3 });
+  part(body, G('keaTail', () => new BoxGeometry(0.16, 0.05, 0.34)), olive, 0, 0.46, 0.36, { rx: 0.15 });
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = pivot(body, s * 0.2, 0.56, -0.02);
+    part(w, G('keaWing', () => new BoxGeometry(0.54, 0.05, 0.28)), olive, s * 0.26, 0, 0.02);
+    part(w, G('keaUnder', () => new BoxGeometry(0.46, 0.03, 0.22)), orange, s * 0.24, -0.025, 0.03, { cast: false });
+    wings.push(w);
+  }
+  const head = pivot(body, 0, 0.66, -0.24);
+  part(head, G('keaHead', () => new SphereGeometry(0.16, 14, 10)), olive, 0, 0, 0);
+  part(head, G('keaBeak', () => new ConeGeometry(0.055, 0.2, 8)), dark, 0, -0.04, -0.18, { rx: -Math.PI / 2 - 0.35 });
+  const legs = [];
+  for (const s of [-1, 1]) { const l = pivot(body, s * 0.1, 0.26, 0.04); part(l, G('keaFoot', () => new CylinderGeometry(0.02, 0.02, 0.22, 6)), dark, 0, -0.1, 0); legs.push(l); }
+  const eyes = []; googly(head, 0.09, 0.05, -0.11, 0.054, eyes);
+  root.userData.parts = { body, wings, head, legs, eyes };
+  return root;
+}
+
+// ---- Weta Broodmother (chunky glossy amber-brown giant cricket with twitching antennae)
+export function makeWeta() {
+  const root = new Group(), body = pivot(root, 0, 0, 0);
+  const shell = M('#7a3e16', { roughness: 0.35 }), dark = M('#3a1c0a', { roughness: 0.5 }), egg = M('#c8e060', { roughness: 0.3, emissive: '#3a4a10', emissiveIntensity: 0.35 });
+  part(body, G('wtThorax', () => new SphereGeometry(0.32, 14, 10)), shell, 0, 0.42, -0.06, { sx: 0.95, sy: 0.85, sz: 1.2 });
+  part(body, G('wtAbdomen', () => new SphereGeometry(0.38, 14, 12)), shell, 0, 0.46, 0.38, { sx: 0.95, sy: 0.9, sz: 1.35 });
+  part(body, G('wtEggs', () => new SphereGeometry(0.24, 10, 8)), egg, 0, 0.56, 0.46, { sy: 0.7, cast: false });
+  const head = pivot(body, 0, 0.42, -0.44);
+  part(head, G('wtHead', () => new SphereGeometry(0.2, 12, 10)), dark, 0, 0, 0);
+  const ant = [];
+  for (const s of [-1, 1]) {
+    const a = pivot(head, s * 0.08, 0.1, -0.12);
+    part(a, G('wtAnt', () => new CylinderGeometry(0.01, 0.016, 0.65, 6)), dark, 0, 0.22, -0.2, { rx: -0.9, rz: s * 0.25, cast: false });
+    ant.push(a);
+  }
+  const legs = [];
+  for (const s of [-1, 1]) {
+    for (const z of [-0.15, 0.08, 0.32]) {
+      const l = pivot(body, s * 0.28, 0.34, z);
+      part(l, G('wtLeg', () => new CylinderGeometry(0.028, 0.02, 0.44, 6)), dark, s * 0.16, -0.16, 0, { rz: s * 0.55 });
+      legs.push(l);
+    }
+  }
+  const eyes = []; googly(head, 0.11, 0.06, -0.14, 0.055, eyes);
+  root.userData.parts = { body, head, ant, legs, eyes };
+  return root;
+}
+
 export const ENEMY_MODEL = {
   gull: () => { const r = makeGull(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.25); return trimShadows(bakeEnemyModel(r, 'gull')); },
   magpie: () => { const r = makeMagpie(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.15); return trimShadows(bakeEnemyModel(r, 'magpie')); },
@@ -839,6 +944,11 @@ export const ENEMY_MODEL = {
   possum: () => { const r = makePossum(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.35); return trimShadows(bakeEnemyModel(r, 'possum')); },
   raider: () => { const r = makeRaider(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.75); return trimShadows(bakeEnemyModel(r, 'raider')); },
   mower: () => { const r = makeMower(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.85); return trimShadows(bakeEnemyModel(r, 'mower')); },
+  pukeko: () => { const r = makePukeko(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.2); return trimShadows(bakeEnemyModel(r, 'pukeko')); },
+  hedgehog: () => { const r = makeHedgehog(); addLootBeer(r.userData.parts.body, r.userData.parts, 0.9); return trimShadows(bakeEnemyModel(r, 'hedgehog')); },
+  kea: () => { const r = makeKea(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.05); return trimShadows(bakeEnemyModel(r, 'kea')); },
+  weta: () => { const r = makeWeta(); addLootBeer(r.userData.parts.body, r.userData.parts, 1.2); return trimShadows(bakeEnemyModel(r, 'weta')); },
+  wetaling: () => { const r = makeWeta(); r.scale.setScalar(0.48); addLootBeer(r.userData.parts.body, r.userData.parts, 0.9); return trimShadows(bakeEnemyModel(r, 'wetaling')); },
   boss: () => { const r = makeBoss(); addLootBeer(r.userData.parts.body, r.userData.parts, 2.3); return trimShadows(bakeEnemyModel(r, 'boss')); },
 };
 

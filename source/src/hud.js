@@ -2,7 +2,7 @@
 import { TRAPS, ENEMIES, WEAPONS, PLAYER, WAVES_PER_LEVEL, CHIPS, FEVER, WORKBENCH_PERKS, BOONS, OUTFITS, ACHIEVEMENTS } from './contracts.js';
 import { dateKey, outfitUnlocked, wavesSurvived } from './meta.js';
 
-const ICON = { gull: '🐦', magpie: '🐦‍⬛', shaman: '🪶', possum: '🐾', raider: '🐏', mower: '🚜', boss: '👷' };
+const ICON = { gull: '🐦', magpie: '🐦‍⬛', shaman: '🪶', possum: '🐾', raider: '🐏', mower: '🚜', pukeko: '🦩', hedgehog: '🦔', kea: '🦜', weta: '🦗', wetaling: '🐛', boss: '👷' };
 
 export function createHUD(root) {
   const $ = (b) => root.querySelector(`[data-bind="${b}"]`);

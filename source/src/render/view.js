@@ -14,9 +14,14 @@ const KILL_FX = {
   possum: { color: ['#6b5a4a', '#a8988a', '#3d3128'], n: 26, speed: 5, size: 0.24, gravity: 6 },
   raider: { color: ['#f2c249', '#8a4a1a', '#4dff7a', '#cfd4da', '#ffd21f'], n: 45, speed: 8.5, size: 0.28, gravity: 9 },
   mower: { color: ['#d8302a', '#333333', '#ffb43a', '#777777'], n: 50, speed: 8, size: 0.32, gravity: 9 },
+  pukeko: { color: ['#1b4fd8', '#181a20', '#e62e25'], n: 28, speed: 6, size: 0.24, gravity: 3 },
+  hedgehog: { color: ['#5a3e28', '#d4b48a', '#221812'], n: 26, speed: 5.5, size: 0.22, gravity: 6 },
+  kea: { color: ['#5a7a32', '#ff5e1a', '#ffd21f'], n: 30, speed: 6, size: 0.24, gravity: 3 },
+  weta: { color: ['#7a3e16', '#c8e060', '#3a1c0a'], n: 36, speed: 6.5, size: 0.26, gravity: 7 },
+  wetaling: { color: ['#7a3e16', '#c8e060'], n: 14, speed: 4.5, size: 0.16, gravity: 6 },
   boss: { color: ['#ff6a14', '#4c545e', '#ffd21f', '#ffffff'], n: 75, speed: 10, size: 0.38, gravity: 8 },
 };
-const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', shaman: 'shamanBreak', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie', boss: 'mowerDie' };
+const DIE_SFX = { gull: 'gullDie', magpie: 'gullDie', shaman: 'shamanBreak', possum: 'possumDie', raider: 'raiderBoom', mower: 'mowerDie', pukeko: 'gullDie', hedgehog: 'possumDie', kea: 'gullDie', weta: 'shamanBreak', wetaling: 'possumDie', boss: 'mowerDie' };
 
 export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
   const player = makePlayer();
@@ -660,6 +665,30 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         if (Pp.armL) { Pp.armL.rotation.y = e.stunT > 0 ? -1.1 : 0.15; Pp.armL.rotation.x = e.stunT > 0 ? 0.3 : -0.2; }
         if (Pp.armR) Pp.armR.rotation.x = e.shockWind > 0 ? -1.6 + Math.sin(t * 25) * 0.2 : Math.sin(ph) * 0.35;
         if (e.shockWind > 0) R.scale.setScalar(1 + Math.sin(t * 30) * 0.04);
+      } else if (e.type === 'pukeko') {
+        const ph = v.roll * 5.2;
+        Pp.legs[0].rotation.x = Math.sin(ph) * 1.05; Pp.legs[1].rotation.x = -Math.sin(ph) * 1.05;
+        Pp.wings[0].rotation.z = !e.onGround ? Math.sin(t * 26) * 0.8 : 0.12;
+        Pp.wings[1].rotation.z = -Pp.wings[0].rotation.z;
+        Pp.head.rotation.x = Math.sin(ph * 2) * 0.22;
+      } else if (e.type === 'hedgehog') {
+        if (e.curledT > 0) {
+          Pp.ball.rotation.x -= dt * 18;
+          Pp.legs[0].visible = Pp.legs[1].visible = false;
+        } else {
+          Pp.ball.rotation.x = 0;
+          Pp.legs[0].visible = Pp.legs[1].visible = true;
+          const ph = v.roll * 6;
+          Pp.legs[0].rotation.x = Math.sin(ph) * 0.6; Pp.legs[1].rotation.x = -Math.sin(ph) * 0.6;
+        }
+      } else if (e.type === 'kea') {
+        const flap = Math.sin(t * 28 + e.id) * 0.85;
+        Pp.wings[0].rotation.z = 0.12 + flap; Pp.wings[1].rotation.z = -0.12 - flap;
+        Pp.body.rotation.x = e.diving ? 0.42 : 0.12;
+      } else if (e.type === 'weta' || e.type === 'wetaling') {
+        const ph = v.roll * 8;
+        Pp.legs.forEach((l, i) => { l.rotation.x = Math.sin(ph + i * 1.1) * 0.55; });
+        if (Pp.ant) Pp.ant.forEach((a, i) => { a.rotation.z = Math.sin(t * 14 + i + e.id) * 0.25; });
       } else if (e.type === 'possum') {
         const ph = v.roll * 4;
         if (Pp.sack) Pp.sack.scale.setScalar(1 + Math.min(1.1, (e.loot || 0) * 0.025));
@@ -1352,6 +1381,27 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
         case 'bounce':
           audio.play('bounce');
           fx.emit(e.x, e.y + 0.4, e.z, 14, { color: ['#ffd21f', '#ffffff'], speed: 4, up: 4, life: 0.45, size: 0.18, gravity: 6 });
+          break;
+        case 'pukekoVault':
+          audio.play('squawk', null, 0.08);
+          if (floaters-- > 0) hud.floater('PARKOUR!!', 'yeet', e.x, e.y + 1.4, e.z);
+          break;
+        case 'hedgehogCurl':
+          audio.play('ricochet', null, 0.06);
+          if (floaters-- > 0) hud.floater('SONIC MODE!', 'crit', e.x, e.y + 1.0, e.z);
+          break;
+        case 'keaJam':
+          audio.play('squawk', null, 0.08);
+          if (floaters-- > 0) hud.floater('KEA SABOTAGE!', 'bad', e.x, e.y + 1.5, e.z);
+          fx.emit(e.x, e.y + 0.5, e.z, 12, { color: ['#ff5e1a', '#ffd21f'], speed: 4, up: 2, life: 0.5, size: 0.18, gravity: 6 });
+          break;
+        case 'wetaBurst':
+          audio.play('shamanBreak', null, 0.08);
+          if (floaters-- > 0) hud.floater('EGGS HATCHED!!', 'bad', e.x, e.y + 1.4, e.z);
+          fx.emit(e.x, e.y + 0.5, e.z, 24, { color: ['#c8e060', '#7a3e16'], speed: 6, up: 3, life: 0.65, size: 0.2, gravity: 8 });
+          break;
+        case 'wetaFried':
+          if (floaters-- > 0) hud.floater('FRIED THE EGGS!', 'crit', e.x, e.y + 1.4, e.z);
           break;
         case 'chipsStart':
           audio.play('chipsCall'); cam.shake = 0.35; cam.kick += 10;

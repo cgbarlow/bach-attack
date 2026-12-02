@@ -141,6 +141,11 @@ export const ENEMIES = {
     aggroRange: 26, blastDmg: 22, blastR: 4.5, blastKnock: 14 },
   mower: { name: 'Feral Ride-On Mower', hp: 340, speed: 2.7, radius: 1.0, height: 1.35, mass: 4.5, drain: 5, bounty: 65,
     chewChance: 0.5, chewTime: 0.85, chewCd: 4.0 },
+  pukeko: { name: 'Feral Pūkeko', hp: 48, speed: 7.1, radius: 0.44, height: 1.15, mass: 0.85, drain: 1, bounty: 22, vaulter: true },
+  hedgehog: { name: 'Spiky Hedgehog', hp: 95, speed: 4.6, radius: 0.48, height: 0.72, mass: 1.4, drain: 2, bounty: 32, spiky: true },
+  kea: { name: 'Cheeky Alpine Kea', hp: 62, speed: 7.0, radius: 0.48, height: 1.0, mass: 0.75, drain: 2, bounty: 34, flyer: true, flyY: 2.35, diveDmg: 8, saboteur: true },
+  weta: { name: 'Wētā Broodmother', hp: 175, speed: 3.7, radius: 0.72, height: 1.05, mass: 2.4, drain: 3, bounty: 48, brood: true },
+  wetaling: { name: 'Wētāling', hp: 18, speed: 8.2, radius: 0.3, height: 0.52, mass: 0.4, drain: 1, bounty: 6 },
   boss: { name: 'The Council Inspector', hp: 1150, speed: 2.3, radius: 0.95, height: 2.55, mass: 7.5, drain: 8, bounty: 220,
     boss: true, shockCd: 5.5, shockR: 7.0, ticketCd: 2.6, demolishCd: 5.2, ticketDmg: 6, demolishDmg: 14, ticketRange: 34, demolishRange: 26 },
 };
@@ -163,20 +168,20 @@ export const AFFIXES = {
 // groups: [type, count, every(s), door L|R|A(lternate), startDelay(s)]
 export const WAVES = [
   { name: 'Smoko Snatchers', groups: [['gull', 8, 1.3, 'A', 0]] },
-  { name: 'Hot Chip Heist', groups: [['gull', 12, 0.9, 'A', 0], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
-  { name: 'Swooping Season', groups: [['gull', 10, 1.0, 'A', 0], ['magpie', 4, 2.2, 'A', 2], ['raider', 2, 7, 'A', 5], ['mower', 1, 1, 'L', 7]] },
-  { name: '3 AM Pie Run', groups: [['gull', 16, 0.6, 'A', 0], ['magpie', 5, 2.0, 'A', 3], ['shaman', 1, 1, 'A', 5], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
-  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['magpie', 5, 2.2, 'A', 4], ['shaman', 2, 7, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
-  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 24, 0.4, 'A', 0], ['magpie', 6, 1.8, 'A', 2], ['shaman', 2, 6, 'A', 3], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
-  { name: 'Long Weekend Traffic', groups: [['gull', 16, 0.6, 'A', 0], ['possum', 6, 2.2, 'A', 2], ['magpie', 8, 1.5, 'A', 3], ['shaman', 2, 6, 'A', 4], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
-  { name: 'THE BIG MOW', groups: [['gull', 26, 0.45, 'A', 0], ['magpie', 8, 1.6, 'A', 2], ['possum', 7, 2.4, 'A', 3], ['shaman', 3, 5.5, 'A', 4], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
+  { name: 'Hot Chip Heist', groups: [['gull', 10, 0.9, 'A', 0], ['pukeko', 3, 2.5, 'A', 3], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
+  { name: 'Swooping Season', groups: [['gull', 10, 1.0, 'A', 0], ['magpie', 4, 2.2, 'A', 2], ['hedgehog', 2, 4.5, 'A', 4], ['raider', 2, 7, 'A', 5], ['mower', 1, 1, 'L', 7]] },
+  { name: '3 AM Pie Run', groups: [['gull', 14, 0.6, 'A', 0], ['pukeko', 4, 2.2, 'A', 2], ['kea', 2, 4.5, 'A', 3], ['magpie', 4, 2.0, 'A', 3], ['shaman', 1, 1, 'A', 5], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
+  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['hedgehog', 3, 4.0, 'A', 3], ['weta', 1, 1, 'A', 6], ['magpie', 4, 2.2, 'A', 4], ['shaman', 2, 7, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
+  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 20, 0.4, 'A', 0], ['pukeko', 5, 1.8, 'A', 2], ['kea', 3, 3.5, 'A', 3], ['magpie', 5, 1.8, 'A', 2], ['shaman', 2, 6, 'A', 3], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
+  { name: 'Long Weekend Traffic', groups: [['gull', 14, 0.6, 'A', 0], ['possum', 5, 2.2, 'A', 2], ['hedgehog', 4, 3.2, 'A', 2], ['weta', 2, 7, 'A', 4], ['magpie', 7, 1.5, 'A', 3], ['shaman', 2, 6, 'A', 4], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
+  { name: 'THE BIG MOW', groups: [['gull', 22, 0.45, 'A', 0], ['pukeko', 6, 1.8, 'A', 2], ['kea', 4, 3.2, 'A', 3], ['hedgehog', 4, 3.5, 'A', 3], ['weta', 2, 8, 'A', 5], ['magpie', 7, 1.6, 'A', 2], ['possum', 6, 2.4, 'A', 3], ['shaman', 3, 5.5, 'A', 4], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
 ];
 export const ECONOMY = { start: 1100, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 5, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6, parWaveSec: 42 };
 export const WAVES_PER_LEVEL = 10;
 // difficulty step for a wave: ramps through each 10-wave level, and each new level starts 7 steps harder
 export const waveDifficulty = (level, wave) => (level - 1) * 7 + wave;
 // RAIN OF CHIPS super: kill points needed to charge it (chip kills don't count), and how long it pours
-export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, shaman: 4, possum: 2, raider: 3, mower: 5, boss: 10 }, windup: 1.2, duration: 4.5 };
+export const CHIPS = { need: 40, points: { gull: 1, magpie: 2, shaman: 4, possum: 2, raider: 3, mower: 5, pukeko: 2, hedgehog: 3, kea: 3, weta: 4, wetaling: 1, boss: 10 }, windup: 1.2, duration: 4.5 };
 export const FEVER = {
   max: 100, duration: 8, maxExt: 4, extPerKill: 0.5, idleDelay: 4, decayPerSec: 8,
   comboGain: 12, yeetGain: 18, hazardGain: 20, critGain: 8,
@@ -249,10 +254,12 @@ export function waveFor(d, rnd, bossWave) {
   }
   while (left > 0) {
     const r = rnd();
-    const type = r < 0.34 ? 'gull' : r < 0.50 ? 'magpie' : r < 0.66 ? 'possum' : r < 0.77 ? 'shaman' : r < 0.89 ? 'raider' : 'mower';
-    const cost = { gull: 1, magpie: 2, possum: 3, shaman: 4, raider: 5, mower: 8 }[type];
-    const count = Math.max(1, Math.min(Math.floor(left / cost), type === 'gull' ? 10 + Math.floor(d / 2) : type === 'magpie' ? 6 + Math.floor(d / 3) : type === 'possum' ? 4 + Math.floor(d / 4) : type === 'shaman' ? 2 + Math.floor(d / 6) : type === 'raider' ? 3 + Math.floor(d / 4) : 2 + Math.floor(d / 6)));
-    groups.push([type, count, type === 'gull' ? 0.45 : type === 'magpie' ? 1.5 : type === 'possum' ? 2.2 : type === 'shaman' ? 4.5 : type === 'raider' ? 4.2 : 3.6, 'A', t]);
+    const type = r < 0.24 ? 'gull' : r < 0.35 ? 'pukeko' : r < 0.45 ? 'magpie' : r < 0.54 ? 'kea' : r < 0.64 ? 'possum' : r < 0.74 ? 'hedgehog' : r < 0.82 ? 'shaman' : r < 0.90 ? 'raider' : r < 0.95 ? 'weta' : 'mower';
+    const cost = { gull: 1, pukeko: 2, magpie: 2, kea: 3, possum: 3, hedgehog: 3, shaman: 4, raider: 5, weta: 5, mower: 8 }[type];
+    const maxC = { gull: 10 + Math.floor(d / 2), pukeko: 6 + Math.floor(d / 3), magpie: 6 + Math.floor(d / 3), kea: 4 + Math.floor(d / 4), possum: 4 + Math.floor(d / 4), hedgehog: 4 + Math.floor(d / 4), shaman: 2 + Math.floor(d / 6), raider: 3 + Math.floor(d / 4), weta: 2 + Math.floor(d / 5), mower: 2 + Math.floor(d / 6) }[type];
+    const every = { gull: 0.45, pukeko: 1.5, magpie: 1.5, kea: 2.5, possum: 2.2, hedgehog: 2.6, shaman: 4.5, raider: 4.2, weta: 4.8, mower: 3.6 }[type];
+    const count = Math.max(1, Math.min(Math.floor(left / cost), maxC));
+    groups.push([type, count, every, 'A', t]);
     left -= count * cost; t += 2 + rnd() * 4;
   }
   return { name: isBossWave ? 'COUNCIL INSPECTION!' : (names[d % names.length] + (d >= 16 ? ' (Hard Out)' : '')), groups };
