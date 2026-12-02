@@ -398,8 +398,20 @@ export function generateLevel(n, seed) {
     }
     return true;
   };
-  const findClearNear = (tx, tz, pad = 1.0, avoid = []) => {
-    const ok = (cx, cz) => isClearGround(cx, cz, pad) && avoid.every((a) => Math.hypot(cx - a.x, cz - a.z) >= (a.r || 4.5));
+  const noRoofAt = (x, zz, pad = 1.4) => !boxes.some((b) => b.kind === 'roof' && x >= b.min[0] - pad && x <= b.max[0] + pad && zz >= b.min[2] - pad && zz <= b.max[2] + pad);
+  const offRoutes = (x, zz, minD = 2.6) => {
+    for (const r of routes) for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1], abx = b.x - a.x, abz = b.z - a.z, l2 = abx * abx + abz * abz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (zz - a.z) * abz) / l2));
+      if (Math.hypot(a.x + abx * t - x, a.z + abz * t - zz) < minD) return false;
+    }
+    return true;
+  };
+  const findClearNear = (tx, tz, pad = 1.0, avoid = [], opts = null) => {
+    const ok = (cx, cz) => isClearGround(cx, cz, pad)
+      && avoid.every((a) => Math.hypot(cx - a.x, cz - a.z) >= (a.r || 4.5))
+      && (!opts?.noRoof || noRoofAt(cx, cz, pad + 0.6))
+      && (!opts?.offPath || offRoutes(cx, cz, 4.2));
     if (ok(tx, tz)) return { x: tx, z: tz };
     for (let r = 1.5; r <= 18; r += 1.5) {
       for (let a = 0; a < 8; a++) {
@@ -408,7 +420,7 @@ export function generateLevel(n, seed) {
         if (ok(cx, cz)) return { x: cx, z: cz };
       }
     }
-    return { x: tx, z: tz };
+    return null;
   };
 
   const envHazards = [];
@@ -419,37 +431,39 @@ export function generateLevel(n, seed) {
     const kind = hKinds[(i + n + Math.floor(rnd() * 3)) % hKinds.length];
     const side = (rnd() < 0.5 ? 1 : -1) * R(2.2, 3.6);
     const refX = L.pts ? L.pts[Math.floor(L.pts.length / 2)].x : L.lx;
-    const pos = findClearNear(Math.max(A + 2, Math.min(Bx - 2, refX + side)), (L.z0 + L.z1) / 2, 1.2);
+    const pos = findClearNear(Math.max(A + 2, Math.min(Bx - 2, refX + side)), (L.z0 + L.z1) / 2, 1.2) || { x: Math.max(A + 2, Math.min(Bx - 2, refX + side)), z: (L.z0 + L.z1) / 2 };
     envHazards.push({ id: i + 1, kind, x: pos.x, y: 0, z: pos.z, r: 1.55, cd: 0, maxCd: hCds[kind] });
   }
-  const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9);
+  const spawnPt = findClearNear(gx + (gx < (A + Bx) / 2 ? 4 : -4), fz - 3.5, 0.9) || { x: gx, z: goal.z - 2.5 };
   const avoidSpawn = [{ x: spawnPt.x, z: spawnPt.z, r: 5.5 }, { x: gx, z: fz, r: 4.0 }];
   const midYard = (A + Bx) / 2;
-  const northPt = findClearNear(doors[0].x < midYard ? A + 3 : Bx - 3, Z0 + 9, 1.1, avoidSpawn);
-  const southPt = findClearNear(gx < midYard ? Bx - 3 : A + 3, fz - 2.5, 1.1, avoidSpawn);
+  const northPt = findClearNear(doors[0].x < midYard ? A + 3 : Bx - 3, Z0 + 9, 1.1, avoidSpawn) || { x: doors[0].x, z: Z0 + 9 };
+  const southPt = findClearNear(gx < midYard ? Bx - 3 : A + 3, fz - 2.5, 1.1, avoidSpawn) || { x: A + 3, z: fz - 2.5 };
   const midL = lane[Math.floor(lane.length / 2)];
   const midZ = (midL.z0 + midL.z1) / 2;
-  const westPt = findClearNear(A + 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt]);
-  const eastPt = findClearNear(Bx - 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt, westPt]);
+  const westPt = findClearNear(A + 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt]) || { x: A + 2.5, z: midZ };
+  const eastPt = findClearNear(Bx - 2.5, midZ, 1.1, [...avoidSpawn, southPt, northPt, westPt]) || { x: Bx - 2.5, z: midZ };
   const wL1 = lane[Math.max(0, Math.floor(lane.length * 0.3))];
   const wL2 = lane[Math.min(lane.length - 1, Math.max(1, Math.floor(lane.length * 0.7)))];
-  const warp1 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL1.lx + 3.8)), (wL1.z0 + wL1.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt]);
-  const warp2 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL2.lx - 3.8)), (wL2.z0 + wL2.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt, { x: warp1.x, z: warp1.z, r: 6.0 }]);
+  const warp1 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL1.lx + 4.5)), (wL1.z0 + wL1.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt], { offPath: true })
+    || findClearNear(A + 3, fz - 5, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt], { offPath: true });
+  const warp2 = findClearNear(Math.max(A + 2.5, Math.min(Bx - 2.5, wL2.lx - 4.5)), (wL2.z0 + wL2.z1) / 2, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt, ...(warp1 ? [{ x: warp1.x, z: warp1.z, r: 6.0 }] : [])], { offPath: true })
+    || findClearNear(Bx - 3, fz - 5, 1.1, [...avoidSpawn, southPt, northPt, westPt, eastPt, ...(warp1 ? [{ x: warp1.x, z: warp1.z, r: 6.0 }] : [])], { offPath: true });
   const portals = [
     { id: 'A1', kind: 'player', pair: 'A2', color: '#38d8ff', x: southPt.x, y: 0, z: southPt.z, destX: northPt.x, destZ: northPt.z },
     { id: 'A2', kind: 'player', pair: 'A1', color: '#38d8ff', x: northPt.x, y: 0, z: northPt.z, destX: southPt.x, destZ: southPt.z },
     { id: 'B1', kind: 'player', pair: 'B2', color: '#ff9a1a', x: westPt.x, y: 0, z: westPt.z, destX: eastPt.x, destZ: eastPt.z },
     { id: 'B2', kind: 'player', pair: 'B1', color: '#ff9a1a', x: eastPt.x, y: 0, z: eastPt.z, destX: westPt.x, destZ: westPt.z },
-    { id: 'W1', kind: 'warp', color: '#c44dff', x: warp1.x, y: 0, z: warp1.z, destX: doors[0].x, destZ: Z0 + 9 },
-    { id: 'W2', kind: 'warp', color: '#c44dff', x: warp2.x, y: 0, z: warp2.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 },
   ];
+  if (warp1) portals.push({ id: 'W1', kind: 'warp', color: '#c44dff', x: warp1.x, y: 0, z: warp1.z, destX: doors[0].x, destZ: Z0 + 9 });
+  if (warp2) portals.push({ id: 'W2', kind: 'warp', color: '#c44dff', x: warp2.x, y: 0, z: warp2.z, destX: doors[doors.length - 1].x, destZ: Z0 + 9 });
   const bouncePads = [];
   for (let i = 0; i < lane.length && bouncePads.length < 4; i++) {
     const L = lane[i];
     if (L.type === 'OVERPASS' || L.type === 'CARPORT' || L.type === 'SPLIT' || L.type === 'HIGH_BRIDGE' || i % 2 === 0) {
       const side = (i % 2 ? 1 : -1) * 4.2;
-      const bp = findClearNear(Math.max(A + 2, Math.min(Bx - 2, L.lx + side)), L.z0 + 2.5, 1.1);
-      bouncePads.push({ id: bouncePads.length + 1, x: bp.x, y: 0, z: bp.z, vy: 13.5 });
+      const bp = findClearNear(Math.max(A + 2, Math.min(Bx - 2, L.lx + side)), L.z0 + 2.5, 1.1, [], { noRoof: true });
+      if (bp) bouncePads.push({ id: bouncePads.length + 1, x: bp.x, y: 0, z: bp.z, vy: 13.5 });
     }
   }
   const BIOMES = {

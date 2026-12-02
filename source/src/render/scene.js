@@ -385,16 +385,27 @@ export function createScene(canvas) {
       const warnRing = add(new RingGeometry(1.15, 1.45, 24), new MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.48, side: DoubleSide, depthWrite: false }), 0, 0.04, 0, { parent: g, rx: -Math.PI / 2, cast: false });
       const activeGroup = new Group(); g.add(activeGroup);
       if (hz.kind === 'bbq') {
-        add(new CylinderGeometry(0.32, 0.34, 0.78, 12), std({ color: '#d82820', roughness: 0.4, metalness: 0.35 }), 0, 0.4, 0, { parent: activeGroup });
-        add(new CylinderGeometry(0.16, 0.16, 0.16, 10), M.steel, 0, 0.85, 0, { parent: activeGroup, cast: false });
-        add(new BoxGeometry(0.56, 0.06, 0.4), M.dark, 0, 0.96, 0, { parent: activeGroup, cast: false });
+        // 4-legged Kiwi hooded BBQ + red propane gas bottle + clear "GAS BBQ" sign
+        for (const sx of [-0.42, 0.42]) for (const sz of [-0.26, 0.26]) add(new CylinderGeometry(0.035, 0.035, 0.72, 6), M.steel, sx, 0.36, sz, { parent: activeGroup, cast: false });
+        add(new BoxGeometry(1.0, 0.22, 0.62), M.black, 0, 0.78, 0, { parent: activeGroup });
+        add(new BoxGeometry(0.9, 0.04, 0.52), std({ color: '#ff5a1a', emissive: '#cc2800', emissiveIntensity: 0.7 }), 0, 0.9, 0, { parent: activeGroup, cast: false });
+        add(new CylinderGeometry(0.2, 0.22, 0.52, 12), std({ color: '#d82820', roughness: 0.4 }), -0.72, 0.26, 0, { parent: activeGroup });
+        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['GAS BBQ', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7 }), 0, 1.32, 0, { parent: activeGroup, cast: false });
       } else if (hz.kind === 'wasp') {
-        add(new CylinderGeometry(0.08, 0.1, 1.9, 8), M.planksDark, 0, 0.95, 0, { parent: activeGroup });
-        add(new BoxGeometry(0.7, 0.08, 0.08), M.planksDark, 0.25, 1.85, 0, { parent: activeGroup, cast: false });
-        add(new SphereGeometry(0.34, 12, 10), std({ color: '#d8b46a', roughness: 0.9 }), 0.45, 1.55, 0, { parent: activeGroup, sy: 1.25 });
+        // Timber post + yellow-black striped wasp nest + hovering wasps + "WASPS!" sign
+        add(new CylinderGeometry(0.07, 0.09, 1.85, 8), M.planksDark, 0, 0.92, 0, { parent: activeGroup });
+        add(new BoxGeometry(0.62, 0.07, 0.07), M.planksDark, 0.22, 1.8, 0, { parent: activeGroup, cast: false });
+        add(new SphereGeometry(0.32, 12, 10), std({ color: '#e6b830', roughness: 0.8 }), 0.42, 1.48, 0, { parent: activeGroup, sy: 1.3 });
+        add(new TorusGeometry(0.31, 0.04, 6, 16), M.black, 0.42, 1.48, 0, { parent: activeGroup, rx: Math.PI / 2, cast: false });
+        add(new PlaneGeometry(0.85, 0.36), std({ map: TEX.sign(['WASPS!', 'SHOOT ME'], '#ffd21f', '#111'), roughness: 0.7 }), 0, 2.05, 0, { parent: activeGroup, cast: false });
       } else {
-        add(new CylinderGeometry(0.12, 0.14, 1.6, 8), M.planksDark, -0.7, 0.2, 0, { parent: activeGroup, rz: 1.28 });
-        add(new CircleGeometry(1.1, 20), new MeshBasicMaterial({ color: '#38d8ff', transparent: true, opacity: 0.55, depthWrite: false }), 0, 0.03, 0, { parent: activeGroup, rx: -Math.PI / 2, cast: false });
+        // High-voltage yellow/black transformer box + insulators + glowing zap pool + "ZAP! 240V" sign
+        add(new BoxGeometry(0.75, 0.95, 0.55), std({ color: '#f2c41f', roughness: 0.45 }), 0, 0.48, 0, { parent: activeGroup });
+        add(new BoxGeometry(0.77, 0.14, 0.57), M.black, 0, 0.2, 0, { parent: activeGroup, cast: false });
+        add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, -0.2, 1.05, 0, { parent: activeGroup, cast: false });
+        add(new CylinderGeometry(0.06, 0.08, 0.22, 8), M.steel, 0.2, 1.05, 0, { parent: activeGroup, cast: false });
+        add(new CircleGeometry(1.1, 20), new MeshBasicMaterial({ color: '#38d8ff', transparent: true, opacity: 0.5, depthWrite: false }), 0, 0.03, 0, { parent: activeGroup, rx: -Math.PI / 2, cast: false });
+        add(new PlaneGeometry(0.95, 0.38), std({ map: TEX.sign(['ZAP! 240V', 'SHOOT ME'], '#38d8ff', '#111'), roughness: 0.7 }), 0, 1.4, 0, { parent: activeGroup, cast: false });
       }
       envHazardMeshes.set(hz.id, { activeGroup, warnRing });
     }

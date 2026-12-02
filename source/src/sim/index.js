@@ -626,6 +626,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     P.prevX = P.x; P.prevY = P.y; P.prevZ = P.z; P.prevYaw = P.yaw;
     P.fireCd -= h; P.dashCd -= h; P.faceAimT -= h;
     P.portalCd = Math.max(0, (P.portalCd || 0) - h);
+    P.warpTipCd = Math.max(0, (P.warpTipCd || 0) - h);
     P.bounceCd = Math.max(0, (P.bounceCd || 0) - h);
     P.slowT = Math.max(0, (P.slowT || 0) - h);
     P.ankleBiteT = Math.max(0, (P.ankleBiteT || 0) - h);
@@ -690,10 +691,14 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         }
       }
     }
-    if (!frozen && P.portalCd <= 0 && S.portals) {
-      for (const p of S.portals) {
-        if (p.kind !== 'player') continue;
-        if (Math.hypot(P.x - p.x, P.z - p.z) < 1.35 && Math.abs(P.y - p.y) < 1.5) {
+    if (!frozen && S.layout.portals) {
+      for (const p of S.layout.portals) {
+        if (Math.hypot(P.x - p.x, P.z - p.z) >= 1.35 || Math.abs(P.y - p.y) >= 1.5) continue;
+        if (p.kind === 'warp') {
+          if (P.warpTipCd <= 0) { P.warpTipCd = 5.0; ev('msg', { text: 'Purple Pest Warp — knock pests in to send them back to start!', small: true }); }
+          continue;
+        }
+        if (P.portalCd <= 0 && p.kind === 'player') {
           const ny = Math.max(0, heightAt(p.destX, p.destZ, 4, 0.7));
           const ox = P.x, oy = P.y, oz = P.z;
           P.x = P.prevX = p.destX; P.z = P.prevZ = p.destZ; P.y = P.prevY = ny;
@@ -1581,16 +1586,16 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
             triggerEnvHazard(hz);
           }
         }
-        if (!e.dead && e.warpCd <= 0 && !D.boss && S.portals) {
-          for (const p of S.portals) {
-            if (p.kind !== 'warp') continue;
-            if (Math.hypot(e.x - p.x, e.z - p.z) < 1.45 && Math.abs(e.y - p.y) < 1.8) {
-              const ox = e.x, oy = e.y, oz = e.z;
-              e.x = p.destX; e.z = p.destZ; e.y = 0.2; e.wp = 0; e.warpCd = 6.0;
-              tag(e, 'portal');
-              ev('portal', { who: 'pest', id: e.id, x: ox, y: oy, z: oz, tx: e.x, ty: e.y, tz: e.z, color: p.color });
-              break;
-            }
+      }
+      if (!e.dead && e.warpCd <= 0 && !D.boss && S.layout.portals) {
+        for (const p of S.layout.portals) {
+          if (p.kind !== 'warp') continue;
+          if (Math.hypot(e.x - p.x, e.z - p.z) < 1.3 && Math.abs(e.y - p.y) < 1.8) {
+            const ox = e.x, oy = e.y, oz = e.z;
+            e.x = p.destX; e.z = p.destZ; e.y = 0.2; e.wp = 0; e.warpCd = 15.0;
+            tag(e, 'portal');
+            ev('portal', { who: 'pest', id: e.id, x: ox, y: oy, z: oz, tx: e.x, ty: e.y, tz: e.z, color: p.color });
+            break;
           }
         }
       }
