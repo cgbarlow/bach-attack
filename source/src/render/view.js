@@ -1411,6 +1411,15 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
           hud.splat();
           if (floaters-- > 0) hud.floater('WIPER SLAP!', 'bad', e.x, e.y + 0.6, e.z);
           break;
+        case 'knifeThrow':
+          audio.play('squawk', null, 0.1);
+          if (floaters-- > 0) hud.floater('BUTTER KNIFE MISSILE!', 'bad', e.x, e.y + 1.4, e.z);
+          break;
+        case 'knifeHit':
+          audio.play('impact', null, 0.1);
+          fx.emit(e.x, e.y, e.z, 14, { color: ['#ff4b3e', '#e6eef5', '#ffd21f'], speed: 5, up: 2, life: 0.45, size: 0.18, gravity: 6 });
+          if (floaters-- > 0) hud.floater('BUTTERED!', 'bad', e.x, e.y + 0.7, e.z);
+          break;
         case 'wetaKick':
           audio.play('impact', null, 0.08);
           if (floaters-- > 0) hud.floater('SPIKED KICK!', 'bad', e.x, e.y + 1.2, e.z);

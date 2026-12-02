@@ -923,6 +923,9 @@ export function makeKea() {
   const head = pivot(body, 0, 0.66, -0.24);
   part(head, G('keaHead', () => new SphereGeometry(0.16, 14, 10)), olive, 0, 0, 0);
   part(head, G('keaBeak', () => new ConeGeometry(0.055, 0.2, 8)), dark, 0, -0.04, -0.18, { rx: -Math.PI / 2 - 0.35 });
+  // Stolen shiny butter knife clenched in beak
+  part(head, G('keaKnifeBlade', () => new BoxGeometry(0.28, 0.045, 0.015)), steel, -0.06, -0.05, -0.22, { rz: 0.14, cast: false });
+  part(head, G('keaKnifeHandle', () => new BoxGeometry(0.14, 0.055, 0.028)), M('#e8e4d8', { roughness: 0.4 }), 0.14, -0.03, -0.22, { rz: 0.14, cast: false });
   const legs = [];
   for (const s of [-1, 1]) { const l = pivot(body, s * 0.1, 0.26, 0.04); part(l, G('keaFoot', () => new CylinderGeometry(0.02, 0.02, 0.22, 6)), dark, 0, -0.1, 0); legs.push(l); }
   // Stolen rubber windscreen wiper blade (left claw) + silver spanner (right claw)

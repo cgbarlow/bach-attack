@@ -391,7 +391,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       gravyT: 0, gravyRootT: 0, gravyImmT: 0, gravyTickT: 0, chewCd: 0, shockCd: D.shockCd ? D.shockCd * 0.5 : 0, shockWind: 0, ticketCd: D.ticketCd ? D.ticketCd * 0.55 : 0, demolishCd: D.demolishCd ? D.demolishCd * 0.65 : 0,
       orbitDir: rng() < 0.5 ? 1 : -1, orbitR: 4.5 + rng() * 1.8, orbitT: 1.6 + rng() * 2.0, orbitAng: rng() * Math.PI * 2, circleT: 0,
       chewTrapId: 0, chewTrapT: 0, trapChewCd: 0, chewTried: type === 'mower' ? new Set() : null,
-      vaultCd: 0, curledT: 0, sabotageCd: 1.5 + rng(),
+      vaultCd: 0, curledT: 0, sabotageCd: 1.5 + rng(), knifeCd: 2.0 + rng() * 1.5,
     };
     if (D.flyer && !opts) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -1365,6 +1365,15 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       }
       if (D.saboteur) {
         e.sabotageCd = Math.max(0, (e.sabotageCd || 0) - h);
+        e.knifeCd = Math.max(0, (e.knifeCd || 0) - h);
+        if (e.knifeCd <= 0 && !P.dead && e.stunT <= 0 && e.gravyRootT <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 26) {
+          e.knifeCd = 4.2 + rng() * 1.2;
+          const ox = e.x, oy = e.y + 0.6, oz = e.z;
+          const dx0 = P.x - ox, dy0 = P.y + 1.1 - oy, dz0 = P.z - oz, l = Math.hypot(dx0, dy0, dz0) || 1;
+          const spd = 12.5;
+          S.cones.push({ x: ox, y: oy, z: oz, vx: (dx0 / l) * spd, vy: (dy0 / l) * spd, vz: (dz0 / l) * spd, g: 0, trapId: 0, life: 4.5, kind: 'knife' });
+          ev('knifeThrow', { id: e.id, x: ox, y: oy, z: oz });
+        }
         // Shrapnel pickpocket: swoop onto uncollected coins
         for (const p of S.pickups) {
           if (p.dead) continue;
@@ -1932,11 +1941,25 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
 
     const P = S.player;
     for (const c of S.cones) {
-      c.life -= h; c.vy -= c.g * h;
+      c.life -= h;
+      if (c.kind === 'knife' && !P.dead) {
+        const dx0 = P.x - c.x, dy0 = P.y + 1.1 - c.y, dz0 = P.z - c.z, l = Math.hypot(dx0, dy0, dz0) || 1;
+        const spd = 12.5, turn = Math.min(1, 3.2 * h);
+        c.vx += ((dx0 / l) * spd - c.vx) * turn;
+        c.vy += ((dy0 / l) * spd - c.vy) * turn;
+        c.vz += ((dz0 / l) * spd - c.vz) * turn;
+      } else c.vy -= c.g * h;
       c.x += c.vx * h; c.y += c.vy * h; c.z += c.vz * h;
       const hitR = c.kind === 'demolish' ? 1.1 : 0.9;
       if (!P.dead && Math.hypot(P.x - c.x, P.y + 1.3 - c.y, P.z - c.z) < hitR) {
         c.dead = true;
+        if (c.kind === 'knife') {
+          hurtPlayer(11, c.x, c.z);
+          const kd = Math.hypot(P.x - c.x, P.z - c.z) || 1;
+          P.vx += ((P.x - c.x) / kd) * 5; P.vz += ((P.z - c.z) / kd) * 5;
+          ev('knifeHit', { x: c.x, y: c.y, z: c.z });
+          continue;
+        }
         if (c.kind === 'poop') { hurtPlayer(2, c.x, c.z); ev('splat', { x: c.x, y: c.y, z: c.z }); continue; }
         if (c.kind === 'ticket') { hurtPlayer(ENEMIES.boss.ticketDmg || 6, c.x, c.z); P.slowT = Math.max(P.slowT || 0, 2.5); ev('redTape', { x: c.x, y: c.y, z: c.z }); continue; }
         if (c.kind === 'demolish') {
