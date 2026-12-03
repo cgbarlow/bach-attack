@@ -6,7 +6,7 @@ const LOOK_SENS = 1.4;
 const CAM_PAN_SPEED = 11.5; // continuous pan speed when holding the camera pad near its rim
 const DEADZONE = 0.12;
 
-export function createTouchControls({ uiRoot, input, params, getBuild, onFullscreen }) {
+export function createTouchControls({ uiRoot, input, params, getBuild, onFullscreen, onLandscape }) {
   const q = (s) => uiRoot.querySelector(s);
   const layer = q('[data-bind="touchLayer"]');
   const lookEl = q('[data-bind="touchLook"]');
@@ -194,6 +194,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
         setHudMin(!hudMin);
       } else if (act === 'fullscreen') {
         onFullscreen && onFullscreen();
+      } else if (act === 'landscape') {
+        onLandscape && onLandscape();
       } else if (tapMap[act]) {
         input.press(tapMap[act]);
       }

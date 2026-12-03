@@ -334,12 +334,17 @@ export function createHUD(root) {
   }
 
   const tbFs = root.querySelector('.tb-fs');
+  const tbLand = root.querySelector('.tb-land');
   function setFullscreen(on) {
     const label = on ? 'On' : 'Off';
     set('fsTitleState', label);
     set('fsPauseState', label);
     if (tbFs) tbFs.classList.toggle('on', !!on);
   }
+  function setLandscape(on) {
+    set('landState', on ? 'On' : 'Off');
+    if (tbLand) tbLand.classList.toggle('on', !!on);
+  }
 
-  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, setFullscreen, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
+  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, setFullscreen, setLandscape, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
 }

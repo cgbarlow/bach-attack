@@ -1,8 +1,18 @@
-// Cross-device fullscreen controller with webkit prefix, iOS standalone/PWA fallback,
-// and Keyboard Lock ('Escape') so desktop Esc pauses instead of immediately dropping fullscreen.
-export function createFullscreen({ onChange, onUnsupported } = {}) {
+// Cross-device fullscreen + mobile landscape orientation controller with webkit prefix,
+// iOS standalone/PWA fallback, and Keyboard Lock ('Escape') so desktop Esc pauses instead of dropping fullscreen.
+const LAND_KEY = 'bach.landscape';
+
+export function createFullscreen({ onChange, onUnsupported, onLandscapeChange } = {}) {
   const doc = document;
   const el = doc.documentElement;
+  let landscapePref = (() => {
+    try {
+      const v = localStorage.getItem(LAND_KEY);
+      if (v === '1') return true;
+      if (v === '0') return false;
+    } catch {}
+    return 'ontouchstart' in window || navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  })();
 
   const isStandalone = () =>
     (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
@@ -12,6 +22,19 @@ export function createFullscreen({ onChange, onUnsupported } = {}) {
     !!((doc.fullscreenEnabled || doc.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
 
   const isActive = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement || isStandalone());
+
+  const canLockOrientation = () => !!(typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function');
+
+  async function lockLandscape() {
+    if (!canLockOrientation()) return false;
+    try { await screen.orientation.lock('landscape'); return true; } catch { return false; }
+  }
+
+  function unlockOrientation() {
+    if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+      try { screen.orientation.unlock(); } catch {}
+    }
+  }
 
   async function lockEscape() {
     if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
@@ -41,6 +64,7 @@ export function createFullscreen({ onChange, onUnsupported } = {}) {
       } else if (el.webkitRequestFullscreen) {
         el.webkitRequestFullscreen();
       }
+      if (landscapePref) await lockLandscape();
       return true;
     } catch {
       onUnsupported && onUnsupported('blocked');
@@ -50,6 +74,7 @@ export function createFullscreen({ onChange, onUnsupported } = {}) {
 
   async function exit() {
     unlockEscape();
+    unlockOrientation();
     try {
       if (doc.fullscreenElement && doc.exitFullscreen) await doc.exitFullscreen();
       else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) doc.webkitExitFullscreen();
@@ -61,10 +86,34 @@ export function createFullscreen({ onChange, onUnsupported } = {}) {
     return enter();
   }
 
+  async function setLandscape(on) {
+    landscapePref = !!on;
+    try { localStorage.setItem(LAND_KEY, landscapePref ? '1' : '0'); } catch {}
+    onLandscapeChange && onLandscapeChange(landscapePref);
+    if (!landscapePref) {
+      unlockOrientation();
+      return { ok: true, locked: false };
+    }
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement && !isStandalone() && isSupported()) {
+      await enter();
+    }
+    const locked = await lockLandscape();
+    return { ok: locked, locked };
+  }
+
+  function toggleLandscape() {
+    return setLandscape(!landscapePref);
+  }
+
   function handleChange() {
     const active = isActive();
-    if (doc.fullscreenElement || doc.webkitFullscreenElement) lockEscape();
-    else unlockEscape();
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      lockEscape();
+      if (landscapePref) lockLandscape();
+    } else {
+      unlockEscape();
+      if (!isStandalone()) unlockOrientation();
+    }
     onChange && onChange(active);
   }
 
@@ -75,8 +124,12 @@ export function createFullscreen({ onChange, onUnsupported } = {}) {
     get active() { return isActive(); },
     get supported() { return isSupported(); },
     get standalone() { return isStandalone(); },
+    get landscape() { return landscapePref; },
+    get canLockOrientation() { return canLockOrientation(); },
     enter,
     exit,
     toggle,
+    setLandscape,
+    toggleLandscape,
   };
 }

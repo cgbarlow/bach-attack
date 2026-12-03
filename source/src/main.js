@@ -49,13 +49,23 @@ const fullscreen = createFullscreen({
     post.resize();
     hud.setFullscreen(active);
   },
+  onLandscapeChange: (on) => {
+    hud.setLandscape(on);
+  },
   onUnsupported: (why) => {
     if (why === 'standalone') hud.toast('Already running in fullscreen mode');
     else if (why === 'ios') hud.toast('Tap Share → Add to Home Screen for fullscreen');
     else hud.toast('Fullscreen blocked by browser');
   },
 });
-const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle() });
+async function toggleLandscapeMode() {
+  const res = await fullscreen.toggleLandscape();
+  if (!fullscreen.landscape) { hud.toast('Landscape Lock: Off'); return; }
+  if (res.locked) hud.toast('Landscape Mode: Locked');
+  else if (window.innerWidth < window.innerHeight) hud.toast('Rotate your device sideways for landscape mode');
+  else hud.toast('Landscape Lock: On (active in fullscreen)');
+}
+const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle(), onLandscape: toggleLandscapeMode });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
@@ -176,6 +186,7 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'touch') touch.setEnabled(!touch.enabled);
   else if (a === 'hudmin') touch.setHudMin(!touch.hudMin);
   else if (a === 'fullscreen') fullscreen.toggle();
+  else if (a === 'landscape') toggleLandscapeMode();
   else if (a === 'invy') toggleInvertY();
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
@@ -339,6 +350,7 @@ audio.titleMusic(); // starts on the first click/key (browser autoplay rules)
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot').remove(), 500);
 hud.setFullscreen(fullscreen.active);
+hud.setLandscape(fullscreen.landscape);
 uiRoot.classList.toggle('fs-on', fullscreen.active);
 window.__game = { sim, input, touch, gamepad, fullscreen, ctl, view, audio, commentator, get state() { return state; }, get invertY() { return invertY; }, toggleInvertY, startGame, restart, pause, resume, camera };
 if (params.get('autostart')) startGame();

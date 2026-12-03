@@ -194,8 +194,8 @@ button { font-family: inherit; }
 .tb.active { transform: scale(.92); background: rgba(255, 255, 255, .28); }
 .tb.cd { opacity: .45; }
 
-.tb-pause, .tb-hud, .tb-fs { width: 40px; height: 40px; font-size: 16px; }
-.tb-hud.on, .tb-fs.on { background: var(--accent2); color: #0b1a24; border-color: #fff; }
+.tb-pause, .tb-hud, .tb-fs, .tb-land { width: 40px; height: 40px; font-size: 16px; }
+.tb-hud.on, .tb-fs.on, .tb-land.on { background: var(--accent2); color: #0b1a24; border-color: #fff; }
 .tb-wave { width: auto; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(77, 255, 122, .88); color: #102014;
   border-color: #fff; font-size: 12px; white-space: nowrap; }
 
@@ -351,4 +351,8 @@ button { font-family: inherit; }
   .menu { gap: 7px; }
   .btn { padding: 8px 16px; font-size: 15px; }
   .btn-primary { font-size: 19px; }
+  .ui.touch-on .wave-panel { max-width: 190px; padding: 5px 8px; }
+  .ui.touch-on .res-panel { max-width: 175px; padding: 5px 8px; }
+  .ui.touch-on .player-panel { top: 88px; }
+  .ui.touch-on .chip-gauge { top: 76px; right: max(10px, env(safe-area-inset-right)); transform: scale(0.5); transform-origin: top right; }
 }
