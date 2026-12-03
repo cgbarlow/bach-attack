@@ -102,6 +102,8 @@ export function createFullscreen({ onChange, onUnsupported, onLandscapeChange } 
   }
 
   function toggleLandscape() {
+    // If landscapePref is on but we aren't fullscreen/landscape yet, activate it instead of turning it off
+    if (landscapePref && !isActive() && isSupported()) return setLandscape(true);
     return setLandscape(!landscapePref);
   }
 

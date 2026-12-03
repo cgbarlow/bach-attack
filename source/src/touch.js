@@ -177,6 +177,15 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
   };
 
   for (const [act, btn] of Object.entries(btns)) {
+    if (act === 'fullscreen' || act === 'landscape') {
+      btn.addEventListener('click', (e) => {
+        if (!enabled || !input.enabled) return;
+        e.preventDefault(); e.stopPropagation();
+        if (act === 'fullscreen') onFullscreen && onFullscreen();
+        else onLandscape && onLandscape();
+      });
+      continue;
+    }
     btn.addEventListener('pointerdown', (e) => {
       if (!enabled || !input.enabled) return;
       e.preventDefault(); e.stopPropagation();
@@ -192,10 +201,6 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
         else { ltHeld = true; input.touchAlt = true; input.press('Mouse2'); if (input.touchFire) input.press('KeyF'); }
       } else if (act === 'hud') {
         setHudMin(!hudMin);
-      } else if (act === 'fullscreen') {
-        onFullscreen && onFullscreen();
-      } else if (act === 'landscape') {
-        onLandscape && onLandscape();
       } else if (tapMap[act]) {
         input.press(tapMap[act]);
       }

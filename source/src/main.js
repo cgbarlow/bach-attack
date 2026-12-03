@@ -97,6 +97,7 @@ function startGame() {
   audio.init();
   audio.levelMusic();
   setState('playing');
+  if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
 }
 let pausedAt = 0;
@@ -110,6 +111,7 @@ function resume() {
   if (state !== 'paused' || performance.now() - pausedAt < 450) return;
   audio.init();
   setState('playing');
+  if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
 }
 let wbReturn = 'title', lastRunRes = null;
@@ -123,6 +125,7 @@ function startMode(mode) {
   audio.init();
   audio.levelMusic();
   setState('playing');
+  if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
   if (mode === 'daily') hud.banner(`DAILY CHALLENGE · ${dateKey()}`, 'Same maze for everyone today — one shot at glory!', '#3fd0ff');
   else if (mode === 'endless') hud.banner('ENDLESS SURVIVAL', 'Waves never stop — dairy restocks every 10 waves!', '#ffd21f');
@@ -133,6 +136,7 @@ function pickBoon(idx) {
   sim.chooseBoon(idx);
   audio.init(); audio.play('combo', 2, 0.05);
   setState('playing');
+  if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
 }
 function restart() {
@@ -145,6 +149,7 @@ function restart() {
   audio.init();
   audio.levelMusic();
   setState('playing');
+  if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
   hud.banner('BUILD YOUR DEFENCES', 'Press B or 1–9 to place traps · G to send the first wave', '#ffd21f');
 }
