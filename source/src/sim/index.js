@@ -392,6 +392,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       orbitDir: rng() < 0.5 ? 1 : -1, orbitR: 4.5 + rng() * 1.8, orbitT: 1.6 + rng() * 2.0, orbitAng: rng() * Math.PI * 2, circleT: 0,
       chewTrapId: 0, chewTrapT: 0, trapChewCd: 0, chewTried: type === 'mower' ? new Set() : null,
       vaultCd: 0, curledT: 0, sabotageCd: 1.5 + rng(), knifeCd: 2.0 + rng() * 1.5,
+      warpTarget: null, warpRolled: false, warpSeekT: 0,
     };
     if (D.flyer && !opts) { e.y = D.flyY || 2.2; e.onGround = false; }
     e.start = { x: e.x, z: e.z };
@@ -1254,6 +1255,23 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const la = Math.min(1, Math.max(0, tt) + 2.5 / Math.sqrt(L2));
         tx = e.wp === last && la >= 1 ? B.x : A.x + abx * la; tz = e.wp === last && la >= 1 ? B.z : A.z + abz * la;
       }
+      // ---- enemies randomly choose to use nearby purple warp portals
+      if (!D.boss && e.warpCd <= 0 && S.layout.portals && S.layout.portals.length) {
+        if (e.warpTarget) {
+          e.warpSeekT -= h;
+          if (e.warpSeekT <= 0) e.warpTarget = null;
+          else { tx = e.warpTarget.x; tz = e.warpTarget.z; }
+        } else if (!e.warpRolled) {
+          for (const p of S.layout.portals) {
+            if (p.kind !== 'warp') continue;
+            if (Math.hypot(e.x - p.x, e.z - p.z) < 14) {
+              e.warpRolled = true;
+              if (rng() < 0.32) { e.warpTarget = p; e.warpSeekT = 5.0; tx = p.x; tz = p.z; }
+              break;
+            }
+          }
+        }
+      }
       // ---- Shaggy Shaman: escort nearest non-shaman squad from above, or dive over Bazza when close
       if (e.type === 'shaman') {
         let escort = null, bd = 26;
@@ -1617,9 +1635,10 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (!e.dead && e.warpCd <= 0 && !D.boss && S.layout.portals) {
         for (const p of S.layout.portals) {
           if (p.kind !== 'warp') continue;
-          if (Math.hypot(e.x - p.x, e.z - p.z) < 1.3 && Math.abs(e.y - p.y) < 1.8) {
+          if (Math.hypot(e.x - p.x, e.z - p.z) < 1.3 && Math.abs(e.y - p.y) < 2.6) {
             const ox = e.x, oy = e.y, oz = e.z;
-            e.x = p.destX; e.z = p.destZ; e.y = 0.2; e.wp = 0; e.warpCd = 15.0;
+            e.x = p.destX; e.z = p.destZ; e.y = D.flyer ? (D.flyY || 2.0) : 0.2; e.wp = 0; e.warpCd = 15.0;
+            e.warpTarget = null; e.warpSeekT = 0;
             tag(e, 'portal');
             ev('portal', { who: 'pest', id: e.id, x: ox, y: oy, z: oz, tx: e.x, ty: e.y, tz: e.z, color: p.color });
             break;

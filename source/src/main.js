@@ -18,6 +18,7 @@ import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
 import { createFullscreen } from './fullscreen.js';
+import { createHaptics } from './haptics.js';
 import { CAMERA, TRAPS, WORKBENCH_PERKS, OUTFITS } from './contracts.js';
 import { loadMeta, saveMeta, dailySeed, dateKey, checkAchievements, finalizeRun, shareText, outfitUnlocked } from './meta.js';
 
@@ -66,6 +67,7 @@ async function toggleLandscapeMode() {
   else hud.toast('Landscape Lock: On (active in fullscreen)');
 }
 const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle(), onLandscape: toggleLandscapeMode, onPause: pause });
+const haptics = createHaptics({ onChange: (on) => hud.setVibrate(on) });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
@@ -194,6 +196,7 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'hudmin') touch.setHudMin(!touch.hudMin);
   else if (a === 'fullscreen') fullscreen.toggle();
   else if (a === 'landscape') toggleLandscapeMode();
+  else if (a === 'vibrate') hud.toast(haptics.toggle() ? 'Vibration: On' : 'Vibration: Off');
   else if (a === 'invy') toggleInvertY();
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
@@ -304,6 +307,10 @@ function frame(dt) {
   view.handle(events, S);
   for (const e of events) commentator.onEvent(e, S.t); // game time, so bursts respect slow-mo and frame rate
   for (const e of events) {
+    if (e.type === 'playerHurt' || e.type === 'splat') haptics.pulse([45, 25, 45]);
+    else if (e.type === 'chipsStart') haptics.pulse([25, 25, 50]);
+    else if (e.type === 'shoot') haptics.pulse(10);
+    else if (e.type === 'yeet' || e.type === 'kill') haptics.pulse(16);
     if (e.type === 'lost') { overTimer = 1.6; audio.play('lose'); lastRunRes = finalizeRun(meta, S); hud.gameOver(S, lastRunRes); hud.renderTitle(meta); hud.renderWorkbench(meta); }
     if (e.type === 'levelClear') {
       meta.tinnies += e.tinnies || 1;
@@ -358,7 +365,8 @@ document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot').remove(), 500);
 hud.setFullscreen(fullscreen.active);
 hud.setLandscape(fullscreen.landscape);
+hud.setVibrate(haptics.enabled);
 uiRoot.classList.toggle('fs-on', fullscreen.active);
-window.__game = { sim, input, touch, gamepad, fullscreen, ctl, view, audio, commentator, get state() { return state; }, get invertY() { return invertY; }, toggleInvertY, startGame, restart, pause, resume, camera };
+window.__game = { sim, input, touch, gamepad, fullscreen, haptics, ctl, view, audio, commentator, get state() { return state; }, get invertY() { return invertY; }, toggleInvertY, startGame, restart, pause, resume, camera };
 if (params.get('autostart')) startGame();
 requestAnimationFrame(loop);

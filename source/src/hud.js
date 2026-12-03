@@ -345,6 +345,9 @@ export function createHUD(root) {
     set('landState', on ? 'On' : 'Off');
     if (tbLand) tbLand.classList.toggle('on', !!on);
   }
+  function setVibrate(on) {
+    set('vibState', on ? 'On' : 'Off');
+  }
 
-  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, setFullscreen, setLandscape, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
+  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, setFullscreen, setLandscape, setVibrate, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
 }
