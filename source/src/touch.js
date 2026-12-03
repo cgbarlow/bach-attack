@@ -6,7 +6,7 @@ const LOOK_SENS = 1.4;
 const CAM_PAN_SPEED = 11.5; // continuous pan speed when holding the camera pad near its rim
 const DEADZONE = 0.12;
 
-export function createTouchControls({ uiRoot, input, params, getBuild }) {
+export function createTouchControls({ uiRoot, input, params, getBuild, onFullscreen }) {
   const q = (s) => uiRoot.querySelector(s);
   const layer = q('[data-bind="touchLayer"]');
   const lookEl = q('[data-bind="touchLook"]');
@@ -192,6 +192,8 @@ export function createTouchControls({ uiRoot, input, params, getBuild }) {
         else { ltHeld = true; input.touchAlt = true; input.press('Mouse2'); if (input.touchFire) input.press('KeyF'); }
       } else if (act === 'hud') {
         setHudMin(!hudMin);
+      } else if (act === 'fullscreen') {
+        onFullscreen && onFullscreen();
       } else if (tapMap[act]) {
         input.press(tapMap[act]);
       }

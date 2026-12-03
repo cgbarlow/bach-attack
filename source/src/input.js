@@ -66,7 +66,7 @@ export function createInput(canvas) {
   });
   document.addEventListener('pointerlockerror', () => lockFailed());
 
-  const prevent = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'Backspace']);
+  const prevent = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'Backspace', 'F11']);
   addEventListener('keydown', (e) => {
     if (prevent.has(e.code)) e.preventDefault();
     if (e.repeat) return;

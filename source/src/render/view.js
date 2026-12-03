@@ -280,7 +280,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
     camera.position.set(o3.x - f.x * cam.dist + sx, o3.y - f.y * cam.dist + sy, o3.z - f.z * cam.dist);
     camera.lookAt(camera.position.x + f.x, camera.position.y + f.y, camera.position.z + f.z);
-    const fov = CAMERA.fov + cam.kick + (S.fever && S.fever.active ? 6 : 0);
+    const baseFov = camera.userData.baseFov || CAMERA.fov;
+    const fov = baseFov + cam.kick + (S.fever && S.fever.active ? 6 : 0);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     player.visible = cam.dist > 0.8 || P.dead;
   }
@@ -291,7 +292,8 @@ export function createView({ scene, camera, fx, audio, hud, onFridgeSteal }) {
     const a = t * 0.08;
     camera.position.set(2 + Math.sin(a) * 30, 17 + Math.sin(a * 0.7) * 3, -1 + Math.cos(a) * 34);
     camera.lookAt(0, 0, 0);
-    if (camera.fov !== CAMERA.fov) { camera.fov = CAMERA.fov; camera.updateProjectionMatrix(); }
+    const baseFov = camera.userData.baseFov || CAMERA.fov;
+    if (camera.fov !== baseFov) { camera.fov = baseFov; camera.updateProjectionMatrix(); }
   }
 
   // ------------------------------------------------------------------ actors

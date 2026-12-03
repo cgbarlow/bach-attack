@@ -636,12 +636,23 @@ export function createScene(canvas) {
     sc.updateProjectionMatrix();
   }
 
+  let lastW = 0, lastH = 0;
   function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    if (w === lastW && h === lastH) return;
+    lastW = w; lastH = h;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const aspect = w / h;
+    camera.aspect = aspect;
+    // Widen vertical FOV slightly on portrait screens so lanes and Bazza stay comfortably framed
+    const baseFov = aspect < 1 ? CAMERA.fov / Math.max(0.66, Math.sqrt(aspect)) : CAMERA.fov;
+    camera.userData.baseFov = baseFov;
+    camera.fov = baseFov;
+    camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 60));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
   resize();
 
   let t = 0, goldK = 0;

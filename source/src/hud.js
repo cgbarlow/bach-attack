@@ -333,5 +333,13 @@ export function createHUD(root) {
     }).join('');
   }
 
-  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
+  const tbFs = root.querySelector('.tb-fs');
+  function setFullscreen(on) {
+    const label = on ? 'On' : 'Off';
+    set('fsTitleState', label);
+    set('fsPauseState', label);
+    if (tbFs) tbFs.classList.toggle('on', !!on);
+  }
+
+  return { show, callout, banner, toast, floater, hurt, update, gameOver, showLevelClear, renderWorkbench, showBoon, renderTitle, renderRecords, speech, splat, commentary, setFullscreen, els, slots, dismissHint() { els.controlHint.classList.toggle('mini'); } };
 }

@@ -17,6 +17,7 @@ import { createGamepad } from './gamepad.js';
 import { createAudio } from './audio.js';
 import { createHUD } from './hud.js';
 import { createCommentator } from './commentator.js';
+import { createFullscreen } from './fullscreen.js';
 import { CAMERA, TRAPS, WORKBENCH_PERKS, OUTFITS } from './contracts.js';
 import { loadMeta, saveMeta, dailySeed, dateKey, checkAchievements, finalizeRun, shareText, outfitUnlocked } from './meta.js';
 
@@ -41,7 +42,20 @@ const hud = createHUD(uiRoot);
 const commentator = createCommentator({ onCall: (name, text) => hud.commentary(text, name) });
 const view = createView({ scene, camera, fx, audio, hud, onFridgeSteal: () => gfx.openFridge() });
 const input = createInput(canvas);
-const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build });
+const fullscreen = createFullscreen({
+  onChange: (active) => {
+    uiRoot.classList.toggle('fs-on', active);
+    gfx.resize();
+    post.resize();
+    hud.setFullscreen(active);
+  },
+  onUnsupported: (why) => {
+    if (why === 'standalone') hud.toast('Already running in fullscreen mode');
+    else if (why === 'ios') hud.toast('Tap Share → Add to Home Screen for fullscreen');
+    else hud.toast('Fullscreen blocked by browser');
+  },
+});
+const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle() });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
@@ -161,6 +175,7 @@ uiRoot.addEventListener('click', (e) => {
   else if (a === 'mode') input.forceMode(input.mode === 'lock' ? 'drag' : 'lock');
   else if (a === 'touch') touch.setEnabled(!touch.enabled);
   else if (a === 'hudmin') touch.setHudMin(!touch.hudMin);
+  else if (a === 'fullscreen') fullscreen.toggle();
   else if (a === 'invy') toggleInvertY();
   else if (a === 'dismissHint') hud.dismissHint();
   else if (a === 'chips' && state === 'playing') cmd.chips = true;
@@ -184,6 +199,7 @@ const ndc = new Vector2();
 const camFwd = new Vector3();
 function handleKeys(inp) {
   const p = inp.pressed;
+  if (p.has('F11')) { fullscreen.toggle(); }
   if (p.has('KeyM')) { audio.init(); audio.toggleMute(); commentator.setMuted(audio.muted); }
   if (p.has('KeyV')) hud.toast(commentator.toggle() ? 'Commentator on' : 'Commentator off');
   if (p.has('KeyN')) { audio.init(); hud.toast(audio.toggleMusic() ? 'Music on — chur' : 'Music off'); }
@@ -322,6 +338,8 @@ hud.show('title');
 audio.titleMusic(); // starts on the first click/key (browser autoplay rules)
 document.getElementById('boot').classList.add('done');
 setTimeout(() => document.getElementById('boot').remove(), 500);
-window.__game = { sim, input, touch, gamepad, ctl, view, audio, commentator, get state() { return state; }, get invertY() { return invertY; }, toggleInvertY, startGame, restart, pause, resume, camera };
+hud.setFullscreen(fullscreen.active);
+uiRoot.classList.toggle('fs-on', fullscreen.active);
+window.__game = { sim, input, touch, gamepad, fullscreen, ctl, view, audio, commentator, get state() { return state; }, get invertY() { return invertY; }, toggleInvertY, startGame, restart, pause, resume, camera };
 if (params.get('autostart')) startGame();
 requestAnimationFrame(loop);
