@@ -1,12 +1,12 @@
 // Android / touch-screen overlay controls: twin-stick look + movement + action buttons.
 // Uses PointerEvents with pointerId tracking so left move stick, right camera pad, look-drag, and buttons work simultaneously.
-import { TRAPS } from './contracts.js';
+import { TRAPS, CHIPS } from './contracts.js';
 
 const LOOK_SENS = 1.4;
 const CAM_PAN_SPEED = 11.5; // continuous pan speed when holding the camera pad near its rim
 const DEADZONE = 0.12;
 
-export function createTouchControls({ uiRoot, input, params, getBuild, onFullscreen, onLandscape }) {
+export function createTouchControls({ uiRoot, input, params, getBuild, onFullscreen, onLandscape, onPause }) {
   const q = (s) => uiRoot.querySelector(s);
   const layer = q('[data-bind="touchLayer"]');
   const lookEl = q('[data-bind="touchLook"]');
@@ -26,7 +26,7 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
   let camPtr = null, camCx = 0, camCy = 0, camMax = 36, camLastX = 0, camLastY = 0;
   const camVec = { x: 0, y: 0 };
   let lookPtr = null, lookX = 0, lookY = 0;
-  let firePtr = null, fireLastX = 0, fireLastY = 0, ltHeld = false;
+  let firePtr = null, fireLastX = 0, fireLastY = 0, ltHeld = false, rtAt = 0, ltAt = 0;
 
   function resetAll() {
     stickPtr = null; camPtr = null; lookPtr = null; firePtr = null; ltHeld = false;
@@ -177,12 +177,14 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
   };
 
   for (const [act, btn] of Object.entries(btns)) {
-    if (act === 'fullscreen' || act === 'landscape') {
+    if (act === 'fullscreen' || act === 'landscape' || act === 'pause') {
       btn.addEventListener('click', (e) => {
         if (!enabled || !input.enabled) return;
         e.preventDefault(); e.stopPropagation();
         if (act === 'fullscreen') onFullscreen && onFullscreen();
-        else onLandscape && onLandscape();
+        else if (act === 'landscape') onLandscape && onLandscape();
+        else if (onPause) onPause();
+        else input.press('KeyP');
       });
       continue;
     }
@@ -191,14 +193,23 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
       e.preventDefault(); e.stopPropagation();
       btn.classList.add('active');
       try { btn.setPointerCapture(e.pointerId); } catch {}
+      const now = performance.now();
       if (act === 'fire') {
         firePtr = e.pointerId;
         fireLastX = e.clientX; fireLastY = e.clientY;
         if (getBuild()) input.press('Mouse0');
-        else { input.touchFire = true; if (ltHeld) input.press('KeyF'); }
+        else {
+          rtAt = now;
+          input.touchFire = true;
+          if (ltHeld || now - ltAt < 140) input.press('KeyF');
+        }
       } else if (act === 'lt') {
         if (getBuild()) input.press('KeyX');
-        else { ltHeld = true; input.touchAlt = true; input.press('Mouse2'); if (input.touchFire) input.press('KeyF'); }
+        else {
+          ltAt = now;
+          ltHeld = true; input.touchAlt = true; input.press('Mouse2');
+          if (input.touchFire || now - rtAt < 140) input.press('KeyF');
+        }
       } else if (act === 'hud') {
         setHudMin(!hudMin);
       } else if (tapMap[act]) {
@@ -256,6 +267,9 @@ export function createTouchControls({ uiRoot, input, params, getBuild, onFullscr
     btns.rot.hidden = !b || TRAPS[ctl.trap].dirs <= 1;
     btns.upgrade.hidden = !b;
     btns.wave.hidden = S.phase !== 'build';
+    const chipsReady = S.chipMeter >= CHIPS.need && !S.rain.active && !b;
+    btns.fire.classList.toggle('chips-ready', chipsReady);
+    btns.lt.classList.toggle('chips-ready', chipsReady);
     btns.dash.classList.toggle('cd', S.player.dashCd > 0);
   }
 

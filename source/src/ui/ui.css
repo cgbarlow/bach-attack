@@ -212,6 +212,7 @@ button { font-family: inherit; }
   background: rgba(63, 208, 255, .62); }
 .tb-lt small, .tb-rt small { font-size: 9px; opacity: .8; font-weight: 900; }
 .tb-lt.sell { background: rgba(255, 75, 62, .85); }
+.tb-lt.chips-ready, .tb-rt.chips-ready { box-shadow: 0 0 14px rgba(255, 210, 31, .85); border-color: #ffd21f; }
 
 /* Right Xbox cluster: R-Stick (LOOK) bottom-right far from L-MOVE, ABXY on top of R-Stick, RT beside R-Stick */
 .touch-cam { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
@@ -244,13 +245,17 @@ button { font-family: inherit; }
 .tb-a b { color: #4dff7a; }
 
 @media (max-width: 960px) {
-  .ui.touch-on .wave-panel { min-width: 0; max-width: 210px; padding: 6px 10px; font-size: 11px; }
+  .ui.touch-on .wave-panel { min-width: 0; max-width: min(176px, 32vw); padding: 5px 8px; font-size: 11px; }
   .ui.touch-on .wave-panel .level-name { display: none; }
-  .ui.touch-on .wave-title { font-size: 15px; }
-  .ui.touch-on .res-panel { min-width: 0; padding: 6px 10px; }
-  .ui.touch-on .money { font-size: 20px; }
-  .ui.touch-on .player-panel { top: 112px; min-width: 140px; padding: 5px 8px; }
-  .ui.touch-on .chip-gauge { top: 8px; right: 196px; transform: scale(0.54); }
+  .ui.touch-on .wave-title { font-size: 14px; }
+  .ui.touch-on .res-panel { min-width: 0; max-width: min(168px, 30vw); padding: 5px 8px; }
+  .ui.touch-on .money { font-size: 18px; }
+  .ui.touch-on .fridge-label { font-size: 11px; }
+  .ui.touch-on .touch-top { gap: 5px; max-width: calc(100vw - 368px); flex-wrap: wrap; justify-content: center; }
+  .ui.touch-on .tb-pause, .ui.touch-on .tb-hud, .ui.touch-on .tb-fs, .ui.touch-on .tb-land { width: 34px; height: 34px; font-size: 14px; }
+  .ui.touch-on .tb-wave { height: 32px; padding: 0 10px; font-size: 11px; }
+  .ui.touch-on .player-panel { top: 90px; min-width: 140px; max-width: 160px; padding: 5px 8px; }
+  .ui.touch-on .chip-gauge { top: 86px; right: max(10px, env(safe-area-inset-right)); transform: scale(0.46); transform-origin: top right; }
   .ui.touch-on .touch-cam { right: max(18px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: 90px; height: 90px; }
   .ui.touch-on .cam-knob { width: 36px; height: 36px; }
   .ui.touch-on .xbox-abxy { right: max(10px, env(safe-area-inset-right)); bottom: max(110px, calc(env(safe-area-inset-bottom) + 110px)); width: 126px; height: 126px; }
@@ -262,11 +267,12 @@ button { font-family: inherit; }
   .ui.touch-on .hotbar { left: 138px; right: 222px; transform: none; max-width: none; }
 }
 @media (max-width: 600px) {
-  .ui.touch-on .wave-panel { max-width: 180px; }
-  .ui.touch-on .res-panel { max-width: 170px; }
-  .ui.touch-on .touch-top { top: 192px; flex-wrap: wrap; justify-content: center; max-width: 220px; }
+  .ui.touch-on .wave-panel { max-width: calc(46vw - 14px); }
+  .ui.touch-on .wave-preview { display: none; }
+  .ui.touch-on .res-panel { max-width: calc(46vw - 14px); }
+  .ui.touch-on .touch-top { top: max(96px, calc(env(safe-area-inset-top) + 92px)); max-width: 240px; }
   .ui.touch-on .player-panel { top: auto; bottom: 168px; }
-  .ui.touch-on .chip-gauge { top: 88px; right: 8px; }
+  .ui.touch-on .chip-gauge { top: max(96px, calc(env(safe-area-inset-top) + 92px)); right: max(8px, env(safe-area-inset-right)); transform: scale(0.52); transform-origin: top right; }
   .ui.touch-on .touch-stick { left: 12px; bottom: 14px; width: 92px; height: 92px; }
   .ui.touch-on .stick-knob { width: 38px; height: 38px; }
   .ui.touch-on .tb-lt { left: 16px; bottom: 116px; width: 76px; height: 38px; }
@@ -351,8 +357,9 @@ button { font-family: inherit; }
   .menu { gap: 7px; }
   .btn { padding: 8px 16px; font-size: 15px; }
   .btn-primary { font-size: 19px; }
-  .ui.touch-on .wave-panel { max-width: 190px; padding: 5px 8px; }
-  .ui.touch-on .res-panel { max-width: 175px; padding: 5px 8px; }
-  .ui.touch-on .player-panel { top: 88px; }
-  .ui.touch-on .chip-gauge { top: 76px; right: max(10px, env(safe-area-inset-right)); transform: scale(0.5); transform-origin: top right; }
+  .ui.touch-on .wave-panel { max-width: min(176px, 32vw); padding: 5px 8px; }
+  .ui.touch-on .wave-preview { display: none; }
+  .ui.touch-on .res-panel { max-width: min(168px, 30vw); padding: 5px 8px; }
+  .ui.touch-on .player-panel { top: 90px; }
+  .ui.touch-on .chip-gauge { top: 84px; right: max(10px, env(safe-area-inset-right)); transform: scale(0.4); transform-origin: top right; }
 }

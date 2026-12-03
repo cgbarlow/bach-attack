@@ -65,7 +65,7 @@ async function toggleLandscapeMode() {
   else if (window.innerWidth < window.innerHeight) hud.toast('Rotate your device sideways for landscape mode');
   else hud.toast('Landscape Lock: On (active in fullscreen)');
 }
-const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle(), onLandscape: toggleLandscapeMode });
+const touch = createTouchControls({ uiRoot, input, params, getBuild: () => ctl.build, onFullscreen: () => fullscreen.toggle(), onLandscape: toggleLandscapeMode, onPause: pause });
 const gamepad = createGamepad({ input, hud, getState: () => state, getBuild: () => ctl.build });
 if (params.get('drag')) input.forceMode('drag');
 
@@ -86,7 +86,9 @@ const fixed = createFixedStep({
 });
 
 // ------------------------------------------------------------------ state machine
+let pausedAt = 0, modalAt = 0;
 function setState(s) {
+  if (s !== state && s !== 'playing') modalAt = performance.now();
   state = s;
   hud.show(s === 'playing' ? 'playing' : s);
   input.enabled = s === 'playing';
@@ -100,7 +102,6 @@ function startGame() {
   if (touch.enabled && fullscreen.landscape && fullscreen.supported && !fullscreen.active) fullscreen.enter();
   input.requestLock();
 }
-let pausedAt = 0;
 function pause() {
   if (state !== 'playing') return;
   pausedAt = performance.now();
@@ -166,6 +167,7 @@ uiRoot.addEventListener('click', (e) => {
   const slot = e.target.closest('[data-slot]');
   if (slot && state === 'playing') { const idx = +slot.dataset.slot; if (ctl.build && ctl.trap === idx) ctl.build = false; else { ctl.build = true; ctl.trap = idx; } return; }
   if (!b) return;
+  if (state !== 'playing' && state !== 'title' && performance.now() - modalAt < 650) return;
   const a = b.dataset.act;
   if (a === 'start') startGame();
   else if (a === 'daily') startMode('daily');
