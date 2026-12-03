@@ -307,10 +307,10 @@ function frame(dt) {
   view.handle(events, S);
   for (const e of events) commentator.onEvent(e, S.t); // game time, so bursts respect slow-mo and frame rate
   for (const e of events) {
-    if (e.type === 'playerHurt' || e.type === 'splat') haptics.pulse([45, 25, 45]);
-    else if (e.type === 'chipsStart') haptics.pulse([25, 25, 50]);
-    else if (e.type === 'shoot') haptics.pulse(10);
-    else if (e.type === 'yeet' || e.type === 'kill') haptics.pulse(16);
+    if (e.type === 'playerHurt' || e.type === 'splat') haptics.pulse([45, 25, 45], true);
+    else if (e.type === 'chipsStart') haptics.pulse([25, 25, 50], true);
+    else if (e.type === 'fire') haptics.pulse(e.w === 'fizz' ? 22 : 36);
+    else if (e.type === 'yeet' || e.type === 'kill') haptics.pulse(18);
     if (e.type === 'lost') { overTimer = 1.6; audio.play('lose'); lastRunRes = finalizeRun(meta, S); hud.gameOver(S, lastRunRes); hud.renderTitle(meta); hud.renderWorkbench(meta); }
     if (e.type === 'levelClear') {
       meta.tinnies += e.tinnies || 1;

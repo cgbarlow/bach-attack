@@ -18,9 +18,13 @@ export function createHaptics({ onChange } = {}) {
   })();
 
   const supported = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  let lastPulseAt = 0;
 
-  function pulse(pattern) {
+  function pulse(pattern, priority = false) {
     if (!enabled || !supported()) return false;
+    const now = performance.now();
+    if (!priority && now - lastPulseAt < 65) return false;
+    lastPulseAt = now;
     try { return navigator.vibrate(pattern); } catch { return false; }
   }
 
