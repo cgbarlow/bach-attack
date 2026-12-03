@@ -11,7 +11,7 @@ After every code or UI change in this repository, always complete all of the fol
 
 3. **Performance Testing & Code Optimisation**
    - Check for redundant DOM queries, unnecessary resize/render-target reallocations, and per-frame allocations.
-   - Run headless simulation checks (`node source/tools/soak.mjs` and `node source/tools/balance.mjs 4207 --shoot`) to verify zero NaNs, clean exits, and stable simulation behavior.
+   - Run headless simulation checks (`node source/tools/soak.mjs`, `node source/tools/balance.mjs 4207 --shoot`, and `node source/tools/stucktest.mjs`) to verify zero NaNs, no characters getting stuck on walls/roofs or escaping arena bounds, clean exits, and stable simulation behavior.
 
 4. **Build**
    - Build the single-file bundle (`node source/build.mjs`) and copy `source/dist/index.html` to `index.html` (staying within the 2 MB budget; on Windows PowerShell, use `npm.cmd` rather than `npm`).

@@ -670,7 +670,15 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
     P.vy -= PLAYER.gravity * h;
     const wasGround = P.onGround, y0 = P.y;
     if (!frozen) {
-      P.x += P.vx * h; P.z += P.vz * h;
+      const stepDist = Math.hypot(P.vx * h, P.vz * h);
+      const sub = stepDist > PLAYER.radius * 0.75 ? Math.ceil(stepDist / (PLAYER.radius * 0.75)) : 1;
+      for (let s = 0; s < sub; s++) {
+        P.x += (P.vx * h) / sub; P.z += (P.vz * h) / sub;
+        collideCylinder(P, PLAYER.radius, PLAYER.height, PLAYER.stepUp);
+      }
+      const A0 = S.layout.arena;
+      P.x = clamp(P.x, A0.x0 + PLAYER.radius, A0.x1 - PLAYER.radius);
+      P.z = clamp(P.z, A0.z0 + PLAYER.radius, A0.z1 - PLAYER.radius);
       collideCylinder(P, PLAYER.radius, PLAYER.height, PLAYER.stepUp);
     }
     P.y += P.vy * h;
@@ -1259,7 +1267,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (!D.boss && e.warpCd <= 0 && S.layout.portals && S.layout.portals.length) {
         if (e.warpTarget) {
           e.warpSeekT -= h;
-          if (e.warpSeekT <= 0) e.warpTarget = null;
+          if (e.warpSeekT <= 0 || e.stuckT > 0.5) e.warpTarget = null;
           else { tx = e.warpTarget.x; tz = e.warpTarget.z; }
         } else if (!e.warpRolled) {
           for (const p of S.layout.portals) {
@@ -1506,7 +1514,7 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
       if (D.spiky) e.curledT = 0;
     if (D.flyer) {
         // Flying pests (magpie, kea, shaman): look ahead for roofs and smoothly steer OVER or UNDER them
-        const fl = Math.max(0, heightAt(e.x, e.z, 2.5, 0.2));
+        const fl = Math.max(0, heightAt(e.x, e.z, Math.max(e.y, 2.5), 0.2));
         e.groundY = fl;
         const dive = (e.type === 'magpie' || e.type === 'kea') && ((!P.dead && e.swoopRecover <= 0 && Math.hypot(P.x - e.x, P.z - e.z) < 3.4) || Math.hypot(GOAL.x - e.x, GOAL.z - e.z) < 4.5);
         let minFlyY = fl + 0.35, maxFlyY = 1e8;
@@ -1527,13 +1535,14 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
           if (goOver) {
             minFlyY = Math.max(minFlyY, nearEdge ? mx[1] + 0.05 : fl + 0.35);
             targetY = Math.max(targetY, mx[1] + 0.45);
-          } else {
+          } else if (e.y + D.height * 0.5 < mn[1] + 0.2) {
             maxFlyY = Math.min(maxFlyY, mn[1] - D.height - 0.14);
           }
         }
         const ceil = ceilingAt(e.x, e.z, Math.min(e.y, fl + 0.5));
         if (ceil < 1e8 && e.y + D.height * 0.5 < ceil + 0.25) maxFlyY = Math.min(maxFlyY, ceil - D.height - 0.14);
         if (maxFlyY < minFlyY) maxFlyY = minFlyY;
+        if (e.stuckT > 0.45) targetY = Math.max(targetY, fl + 3.8); // lift over blocking walls
         targetY = clamp(targetY, minFlyY, maxFlyY);
         e.vy += (targetY - e.y) * 9 * h - e.vy * 4 * h;
         e.y = clamp(e.y + e.vy * h, minFlyY, maxFlyY);
@@ -1547,7 +1556,10 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         if (e.stunT <= 0 && (moved < 0.35 * h || bonk)) e.stuckT += h * (bonk ? 2 : 1);
         else e.stuckT = Math.max(0, e.stuckT - h * 2);
         e.lastX = e.x; e.lastZ = e.z;
-        if (e.stuckT > 1.2) { e.unstickSide *= -1; e.wp = Math.min(last, e.wp + 1); e.stuckT = 0.4; }
+        if (e.stuckT > 1.2) {
+          e.unstickSide *= -1; e.wp = Math.min(last, e.wp + 1); e.stuckT = 0.4;
+          e.vy = Math.max(e.vy, 4.5);
+        }
         e.onGround = false;
         if ((e.type === 'magpie' || e.type === 'kea') && !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 1.5 && Math.abs(P.y + 1.3 - e.y) < 1.3 && e.chewCd <= 0) {
           e.chewCd = 1.6; e.swoopRecover = 1.6; e.diving = false;
@@ -1569,6 +1581,9 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         const y0 = e.y;
         e.x += e.vx * h; e.z += e.vz * h;
         const bonk = collideCylinder(e, D.radius, D.height, 0.7);
+        const A0 = S.layout.arena;
+        e.x = clamp(e.x, A0.x0 + D.radius, A0.x1 - D.radius);
+        e.z = clamp(e.z, A0.z0 + D.radius, A0.z1 - D.radius);
         if (bonk && D.spiky && e.curledT > 0) {
           e.vx = -e.vx * 1.15; e.vz = -e.vz * 1.15; e.vy = Math.max(e.vy, 3.2); e.onGround = false;
           ev('hedgehogBounce', { x: e.x, y: e.y, z: e.z });
@@ -1601,12 +1616,29 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
           e.unstickSide *= -1;
           e.wp = Math.min(last, e.wp + 1);
           e.stuckT = 0.4;
+          const sx = dist > 0.01 ? -(dz / dist) * e.unstickSide : e.unstickSide;
+          const sz = dist > 0.01 ? (dx / dist) * e.unstickSide : 0;
+          e.sideX = sx; e.sideZ = sz; e.sideT = 0.65;
         }
         e.y += e.vy * h;
+        if (e.vy > 0) {
+          const c = ceilingAt(e.x, e.z, y0 + D.height - 0.05);
+          if (e.y + D.height > c) { e.y = c - D.height; e.vy = 0; }
+        }
         const g = heightAt(e.x, e.z, Math.max(e.y, y0), 0.7);
         if (e.y <= g + 0.02 && e.vy <= 0) {
           if (!e.onGround && e.airT > 0.6) ev('land', { id: e.id, x: e.x, y: g, z: e.z, etype: e.type });
           e.y = g; e.vy = 0; e.onGround = true; e.airT = 0;
+          // If a ground enemy landed on top of a roof or high wall (> 2.1m, not a deck/step), nudge it off toward the lane
+          if (g > 2.1) {
+            const under = solidAt(e.x, g - 0.1, e.z);
+            if (under && (under.kind === 'roof' || under.kind === 'wall')) {
+              const cx = (under.min[0] + under.max[0]) * 0.5;
+              const offX = e.x >= cx ? 1 : -1;
+              e.vx = offX * Math.max(4.5, D.speed);
+              e.vy = 2.5; e.onGround = false;
+            }
+          }
         } else if (e.onGround && e.vy <= 0 && y0 - g < 0.3 && y0 > g) { e.y = g; e.vy = 0; }
         else { e.onGround = false; e.airT += h; }
       }

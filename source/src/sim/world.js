@@ -27,27 +27,32 @@ export function heightAt(x, z, y = 1e9, stepUp = 0.7) {
 }
 
 // push a vertical cylinder (feet y, height h) out of every box that is a wall at its height. Mutates p.
-// returns true if anything was hit (used for wall-bonk on knockback).
+// returns true if anything was hit (used for wall-bonk on knockback). Runs 2 passes to resolve corner wedges cleanly.
 export function collideCylinder(p, r, h, stepUp) {
   let hit = false;
-  for (let i = 0; i < boxes.length; i++) {
-    const b = boxes[i], mn = b.min, mx = b.max;
-    if (mx[1] <= p.y + stepUp || mn[1] >= p.y + h) continue; // walkable or overhead
-    const cx = p.x < mn[0] ? mn[0] : p.x > mx[0] ? mx[0] : p.x;
-    const cz = p.z < mn[2] ? mn[2] : p.z > mx[2] ? mx[2] : p.z;
-    let dx = p.x - cx, dz = p.z - cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= r * r) continue;
-    hit = true;
-    if (d2 > 1e-8) {
-      const d = Math.sqrt(d2), k = (r - d) / d;
-      p.x += dx * k; p.z += dz * k;
-    } else {
-      // centre inside the box: leave by the nearest face
-      const l = p.x - mn[0], rr = mx[0] - p.x, f = p.z - mn[2], bk = mx[2] - p.z;
-      const m = Math.min(l, rr, f, bk);
-      if (m === l) p.x = mn[0] - r; else if (m === rr) p.x = mx[0] + r; else if (m === f) p.z = mn[2] - r; else p.z = mx[2] + r;
+  for (let pass = 0; pass < 2; pass++) {
+    let passHit = false;
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i], mn = b.min, mx = b.max;
+      const top = roofTopAt(p.x, p.z, b);
+      if (top <= p.y + stepUp || mn[1] >= p.y + h) continue; // walkable or overhead
+      const cx = p.x < mn[0] ? mn[0] : p.x > mx[0] ? mx[0] : p.x;
+      const cz = p.z < mn[2] ? mn[2] : p.z > mx[2] ? mx[2] : p.z;
+      let dx = p.x - cx, dz = p.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      hit = true; passHit = true;
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2), k = (r - d) / d;
+        p.x += dx * k; p.z += dz * k;
+      } else {
+        // centre inside the box: leave by the nearest face
+        const l = p.x - mn[0], rr = mx[0] - p.x, f = p.z - mn[2], bk = mx[2] - p.z;
+        const m = Math.min(l, rr, f, bk);
+        if (m === l) p.x = mn[0] - r; else if (m === rr) p.x = mx[0] + r; else if (m === f) p.z = mn[2] - r; else p.z = mx[2] + r;
+      }
     }
+    if (!passHit) break;
   }
   return hit;
 }
