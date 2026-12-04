@@ -1818,6 +1818,13 @@ export function createSim({ seed = 4207, classic = false, perks = null, mode = '
         a.x -= dx * push * wa * 2; a.z -= dz * push * wa * 2; b.x += dx * push * wb * 2; b.z += dz * push * wb * 2;
       }
     }
+    const A0 = S.layout.arena;
+    for (let i = 0; i < L.length; i++) {
+      const e = L[i]; if (e.dead) continue;
+      const r = ENEMIES[e.type].radius;
+      e.x = clamp(e.x, A0.x0 + r, A0.x1 - r);
+      e.z = clamp(e.z, A0.z0 + r, A0.z1 - r);
+    }
   }
 
   // ------------------------------------------------------------------ RAIN OF CHIPS

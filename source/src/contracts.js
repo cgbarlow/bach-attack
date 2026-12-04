@@ -167,14 +167,14 @@ export const AFFIXES = {
 // ---------------------------------------------------------------- waves
 // groups: [type, count, every(s), door L|R|A(lternate), startDelay(s)]
 export const WAVES = [
-  { name: 'Smoko Snatchers', groups: [['gull', 8, 1.3, 'A', 0]] },
-  { name: 'Hot Chip Heist', groups: [['gull', 10, 0.9, 'A', 0], ['pukeko', 3, 2.5, 'A', 3], ['possum', 2, 6, 'A', 4], ['raider', 1, 1, 'A', 9]] },
-  { name: 'Swooping Season', groups: [['gull', 10, 1.0, 'A', 0], ['magpie', 4, 2.2, 'A', 2], ['hedgehog', 2, 4.5, 'A', 4], ['raider', 2, 7, 'A', 5], ['mower', 1, 1, 'L', 7]] },
-  { name: '3 AM Pie Run', groups: [['gull', 14, 0.6, 'A', 0], ['pukeko', 4, 2.2, 'A', 2], ['kea', 2, 4.5, 'A', 3], ['magpie', 4, 2.0, 'A', 3], ['shaman', 1, 1, 'A', 5], ['raider', 3, 5.5, 'A', 3], ['mower', 2, 7, 'A', 6]] },
-  { name: 'Possum Pile-On', groups: [['gull', 10, 0.8, 'A', 0], ['possum', 5, 2.5, 'A', 3], ['hedgehog', 3, 4.0, 'A', 3], ['weta', 1, 1, 'A', 6], ['magpie', 4, 2.2, 'A', 4], ['shaman', 2, 7, 'A', 4], ['raider', 3, 5, 'A', 5], ['mower', 2, 6, 'R', 8]] },
-  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 20, 0.4, 'A', 0], ['pukeko', 5, 1.8, 'A', 2], ['kea', 3, 3.5, 'A', 3], ['magpie', 5, 1.8, 'A', 2], ['shaman', 2, 6, 'A', 3], ['raider', 4, 4.5, 'A', 3], ['mower', 3, 4, 'A', 5], ['possum', 3, 3, 'L', 10]] },
-  { name: 'Long Weekend Traffic', groups: [['gull', 14, 0.6, 'A', 0], ['possum', 5, 2.2, 'A', 2], ['hedgehog', 4, 3.2, 'A', 2], ['weta', 2, 7, 'A', 4], ['magpie', 7, 1.5, 'A', 3], ['shaman', 2, 6, 'A', 4], ['raider', 4, 4.5, 'A', 4], ['mower', 4, 4.5, 'A', 6]] },
-  { name: 'THE BIG MOW', groups: [['gull', 22, 0.45, 'A', 0], ['pukeko', 6, 1.8, 'A', 2], ['kea', 4, 3.2, 'A', 3], ['hedgehog', 4, 3.5, 'A', 3], ['weta', 2, 8, 'A', 5], ['magpie', 7, 1.6, 'A', 2], ['possum', 6, 2.4, 'A', 3], ['shaman', 3, 5.5, 'A', 4], ['raider', 5, 4, 'A', 4], ['mower', 6, 3.6, 'A', 5], ['gull', 12, 0.3, 'A', 18]] },
+  { name: 'Smoko Snatchers', groups: [['gull', 14, 0.9, 'A', 0], ['pukeko', 3, 2.2, 'A', 4]] },
+  { name: 'Hot Chip Heist', groups: [['gull', 16, 0.7, 'A', 0], ['pukeko', 5, 2.0, 'A', 2], ['possum', 3, 4.5, 'A', 3], ['raider', 2, 5.0, 'A', 7]] },
+  { name: 'Swooping Season', groups: [['gull', 16, 0.75, 'A', 0], ['magpie', 6, 1.8, 'A', 2], ['hedgehog', 4, 3.5, 'A', 3], ['raider', 3, 5.0, 'A', 4], ['mower', 2, 6.0, 'A', 6]] },
+  { name: '3 AM Pie Run', groups: [['gull', 22, 0.5, 'A', 0], ['pukeko', 6, 1.8, 'A', 2], ['kea', 4, 3.2, 'A', 2], ['magpie', 6, 1.6, 'A', 3], ['shaman', 2, 6.5, 'A', 4], ['raider', 4, 4.2, 'A', 3], ['mower', 3, 5.5, 'A', 5]] },
+  { name: 'Possum Pile-On', groups: [['gull', 18, 0.6, 'A', 0], ['possum', 8, 1.9, 'A', 2], ['hedgehog', 5, 3.0, 'A', 3], ['weta', 2, 7.0, 'A', 5], ['magpie', 6, 1.8, 'A', 3], ['shaman', 3, 5.0, 'A', 4], ['raider', 4, 4.2, 'A', 4], ['mower', 3, 5.0, 'A', 6]] },
+  { name: 'Sunday Arvo Lawn Rage', groups: [['gull', 28, 0.35, 'A', 0], ['pukeko', 8, 1.5, 'A', 2], ['kea', 5, 2.8, 'A', 2], ['magpie', 8, 1.4, 'A', 2], ['shaman', 3, 4.8, 'A', 3], ['raider', 6, 3.6, 'A', 3], ['mower', 4, 3.5, 'A', 4], ['possum', 5, 2.4, 'A', 8]] },
+  { name: 'Long Weekend Traffic', groups: [['gull', 24, 0.45, 'A', 0], ['possum', 8, 1.8, 'A', 2], ['hedgehog', 6, 2.6, 'A', 2], ['weta', 3, 5.5, 'A', 3], ['magpie', 10, 1.2, 'A', 2], ['shaman', 3, 4.5, 'A', 3], ['raider', 6, 3.5, 'A', 4], ['mower', 5, 3.8, 'A', 5]] },
+  { name: 'THE BIG MOW', groups: [['gull', 32, 0.35, 'A', 0], ['pukeko', 9, 1.4, 'A', 2], ['kea', 6, 2.5, 'A', 2], ['hedgehog', 6, 2.8, 'A', 3], ['weta', 4, 5.5, 'A', 4], ['magpie', 10, 1.3, 'A', 2], ['possum', 9, 1.8, 'A', 3], ['shaman', 4, 4.2, 'A', 4], ['raider', 7, 3.2, 'A', 4], ['mower', 8, 3.0, 'A', 5], ['gull', 18, 0.25, 'A', 16]] },
 ];
 export const ECONOMY = { start: 1100, firstBuild: 75, levelBuild: 55, build: 25, earlyPerSec: 5, waveBonus: 120, waveBonusPer: 30, fridge: 25, restock: 6, parWaveSec: 42 };
 export const WAVES_PER_LEVEL = 10;
@@ -246,7 +246,7 @@ export const ACHIEVEMENTS = [
 export function waveFor(d, rnd, bossWave) {
   if (d < WAVES.length) return WAVES[d];
   const isBossWave = bossWave !== undefined ? bossWave : (d % WAVES_PER_LEVEL === WAVES_PER_LEVEL - 1);
-  const budget = 28 + d * 9, groups = [], names = ['Pest Control Failure', 'Bring A Plate', 'Long Lunch Riot', 'Boxing Day Sales', 'Smoko Stampede', 'Feral Fortnight', 'Just One More Wave', 'The Neighbours Called'];
+  const budget = 46 + d * 14, groups = [], names = ['Pest Control Failure', 'Bring A Plate', 'Long Lunch Riot', 'Boxing Day Sales', 'Smoko Stampede', 'Feral Fortnight', 'Just One More Wave', 'The Neighbours Called'];
   let left = budget, t = 0;
   if (isBossWave) {
     const bossCount = 1 + Math.floor(rnd() * 5);
@@ -256,8 +256,8 @@ export function waveFor(d, rnd, bossWave) {
     const r = rnd();
     const type = r < 0.24 ? 'gull' : r < 0.35 ? 'pukeko' : r < 0.45 ? 'magpie' : r < 0.54 ? 'kea' : r < 0.64 ? 'possum' : r < 0.74 ? 'hedgehog' : r < 0.82 ? 'shaman' : r < 0.90 ? 'raider' : r < 0.95 ? 'weta' : 'mower';
     const cost = { gull: 1, pukeko: 2, magpie: 2, kea: 3, possum: 3, hedgehog: 3, shaman: 4, raider: 5, weta: 5, mower: 8 }[type];
-    const maxC = { gull: 10 + Math.floor(d / 2), pukeko: 6 + Math.floor(d / 3), magpie: 6 + Math.floor(d / 3), kea: 4 + Math.floor(d / 4), possum: 4 + Math.floor(d / 4), hedgehog: 4 + Math.floor(d / 4), shaman: 2 + Math.floor(d / 6), raider: 3 + Math.floor(d / 4), weta: 2 + Math.floor(d / 5), mower: 2 + Math.floor(d / 6) }[type];
-    const every = { gull: 0.45, pukeko: 1.5, magpie: 1.5, kea: 2.5, possum: 2.2, hedgehog: 2.6, shaman: 4.5, raider: 4.2, weta: 4.8, mower: 3.6 }[type];
+    const maxC = { gull: 16 + Math.floor(d * 0.75), pukeko: 9 + Math.floor(d / 2), magpie: 9 + Math.floor(d / 2), kea: 6 + Math.floor(d / 3), possum: 6 + Math.floor(d / 3), hedgehog: 6 + Math.floor(d / 3), shaman: 3 + Math.floor(d / 5), raider: 5 + Math.floor(d / 3), weta: 3 + Math.floor(d / 4), mower: 3 + Math.floor(d / 5) }[type];
+    const every = { gull: 0.35, pukeko: 1.2, magpie: 1.2, kea: 2.0, possum: 1.8, hedgehog: 2.1, shaman: 3.8, raider: 3.5, weta: 4.0, mower: 3.0 }[type];
     const count = Math.max(1, Math.min(Math.floor(left / cost), maxC));
     groups.push([type, count, every, 'A', t]);
     left -= count * cost; t += 2 + rnd() * 4;
