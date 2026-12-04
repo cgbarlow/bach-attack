@@ -3,6 +3,7 @@
   "gameTitle": "BACH ATTACK!",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
   "type": "module",
   "description": "BACH ATTACK! \u2014 single-file third-person trap-defence game (three.js, esbuild one-file build)",
   "scripts": {
