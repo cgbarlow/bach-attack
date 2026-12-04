@@ -56,7 +56,7 @@ export function createGamepad({ input, hud, getState, getBuild }) {
 
       const aHit = edge(0), bHit = edge(1), xHit = edge(2), yHit = edge(3);
       const lbHit = edge(4), rbHit = edge(5), ltHit = edge(6), rtHit = edge(7);
-      const backHit = edge(8), startHit = edge(9);
+      const backHit = edge(8), startHit = edge(9), r3Hit = edge(11);
       const duHit = edge(12), ddHit = edge(13), dlHit = edge(14), drHit = edge(15);
 
       if (state === 'title') {
@@ -72,6 +72,7 @@ export function createGamepad({ input, hud, getState, getBuild }) {
         if (bHit) input.press('ShiftLeft');
         if (xHit) input.press('KeyB');
         if (yHit) input.press('SwapWep');
+        if (r3Hit) input.press('RecenterLook');
         if (ddHit) input.press('KeyF'); // Rain of Chips
         if (build) {
           if (ltHit) input.press('KeyX');

@@ -220,6 +220,7 @@ button { font-family: inherit; }
 .cam-base { border-color: rgba(63, 208, 255, .65); }
 .cam-knob { width: 42px; height: 42px; border-radius: 50%; background: rgba(63, 208, 255, .88); border: 2px solid #fff;
   box-shadow: 0 3px 10px rgba(0, 0, 0, .45); will-change: transform; }
+.touch-cam.recenter .cam-knob { background: #ffd21f; transform: scale(1.22) !important; box-shadow: 0 0 16px #ffd21f; }
 
 .tb-rt { position: absolute; right: max(142px, calc(env(safe-area-inset-right) + 142px)); bottom: max(20px, env(safe-area-inset-bottom));
   width: 92px; height: 46px; border-radius: 23px; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 5px;

@@ -251,6 +251,7 @@ function handleKeys(inp) {
   if (p.has('KeyG')) cmd.startWave = true;
   if (p.has('KeyF')) cmd.chips = true;
   if (p.has('SwapWep')) cmd.swap = true;
+  if (p.has('RecenterLook')) { ctl.yaw = sim.state.player.yaw; ctl.pitch = 12; haptics.pulse(18, true); }
   if (p.has('Space')) cmd.jump = true;
   if (p.has('ShiftLeft') || p.has('ShiftRight')) cmd.dash = true;
   if (p.has('KeyE') && ctl.build) cmd.upgrade = true;
